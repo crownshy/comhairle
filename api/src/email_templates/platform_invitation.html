@@ -1,0 +1,25 @@
+{% extends "email_layout.html" %}
+{% block content %}
+<p>Hello!</p>
+
+<p>{{ inviter_name }} has invited {% if organization_name %}{{ organization_name }}{% else %}you{% endif %} to access {{ resource_label }}.</p>
+
+<p>The invitation includes these roles:</p>
+<ul>
+{% for role in roles %}
+    <li>{{ role|replace("_", " ") }}</li>
+{% endfor %}
+</ul>
+
+{% if organization_name %}
+<p>An administrator of {{ organization_name }} can accept using the link below. Sign in if prompted.
+    Accepting gives the organization's members the roles listed above and opens the conversation.</p>
+{% else %}
+<p>Create your account using the link below. Please sign up with this email address. Your access will be set up
+    when you sign up using this invitation or verify your email.</p>
+{% endif %}
+
+<p><a href="{{ action_link }}">{{ action_label }}</a></p>
+
+<p>This invitation expires in {{ expires_in_days }} days.</p>
+{% endblock %}
