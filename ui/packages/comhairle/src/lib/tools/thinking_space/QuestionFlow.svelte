@@ -2,7 +2,6 @@
 	import { tick, untrack, onMount } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
-	import { Textarea } from '$lib/components/ui/textarea';
 	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
 	import Shuffle from '@lucide/svelte/icons/shuffle';
 	import Check from '@lucide/svelte/icons/check';
@@ -13,9 +12,8 @@
 	import { QuestionFlowState, type FlowMode } from './questionFlowState.svelte';
 	import FollowUpLoading from './FollowUpLoading.svelte';
 	import type { OnSequenceChange } from '$lib/tools/toolSequence';
-	import { cn } from '$lib/utils';
 	import { focusOnScreenChange } from '$lib/utils/focusOnScreenChange';
-	import { MAX_ANSWER_WORDS } from './wordLimit';
+	import AnswerField from './AnswerField.svelte';
 	import LiveRegion from '$lib/components/LiveRegion.svelte';
 	import { scrollBehavior } from '$lib/utils/reducedMotion';
 
@@ -70,7 +68,6 @@
 	let continueEl = $state<HTMLElement | null>(null);
 	let rootTextareaEl = $state<HTMLTextAreaElement | null>(null);
 	let followUpTextareaEl = $state<HTMLTextAreaElement | null>(null);
-	let overWordLimit = $derived(flow.draftWordCount > MAX_ANSWER_WORDS);
 
 	async function scrollToFocus() {
 		await tick();
@@ -206,28 +203,14 @@
 
 				{#if !flow.currentState.rootSubmitted}
 					<section class="space-y-3">
-						<Textarea
+						<AnswerField
 							bind:ref={rootTextareaEl}
-							aria-labelledby="thinking-space-root-question"
+							labelledBy="thinking-space-root-question"
 							value={flow.currentState.rootAnswer}
-							oninput={(e) => flow.updateRootAnswerDraft(e.currentTarget.value)}
-							placeholder={m.thinking_space_write_thoughts()}
-							rows={4}
-							class="text-base"
+							submitting={flow.submitting}
+							onInput={(value) => flow.updateRootAnswerDraft(value)}
+							onSubmit={() => flow.submitRootAnswer()}
 						/>
-						<div class="flex justify-between">
-							<span class={cn(overWordLimit && 'text-destructive')}>
-								{flow.draftWordCount}
-								/
-								{MAX_ANSWER_WORDS}
-							</span>
-							<Button
-								onclick={() => flow.submitRootAnswer()}
-								disabled={!flow.currentState.rootAnswer.trim() || flow.submitting}
-							>
-								{flow.submitting ? `${m.saving()}…` : m.continue_()}
-							</Button>
-						</div>
 					</section>
 				{:else}
 					<section class="border-primary/20 bg-primary/5 rounded-xl border p-4">
@@ -385,31 +368,21 @@
 					<!-- Picker -->
 					{#if flow.currentState.picker.length > 0 && !flow.currentState.pickerLoading}
 						<section class="border-border space-y-3 border-t pt-6">
-							<div class="flex items-start justify-between gap-3">
+							<div
+								class="flex flex-col items-start gap-3 sm:flex-row sm:justify-between"
+							>
 								<div class="min-w-0">
 									<p
 										tabindex="-1"
 										{@attach focusOnScreenChange}
 										class="text-foreground text-base font-semibold outline-none"
 									>
-										{inExtensionChain
+										{inExtensionChain || flow.minReached
 											? m.thinking_space_pick_deeper()
-											: flow.minReached
-												? m.thinking_space_pick_deeper()
-												: m.thinking_space_pick_follow_up()}
+											: m.thinking_space_pick_follow_up()}
 									</p>
 									{#if inExtensionChain}
-										<p class="text-muted-foreground text-base">
-											{m.or()}
-											<button
-												type="button"
-												class="text-primary underline-offset-2 hover:underline"
-												onclick={() => flow.doneWithRoot()}
-											>
-												{m.thinking_space_pick_back()}
-											</button>
-											.
-										</p>
+										<!-- No subline: "Done with this question" under the list goes back. -->
 									{:else if !flow.minReached}
 										<p class="text-muted-foreground text-base">
 											{flow.followUpsRemaining}
@@ -495,29 +468,14 @@
 						>
 							{flow.currentState.currentPick}
 						</p>
-						<Textarea
+						<AnswerField
 							bind:ref={followUpTextareaEl}
-							aria-labelledby="thinking-space-follow-up-pick"
+							labelledBy="thinking-space-follow-up-pick"
 							value={flow.currentState.currentPickAnswer}
-							oninput={(e) => flow.updateFollowUpDraft(e.currentTarget.value)}
-							placeholder={m.thinking_space_write_thoughts()}
-							rows={4}
-							class="text-base"
+							submitting={flow.submitting}
+							onInput={(value) => flow.updateFollowUpDraft(value)}
+							onSubmit={() => flow.submitFollowUp()}
 						/>
-						<div class="flex justify-between">
-							<span class={cn(overWordLimit && 'text-destructive')}>
-								{flow.draftWordCount}
-								/
-								{MAX_ANSWER_WORDS}
-							</span>
-							<Button
-								onclick={() => flow.submitFollowUp()}
-								disabled={!flow.currentState.currentPickAnswer.trim() ||
-									flow.submitting}
-							>
-								{flow.submitting ? `${m.saving()}…` : m.continue_()}
-							</Button>
-						</div>
 					</section>
 				{/if}
 
