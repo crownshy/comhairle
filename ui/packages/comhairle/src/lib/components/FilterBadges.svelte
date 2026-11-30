@@ -31,10 +31,7 @@
 								.update()}
 						aria-current={isActive ? 'page' : undefined}
 					>
-						<Badge
-							variant={isActive ? 'primary' : 'outline'}
-							class="h-9 px-3.5 text-base"
-						>
+						<Badge variant={isActive ? 'primary' : 'card'} class="h-9 px-3.5 text-base">
 							{badgeLabel}
 						</Badge>
 					</button>

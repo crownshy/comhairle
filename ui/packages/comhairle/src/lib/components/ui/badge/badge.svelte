@@ -10,7 +10,8 @@
 				secondary: 'bg-muted text-muted-foreground',
 				draft: 'bg-muted',
 				destructive: 'bg-destructive text-white outline-destructive',
-				outline: 'bg-primary/20 text-base-foreground'
+				outline: 'bg-primary/20 text-base-foreground',
+				card: 'bg-card text-card-foreground'
 			}
 		},
 		defaultVariants: {
