@@ -1,4 +1,5 @@
 import type { EmbeddedSectionBlock } from '@crownshy/api-client/api';
+import type { EmbeddableStep } from '$lib/components/RichTextEditor/ReportEmbedControls.svelte';
 import { HEYFORM_EMBEDDABLE_COMPONENTS } from './heyform/embeddableComponents';
 import { POLIS_EMBEDDABLE_COMPONENTS } from './polis/embeddableComponents';
 import { PRIORITIZATION_EMBEDDABLE_COMPONENTS } from './prioritization/embeddableComponents';
@@ -48,6 +49,26 @@ export function sectionBlocksForTool(toolType: string | null | undefined): Secti
 
 export function hasSectionBlocks(toolType: string | null | undefined): boolean {
 	return sectionBlocksForTool(toolType).length > 0;
+}
+
+type StepWithTool = {
+	id: string;
+	name: string;
+	toolConfig?: { type: string } | null;
+	previewToolConfig?: { type: string } | null;
+};
+
+/**
+ * Steps a Learn page can embed results from: the ones before it in the workflow, since later
+ * steps have no results yet. Reads the draft tool before launch, so pages can be set up early.
+ */
+export function embeddableStepsBefore(steps: StepWithTool[], stepId: string): EmbeddableStep[] {
+	const index = steps.findIndex((step) => step.id === stepId);
+	return steps.slice(0, Math.max(index, 0)).flatMap((step) => {
+		const toolType = (step.toolConfig ?? step.previewToolConfig)?.type;
+		if (!toolType || !hasSectionBlocks(toolType)) return [];
+		return [{ id: step.id, name: step.name, toolType }];
+	});
 }
 
 /** The tool that owns a section block type, as stored on an embed node. */

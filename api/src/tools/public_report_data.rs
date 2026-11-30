@@ -3,7 +3,7 @@
 //! Each embeddable report section block gets its own unauthenticated endpoint that returns only
 //! the aggregated, moderated fields that section block draws. Every one of them must go through
 //! [`serve_public_report_data`], so a step's data is only served for section blocks the published
-//! report embeds, and only as [`anonymous::PublicReportData`].
+//! report or a launched Learn step embeds (ADR-0075), and only as [`anonymous::PublicReportData`].
 
 pub mod anonymous;
 pub mod embeds;
@@ -12,7 +12,7 @@ pub mod themes;
 use std::sync::Arc;
 
 use anonymous::PublicReportData;
-use embeds::{EmbeddedSectionBlock, embedded_section_blocks};
+use embeds::{EmbeddedSectionBlock, embedded_section_blocks, learn_embedded_section_blocks};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -29,9 +29,9 @@ use crate::tools::{ToolConfig, ToolImpl};
 /// blocks like a HeyForm question, and must match the embed's. `build` turns that tool's config
 /// into the response.
 ///
-/// Returns `ResourceNotFound` when the step doesn't exist, its conversation's report isn't
-/// published, the report doesn't embed this section block for this step, or the step runs a
-/// different tool, so an anonymous caller can't tell these apart.
+/// Returns `ResourceNotFound` when the step doesn't exist, neither the published report nor a
+/// launched Learn step embeds this section block for this step, or the step runs a different
+/// tool, so an anonymous caller can't tell these apart.
 pub async fn serve_public_report_data<Tool: ToolImpl, Data: PublicReportData>(
     db: &PgPool,
     workflow_step_id: &Uuid,
@@ -130,27 +130,37 @@ where
     let conversation_id = conversation_of_workflow(db, &step.workflow_id)
         .await
         .map_err(hide_which_is_missing)?;
-    let report = report::get_for_conversation(db, conversation_id)
-        .await
-        .map_err(hide_which_is_missing)?;
-
-    if !report.is_public {
-        return Err(not_found());
-    }
 
     let requested = EmbeddedSectionBlock {
         workflow_step_id: *workflow_step_id,
         section_block: section_block.to_owned(),
         item: item.map(str::to_owned),
     };
-    if !embedded_section_blocks(db, &report)
-        .await?
-        .contains(&requested)
-    {
+    let is_public = published_report_embeds(db, conversation_id, &requested).await?
+        || learn_embedded_section_blocks(db, conversation_id)
+            .await?
+            .contains(&requested);
+    if !is_public {
         return Err(not_found());
     }
 
     tool_config_of::<Tool>(step).ok_or_else(not_found)
+}
+
+async fn published_report_embeds(
+    db: &PgPool,
+    conversation_id: Uuid,
+    requested: &EmbeddedSectionBlock,
+) -> Result<bool, ComhairleError> {
+    let report = match report::get_for_conversation(db, conversation_id).await {
+        Ok(report) => report,
+        Err(ComhairleError::ResourceNotFound(_)) => return Ok(false),
+        Err(other) => return Err(other),
+    };
+    Ok(report.is_public
+        && embedded_section_blocks(db, &report)
+            .await?
+            .contains(requested))
 }
 
 /// The step's live config, or its draft before launch. `None` when the step runs another tool.
@@ -191,9 +201,12 @@ mod tests {
     use crate::models::translations::{
         UpdateTextTranslation, get_text_translation_by_content_and_locale, update_text_translation,
     };
+    use crate::models::workflow_step::PartialWorkflowStep;
     use crate::routes::workflow_steps::dto::WorkflowStepDto;
     use crate::routes::workflows::dto::WorkflowDto;
-    use crate::tools::learn::LearnTool;
+    use crate::tools::learn::{
+        LearnPageEntry, LearnTool, LearnToolConfig, LocalizedPage, PageContent,
+    };
     use crate::tools::polis::PolisTool;
 
     const EMBEDDED: &str = "polis-key-stats";
@@ -273,6 +286,79 @@ mod tests {
         );
 
         Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_serve_section_blocks_a_launched_learn_step_embeds(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let conversation_id = get_random_conversation_id(&app, &mut session).await?;
+        let (_, workflow_res, _) = session
+            .create_random_workflow(&app, &conversation_id.to_string())
+            .await?;
+        let workflow: WorkflowDto = serde_json::from_value(workflow_res)?;
+        let steps_res = session
+            .create_random_workflow_steps(
+                &app,
+                &conversation_id.to_string(),
+                &workflow.id.to_string(),
+                2,
+            )
+            .await?;
+        let shown: WorkflowStepDto = serde_json::from_value(steps_res[0].to_owned())?;
+        let learn: WorkflowStepDto = serde_json::from_value(steps_res[1].to_owned())?;
+        let learn_config = learn_page_embedding(&shown.id, EMBEDDED);
+
+        workflow_step::update(
+            &pool,
+            &learn.id,
+            &learn.workflow_id,
+            &PartialWorkflowStep {
+                preview_tool_config: Some(learn_config.clone()),
+                ..Default::default()
+            },
+        )
+        .await?;
+        assert_not_found(
+            public_tool_config::<LearnTool>(&pool, &shown.id, EMBEDDED, None).await,
+            "a draft Learn page made a section block public",
+        );
+
+        workflow_step::update(
+            &pool,
+            &learn.id,
+            &learn.workflow_id,
+            &PartialWorkflowStep {
+                tool_config: Some(learn_config),
+                ..Default::default()
+            },
+        )
+        .await?;
+        public_tool_config::<LearnTool>(&pool, &shown.id, EMBEDDED, None).await?;
+        assert_not_found(
+            public_tool_config::<LearnTool>(&pool, &shown.id, NOT_EMBEDDED, None).await,
+            "a section block the Learn page doesn't embed was served",
+        );
+
+        Ok(())
+    }
+
+    fn learn_page_embedding(workflow_step_id: &Uuid, section_block: &str) -> ToolConfig {
+        let document = json!({
+            "type": "doc",
+            "content": [{
+                "type": "reportComponentEmbed",
+                "attrs": { "toolStepId": workflow_step_id, "componentType": section_block }
+            }]
+        });
+        ToolConfig::Learn(LearnToolConfig {
+            pages: vec![LearnPageEntry::Legacy(vec![LocalizedPage {
+                lang: "en".into(),
+                content: PageContent::Markdown(document.to_string()),
+                requires_validation: false,
+            }])],
+        })
     }
 
     async fn embed_in_summary(
