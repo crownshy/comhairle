@@ -3,12 +3,36 @@ import type { Tour } from '$lib/tours/types';
 /** Route params for the full moderation guide: when to accept, reject or split, with an example policy. */
 export const MODERATION_GUIDE_PARAMS = { guide_id: 'advanced', topic_id: 'moderation-in-depth' };
 
-/** The one rule that matters most, opening the moderation rules. */
-export const MODERATION_HEADLINE =
-	'Judge whether a statement is votable and safe, not whether you agree with it.';
+/** Why we moderate, opening the moderation rules. */
+export const MODERATION_AIM =
+	'Our aim is to help every participant be heard, in their own words, in a space that is safe and fair for everyone. When moderating, judge whether a statement is votable and safe, not whether you agree with it.';
 
-export const MODERATION_HEADLINE_REASON =
-	'Moderators decide what participants get to vote on. If people suspect moderation is one-sided, they stop trusting the results.';
+export type ModerationPrinciple = { title: string; description: string };
+
+export const MODERATION_PRINCIPLES: ModerationPrinciple[] = [
+	{
+		title: 'Keep people’s own words',
+		description: 'Only change a statement so people can vote on it. Never change what it means.'
+	},
+	{
+		title: 'Explain every rejection',
+		description:
+			'Record a reason each time you reject a statement, so every decision can be reviewed and explained.'
+	},
+	{
+		title: 'Assume good intent',
+		description: 'Remember there’s a real person behind each statement, trying to be heard.'
+	},
+	{
+		title: 'Treat every view the same',
+		description: 'Apply the same rules to every view, including ones you disagree with.'
+	},
+	{
+		title: 'Protect people from harm',
+		description:
+			'Ask whether a statement could hurt or threaten anyone who reads it, and reject it if so.'
+	}
+];
 
 export type ModerationRule = { topic: string; do: string; never: string };
 
@@ -20,24 +44,24 @@ export const MODERATION_RULES: ModerationRule[] = [
 		never: 'Reject a statement because you disagree with it or find it uncomfortable.'
 	},
 	{
-		topic: 'How it’s written',
-		do: 'Accept blunt or informal writing when the point is clear.',
-		never: 'Reword a view to make it softer, stronger, more polite or closer to your own.'
+		topic: 'Tone and style',
+		do: 'Accept blunt, informal or imperfect writing when the point is clear.',
+		never: 'Reword a statement to make it softer, stronger or more polite.'
 	},
 	{
 		topic: 'Editing',
-		do: 'Change only what voting needs, like splitting a statement that makes two points.',
-		never: 'Tidy up, summarise or “improve” a statement beyond what voting needs.'
+		do: 'Edit only so people can vote on it, for example by splitting a statement that makes two points.',
+		never: 'Tidy up, shorten or “improve” a statement, or change it to sound more like your own view.'
 	},
 	{
-		topic: 'Being consistent',
-		do: 'Make the same call on the same statement, whoever wrote it and whenever it arrives.',
-		never: 'Hold statements back to slow down a view that’s gaining support.'
+		topic: 'Consistency',
+		do: 'Make the same decision on similar statements, whoever wrote them and whenever they arrive.',
+		never: 'Leave statements waiting to slow down a view that’s gaining support.'
 	},
 	{
 		topic: 'When it’s not your call',
-		do: 'Leave a statement waiting and ask a colleague when you’re not sure.',
-		never: 'Moderate statements you wrote or have a personal stake in.'
+		do: 'If you’re not sure, leave the statement waiting and ask a colleague.',
+		never: 'Moderate a statement you wrote, or one you have a personal stake in.'
 	}
 ];
 
