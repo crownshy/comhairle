@@ -50,7 +50,7 @@
 			</div>
 			<Button
 				href={inProgressHref}
-				class="mt-auto h-12 self-start rounded-full px-6 text-base font-bold"
+				class="mt-auto h-12 self-start rounded-full px-6 text-base font-bold has-[>svg]:px-6"
 			>
 				Continue <ArrowRight class="size-5" />
 			</Button>
@@ -73,7 +73,7 @@
 			<Button
 				href={reportHref}
 				variant="outline"
-				class="mt-auto h-12 self-start rounded-full px-6 text-base font-bold"
+				class="mt-auto h-12 self-start rounded-full px-6 text-base font-bold has-[>svg]:px-6"
 			>
 				See results <ArrowRight class="size-5" />
 			</Button>

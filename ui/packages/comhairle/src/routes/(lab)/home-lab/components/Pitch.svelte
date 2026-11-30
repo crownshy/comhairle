@@ -52,7 +52,7 @@
 				<Button
 					href="#all"
 					onclick={scrollToList}
-					class="h-12 w-full gap-2 rounded-full px-6 text-base font-semibold sm:w-auto"
+					class="h-12 w-full gap-2 rounded-full px-6 text-base font-semibold has-[>svg]:px-6 sm:w-auto"
 				>
 					Explore conversations
 					<ArrowDown class="size-5" />

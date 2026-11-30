@@ -1,10 +1,13 @@
 <script lang="ts">
-	import { Clock, MessageSquareText, Users } from 'lucide-svelte';
+	import { ArrowRight, Clock, MessageSquareText, Users } from 'lucide-svelte';
+	import { buttonVariants } from '$lib/components/ui/button';
+	import { cn } from '$lib/utils';
 	import { participantsLabel, timingLabel, type LabConversation } from '../mockData';
 	import StateBadge from './StateBadge.svelte';
 
-	type Props = { conversation: LabConversation; href: string };
-	let { conversation, href }: Props = $props();
+	/** `action` is the button label, e.g. Take part or Read the report. */
+	type Props = { conversation: LabConversation; href: string; action: string };
+	let { conversation, href, action }: Props = $props();
 </script>
 
 <!-- Based on the public variant of staging's ConversationCard, plus a fixed status spot on
@@ -68,5 +71,17 @@
 				{timingLabel(conversation)}
 			</span>
 		</div>
+
+		<!-- Looks like a button, but the whole card is already the link, so it's a span: a real
+			button inside a link would be nested interactive content. -->
+		<span
+			class={cn(
+				buttonVariants(),
+				'mt-2 h-12 w-full rounded-full px-6 text-base font-bold group-hover:opacity-90 has-[>svg]:px-6 sm:w-auto'
+			)}
+		>
+			{action}
+			<ArrowRight class="size-5" />
+		</span>
 	</div>
 </a>

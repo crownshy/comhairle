@@ -20,7 +20,7 @@
 		<p class="text-primary text-base font-semibold">Thanks, we’ll email you.</p>
 	{:else}
 		<Button
-			class="h-12 rounded-full px-6 text-base font-bold"
+			class="h-12 rounded-full px-6 text-base font-bold has-[>svg]:px-6"
 			onclick={() => (subscribed = true)}
 		>
 			<BellRing class="size-5" /> Tell me when one opens

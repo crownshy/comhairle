@@ -88,7 +88,7 @@
 	<Button
 		onclick={() => (started = true)}
 		class={size === 'big'
-			? 'h-16 w-full rounded-full px-10 text-xl font-bold'
+			? 'h-16 w-full rounded-full px-10 text-xl font-bold has-[>svg]:px-10'
 			: 'h-12 grow rounded-full text-lg font-bold'}
 	>
 		{actionLabel}

@@ -130,7 +130,11 @@
 			<!-- The same card and grid as the conversation list, so there's one card design. -->
 			<div class="grid gap-8 lg:grid-cols-3 lg:gap-x-8 lg:gap-y-10">
 				{#each PAST_REPORTS as conversation (conversation.id)}
-					<LabConversationCard {conversation} href={conversationHref(conversation.id)} />
+					<LabConversationCard
+						{conversation}
+						href={conversationHref(conversation.id)}
+						action={actionFor(conversation)}
+					/>
 				{/each}
 			</div>
 		</section>
@@ -199,6 +203,7 @@
 						<LabConversationCard
 							{conversation}
 							href={conversationHref(conversation.id)}
+							action={actionFor(conversation)}
 						/>
 					{/each}
 				</div>
