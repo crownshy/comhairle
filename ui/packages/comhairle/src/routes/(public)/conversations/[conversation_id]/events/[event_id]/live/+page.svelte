@@ -960,6 +960,7 @@
 									'raisehand',
 									'tileview',
 									'fullscreen',
+									'sharedvideo',
 									'settings',
 									'hangup'
 								],
