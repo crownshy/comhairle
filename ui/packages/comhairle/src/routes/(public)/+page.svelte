@@ -12,6 +12,7 @@
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import Clock from '@lucide/svelte/icons/clock';
 	import Info from '@lucide/svelte/icons/info';
 	import FilterBadges from '$lib/components/FilterBadges.svelte';
 	import Conversation from '$lib/interfaces/Conversation';
@@ -19,6 +20,8 @@
 	import HomeEmptyState from './HomeEmptyState.svelte';
 	import PageHero from '$lib/components/PageHero.svelte';
 	import { scrollBehavior } from '$lib/utils/reducedMotion';
+	import { closingTiming, formatClosingTiming } from '$lib/utils/closingTiming';
+	import { getLocale } from '$lib/paraglide/runtime';
 
 	let { data } = $props();
 
@@ -35,6 +38,15 @@
 		if (status === 'completed') return m.conversations_filter_ended();
 		if (status === 'live') return m.conversations_filter_open();
 		return undefined;
+	}
+
+	function closingLabel(conversation: LocalizedConversationDto) {
+		const timing = closingTiming(conversation.closeDate, conversation.isComplete, new Date());
+		if (!timing) return undefined;
+		const when = formatClosingTiming(timing, getLocale());
+		return timing.tense === 'closes'
+			? m.conversation_closes({ when })
+			: m.conversation_closed({ when });
 	}
 
 	// Glide down to the list rather than jump; people who ask for reduced motion jump straight
@@ -198,10 +210,18 @@
 					{:else if data.conversations.ok}
 						<div class="dynamic-grid gap-8 lg:gap-y-10">
 							{#each data.conversations.ok.records as conversation (conversation.id)}
+								{@const closing = closingLabel(conversation)}
+								{#snippet closingMeta()}
+									<span class="flex items-center gap-1.5">
+										<Clock class="size-4" aria-hidden="true" />
+										{closing}
+									</span>
+								{/snippet}
 								<ConversationCard
 									{conversation}
 									for="public"
 									statusLabel={statusLabel(conversation)}
+									Meta={closing ? closingMeta : undefined}
 								>
 									{#snippet Actions()}
 										<!-- Looks like a button so people know the card opens, but the
