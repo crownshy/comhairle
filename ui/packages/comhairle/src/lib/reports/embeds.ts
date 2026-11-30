@@ -59,12 +59,11 @@ type StepWithTool = {
 };
 
 /**
- * Steps a Learn page can embed results from: the ones before it in the workflow, since later
- * steps have no results yet. Reads the draft tool before launch, so pages can be set up early.
+ * Steps a Learn page can embed results from, anywhere in the workflow. Reads the draft tool
+ * before launch, so pages can be set up early.
  */
-export function embeddableStepsBefore(steps: StepWithTool[], stepId: string): EmbeddableStep[] {
-	const index = steps.findIndex((step) => step.id === stepId);
-	return steps.slice(0, Math.max(index, 0)).flatMap((step) => {
+export function embeddableSteps(steps: StepWithTool[]): EmbeddableStep[] {
+	return steps.flatMap((step) => {
 		const toolType = (step.toolConfig ?? step.previewToolConfig)?.type;
 		if (!toolType || !hasSectionBlocks(toolType)) return [];
 		return [{ id: step.id, name: step.name, toolType }];

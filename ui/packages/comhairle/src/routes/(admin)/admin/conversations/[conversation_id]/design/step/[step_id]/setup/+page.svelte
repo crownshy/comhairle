@@ -9,7 +9,7 @@
 	import { useTour } from '$lib/tours/useTour.svelte';
 	import { stepSetupTour } from './tour';
 	import DemographicStepSetup from './DemographicStepSetup.svelte';
-	import { embeddableStepsBefore } from '$lib/reports/embeds';
+	import { embeddableSteps } from '$lib/reports/embeds';
 
 	let { data } = $props();
 
@@ -27,7 +27,7 @@
 		{conversation}
 		isLive={conversation.isLive}
 		workflowStep={step}
-		reportEmbedSteps={embeddableStepsBefore(data.workflowSteps, step.id)}
+		reportEmbedSteps={embeddableSteps(data.workflowSteps)}
 	/>
 {/if}
 

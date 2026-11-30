@@ -6,7 +6,7 @@
 
 ## Context
 
-Facilitators want to show participants results from earlier steps while a conversation runs,
+Facilitators want to show participants results from other steps while a conversation runs,
 for example the Polis opinion groups on a Learn page before a HeyForm survey (#2036). The
 report editor already stores charts as a `reportComponentEmbed` node in the shared rich text
 editor, and Learn pages use that editor too.
@@ -24,7 +24,9 @@ conversation ends, so a chart on a Learn page would 404 for the whole time anyon
 - **Draft Learn content never makes anything public.** Before launch, Learn pages only exist as
   `preview_tool_config`, so the gate ignores them. In preview, the participant page loads charts
   from the facilitator-only preview endpoints instead.
-- **The editor offers only the steps before the Learn step.** Later steps have no results yet.
+- **The editor offers every report-capable step in the conversation, wherever it sits.** A page
+  can show results from an earlier step, or introduce a later one with what others have said so
+  far. The facilitator decides whether showing results before someone takes part would sway them.
   Before launch it reads each step's draft tool, so pages can be set up early.
 - **The embed dialog says where the results go.** On a Learn page it says they become public to
   participants once the conversation is live, and that removing the embed makes them private
