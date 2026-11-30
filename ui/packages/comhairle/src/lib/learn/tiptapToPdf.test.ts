@@ -220,6 +220,26 @@ describe('sectionsToPdfDefinition', () => {
 		expect(JSON.stringify(content)).toContain('kept');
 	});
 
+	it('leaves embedded report charts out, since they only render live', () => {
+		const content = contentOf([
+			richSection('Step', {
+				type: 'doc',
+				content: [
+					{ type: 'paragraph', content: [{ type: 'text', text: 'Before' }] },
+					{
+						type: 'reportComponentEmbed',
+						attrs: {
+							toolStepId: 'step-1',
+							componentType: 'polis-key-stats',
+							config: {}
+						}
+					}
+				]
+			})
+		]);
+		expect(content).toHaveLength(2);
+	});
+
 	it('renders a legacy (non-rich) page as plain text', () => {
 		const content = contentOf([
 			{ heading: 'Legacy step', pages: [{ content: 'Just markdown text', is_rich: false }] }

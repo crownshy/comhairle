@@ -4,6 +4,8 @@
 **Date:** 2026-10-28
 **Amends:** [ADR-0012](0012-report-component-embeds-store-reference-plus-frozen-html.md)
 (live embeds now fetch from dedicated public endpoints, not the Insights endpoints)
+**Amended by:** [ADR-0075](0075-learn-pages-embed-report-charts.md) (a launched Learn page
+that embeds a section block also makes it public)
 
 ## Context
 

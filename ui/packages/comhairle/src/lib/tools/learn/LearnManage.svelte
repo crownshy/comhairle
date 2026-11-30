@@ -29,15 +29,24 @@
 	import { key } from '$lib/utils/invalidationKey';
 	import { permissions } from '$lib/permissions.svelte';
 	import ContentRenderer from '$lib/components/RichTextEditor/ContentRenderer/ContentRenderer.svelte';
+	import type { EmbeddableStep } from '$lib/components/RichTextEditor/ReportEmbedControls.svelte';
 
 	interface Props {
 		conversationId: string;
 		conversation: ConversationWithTranslations;
 		workflowStep: WorkflowStepWithTranslationsAndTool<'learn'>;
 		isLive: boolean;
+		/** Earlier steps whose live results a page can embed (ADR-0075). */
+		reportEmbedSteps?: EmbeddableStep[];
 	}
 
-	let { conversationId, conversation, workflowStep, isLive }: Props = $props();
+	let {
+		conversationId,
+		conversation,
+		workflowStep,
+		isLive,
+		reportEmbedSteps = []
+	}: Props = $props();
 	const canEdit = $derived(
 		permissions.can('conversation', 'conversation_update', conversationId)
 	);
@@ -251,6 +260,8 @@
 				dialogTitle="Translate"
 				{availableDocuments}
 				{conversationId}
+				{reportEmbedSteps}
+				reportEmbedSurface="learn"
 			/>
 		{:else}
 			<div class="bg-card border-border rounded-lg border p-4">

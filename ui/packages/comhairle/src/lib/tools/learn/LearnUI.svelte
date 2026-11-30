@@ -15,6 +15,9 @@
 	import { delayedFlag } from '$lib/utils/delayedFlag.svelte';
 	import { resolveGlossaryFromMetadata } from '$lib/glossary/localizedGlossary';
 	import type { OnSequenceChange } from '$lib/tools/toolSequence';
+	import ReportBody from '$lib/reports/ReportBody.svelte';
+	import { sectionBlocksInDocument } from '$lib/reports/embeds';
+	import { setReportPreview } from '$lib/reports/reportPreview';
 
 	type Props = {
 		pages: LearnPageEntry[];
@@ -22,6 +25,11 @@
 		conversation?: LocalizedConversationDto;
 		availableDocuments?: ComhairleDocument[];
 		hasKnowledgeBaseDocs?: boolean;
+		/**
+		 * Load embedded charts from the facilitator-only preview endpoints, because the draft
+		 * pages shown before launch don't make anything public (ADR-0075).
+		 */
+		previewEmbeds?: boolean;
 	};
 
 	let {
@@ -29,8 +37,11 @@
 		onSequenceChange,
 		conversation,
 		availableDocuments = [],
-		hasKnowledgeBaseDocs = false
+		hasKnowledgeBaseDocs = false,
+		previewEmbeds = false
 	}: Props = $props();
+
+	setReportPreview(() => previewEmbeds);
 
 	// The assistant only answers from parsed knowledge base documents, so it is hidden entirely
 	// when the knowledge base is empty. hasKnowledgeBaseDocs is the single source of truth,
@@ -49,6 +60,7 @@
 		Array.isArray(currentPage) ? currentPage.filter((p) => p.lang === getLocale()) : []
 	);
 	let content = $derived(currentPageTranslation[0]?.content);
+	let hasEmbeds = $derived(!!content && sectionBlocksInDocument(content).length > 0);
 	// The glossary lives in the conversation's metadata (edited under Configure, Content). Its
 	// terms get a tooltip in the article, in the participant's locale or else the primary one.
 	let glossary = $derived(
@@ -107,12 +119,21 @@
 		<LearnArticleSkeleton />
 	{:else if content}
 		<article class="prose mx-auto w-full grow overflow-y-auto">
-			<ContentRenderer
-				{content}
-				{availableDocuments}
-				conversationId={conversation?.id}
-				{glossary}
-			/>
+			{#if hasEmbeds}
+				<ReportBody
+					{content}
+					{availableDocuments}
+					conversationId={conversation?.id}
+					{glossary}
+				/>
+			{:else}
+				<ContentRenderer
+					{content}
+					{availableDocuments}
+					conversationId={conversation?.id}
+					{glossary}
+				/>
+			{/if}
 		</article>
 	{:else}
 		<p class="text-base">{m.learn_not_available_in_language()}</p>
