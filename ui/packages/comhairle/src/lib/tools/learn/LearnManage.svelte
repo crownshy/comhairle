@@ -36,7 +36,7 @@
 		conversation: ConversationWithTranslations;
 		workflowStep: WorkflowStepWithTranslationsAndTool<'learn'>;
 		isLive: boolean;
-		/** Earlier steps whose live results a page can embed (ADR-0075). */
+		/** Steps whose live results a page can embed (ADR-0075). */
 		reportEmbedSteps?: EmbeddableStep[];
 	}
 

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
 	embeddedSectionBlockLabel,
 	embeddedSectionBlocksForStep,
-	embeddableStepsBefore,
+	embeddableSteps,
 	hasSectionBlocks,
 	publicResultsByStep,
 	sectionBlocksInDocument,
@@ -148,7 +148,7 @@ describe('publicResultsByStep', () => {
 	});
 });
 
-describe('embeddableStepsBefore', () => {
+describe('embeddableSteps', () => {
 	const step = (id: string, type: string, live = true) => ({
 		id,
 		name: `Step ${id}`,
@@ -156,26 +156,18 @@ describe('embeddableStepsBefore', () => {
 		previewToolConfig: { type }
 	});
 
-	it('offers report-capable steps before the Learn step only', () => {
-		const steps = [
-			step('a', 'polis'),
-			step('b', 'learn'),
-			step('c', 'heyform'),
-			step('d', 'polis')
-		];
-		expect(embeddableStepsBefore(steps, 'c')).toEqual([
-			{ id: 'a', name: 'Step a', toolType: 'polis' }
+	it('offers every report-capable step, before or after the Learn step', () => {
+		const steps = [step('a', 'polis'), step('b', 'learn'), step('c', 'heyform')];
+		expect(embeddableSteps(steps)).toEqual([
+			{ id: 'a', name: 'Step a', toolType: 'polis' },
+			{ id: 'c', name: 'Step c', toolType: 'heyform' }
 		]);
 	});
 
 	it('reads the draft tool before launch', () => {
 		const steps = [step('a', 'prioritization', false), step('b', 'learn', false)];
-		expect(embeddableStepsBefore(steps, 'b')).toEqual([
+		expect(embeddableSteps(steps)).toEqual([
 			{ id: 'a', name: 'Step a', toolType: 'prioritization' }
 		]);
-	});
-
-	it('offers nothing when the step is not in the list', () => {
-		expect(embeddableStepsBefore([step('a', 'polis')], 'missing')).toEqual([]);
 	});
 });
