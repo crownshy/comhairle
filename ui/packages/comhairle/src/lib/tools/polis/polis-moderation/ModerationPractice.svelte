@@ -23,7 +23,7 @@
 
 	const feedback = $derived(practiceFeedback(rows, rejectReasons));
 	const anyDecided = $derived(feedback.length > 0);
-	const heading = $derived(`${rows.length} practice ${pluralise(rows.length, 'statement')}`);
+	const heading = $derived(`${rows.length} example ${pluralise(rows.length, 'statement')}`);
 
 	function moderate(ids: string[], status: ModerationStatus, reason?: string) {
 		rows = moderatePracticeRows(rows, ids, status, reason);
@@ -102,13 +102,10 @@
 		</ul>
 	{/if}
 
-	<div class="flex flex-wrap items-center justify-between gap-3">
-		<p class="text-muted-foreground text-base">Practice only. Nothing here is saved.</p>
-		{#if anyDecided}
-			<Button variant="outline" onclick={startOver}>
-				<RotateCcw class="size-4" />
-				Start over
-			</Button>
-		{/if}
-	</div>
+	{#if anyDecided}
+		<Button variant="outline" class="self-end" onclick={startOver}>
+			<RotateCcw class="size-4" />
+			Start over
+		</Button>
+	{/if}
 </div>

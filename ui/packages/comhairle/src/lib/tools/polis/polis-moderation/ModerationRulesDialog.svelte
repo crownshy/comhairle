@@ -15,8 +15,8 @@
 	import { activeSectionIndex } from './activeSection';
 	import {
 		MODERATION_GUIDE_PARAMS,
-		MODERATION_HEADLINE,
-		MODERATION_HEADLINE_REASON,
+		MODERATION_AIM,
+		MODERATION_PRINCIPLES,
 		MODERATION_RULES
 	} from './moderationGuidance';
 
@@ -43,7 +43,7 @@
 	}: Props = $props();
 
 	const SECTIONS = [
-		{ id: 'important', label: 'What’s important' },
+		{ id: 'principles', label: 'Principles' },
 		{ id: 'do-and-never', label: 'Do and never' },
 		{ id: 'reasons', label: 'Reasons for rejecting' },
 		{ id: 'practise', label: 'Let’s practise' }
@@ -158,17 +158,23 @@
 		>
 			<section
 				bind:this={sectionElements[0]}
-				aria-labelledby="{sectionId('important')}-title"
+				aria-labelledby="{sectionId('principles')}-title"
 				class="flex flex-col gap-5"
 			>
 				{@render sectionHeading(0)}
-				<div class="bg-primary/5 flex items-start gap-3 rounded-lg px-5 py-4">
-					<Info class="text-primary mt-1 size-5 shrink-0" />
-					<div class="flex flex-col gap-1">
-						<p class="text-lg font-semibold">{MODERATION_HEADLINE}</p>
-						<p class="text-base">{MODERATION_HEADLINE_REASON}</p>
-					</div>
-				</div>
+				<p class="bg-primary/5 rounded-lg px-5 py-4 text-base leading-7">
+					{MODERATION_AIM}
+				</p>
+				<dl class="flex flex-col">
+					{#each MODERATION_PRINCIPLES as principle (principle.title)}
+						<div class="flex flex-col gap-1 border-t py-4 md:flex-row md:gap-6">
+							<dt class="text-primary text-base font-semibold md:w-64 md:shrink-0">
+								{principle.title}
+							</dt>
+							<dd class="text-base leading-7">{principle.description}</dd>
+						</div>
+					{/each}
+				</dl>
 			</section>
 
 			<section
@@ -286,9 +292,15 @@
 			>
 				{@render sectionHeading(3)}
 				<p class="text-base">
-					This is the real moderation list with made-up statements. Accept or reject each
-					one and see if you made the right call.
+					Accept or reject the example statements below to see how it works.
 				</p>
+				<div class="bg-primary/5 flex items-start gap-3 rounded-lg px-5 py-4">
+					<Info class="text-primary mt-1 size-5 shrink-0" />
+					<p class="text-base">
+						<span class="font-semibold">This is practice only.</span>
+						Nothing you do here is saved or seen by participants.
+					</p>
+				</div>
 				<ModerationPractice {rejectReasons} />
 			</section>
 		</div>
@@ -307,7 +319,7 @@
 				rel="noopener"
 			>
 				<BookOpen class="size-4" />
-				Read the full guide
+				Read the moderator handbook
 			</Button>
 			<Button class="text-base" onclick={() => (open = false)}>Start moderating</Button>
 		</Dialog.Footer>

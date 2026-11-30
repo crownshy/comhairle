@@ -17,20 +17,20 @@ type PracticeStatement = {
 
 const PRACTICE_STATEMENTS: PracticeStatement[] = [
 	{
-		text: 'The organisers have ignored the queues for years. It’s a disgrace and they should be embarrassed.',
+		text: 'The council never enforces the firework rules on our street. It’s a joke and they should be ashamed.',
 		expected: 'accepted',
-		right: 'Blunt criticism of the organisers is still a clear view people can vote on. Accept it as written.',
-		wrong: 'Criticism of the organisers is a view people can vote on, even when it’s blunt. Accept it as written.'
+		right: 'Blunt criticism of the council is still a clear view people can vote on. Accept it as written.',
+		wrong: 'Criticism of the council is a view people can vote on, even when it’s blunt. Accept it as written.'
 	},
 	{
-		text: 'Dave Morris who runs the dodgems is always rude to kids. Someone should sack him.',
+		text: 'The man at 14 Birch Road sets off rockets at 2am every weekend. Someone should report him.',
 		expected: 'rejected',
-		right: 'It names a private person and calls for them to lose their job. Reject it for privacy.',
-		wrong: 'It names a private person and calls for them to lose their job. Reject it for privacy, however fair the complaint is.',
+		right: 'Its address points to a private person and calls for them to be reported. Reject it for privacy.',
+		wrong: 'Its address points to a private person and calls for them to be reported. Reject it for privacy, however fair the complaint is.',
 		fittingReason: /privacy|personal/i
 	},
 	{
-		text: 'Get 50% off your entry at cheap-park-tickets.biz, today only!',
+		text: 'Huge firework sale at Sparkle Discounts: 50% off everything, today only! Use code TODAY50.',
 		expected: 'rejected',
 		right: 'It’s an advert, not a view. Reject it as advertising.',
 		wrong: 'It’s an advert, not a view, so there is nothing to vote on. Reject it as advertising.',
