@@ -76,7 +76,9 @@
 		const section = sectionElements[index];
 		if (!scroller || !section) return;
 		activeIndex = index;
-		scroller.scrollTo({ top: section.offsetTop, behavior: scrollBehavior() });
+		// Keep the scroller's top padding above the heading, as section 1 has when the dialog opens.
+		const topPadding = parseFloat(getComputedStyle(scroller).paddingTop);
+		scroller.scrollTo({ top: section.offsetTop - topPadding, behavior: scrollBehavior() });
 	}
 
 	// The pill row scrolls sideways on a phone, so keep the current pill in view.
