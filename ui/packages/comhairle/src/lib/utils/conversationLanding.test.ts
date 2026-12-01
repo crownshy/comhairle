@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conversationLandingUrl } from './conversationLanding';
+import { conversationLandingUrl, publicConversationUrl } from './conversationLanding';
 
 const BASE = '/admin/conversations/c1';
 
@@ -35,5 +35,19 @@ describe('conversationLandingUrl', () => {
 		expect(
 			conversationLandingUrl({ id: 'c1', isLive: false, isComplete: false }, 'moderation')
 		).toBe(`${BASE}/moderate`);
+	});
+});
+
+describe('publicConversationUrl', () => {
+	it('opens a running conversation by its slug', () => {
+		expect(publicConversationUrl({ id: 'c1', slug: 'climate', isComplete: false })).toBe(
+			'/conversations/climate'
+		);
+	});
+
+	it('opens the report of a completed conversation, by id when there is no slug', () => {
+		expect(publicConversationUrl({ id: 'c1', slug: null, isComplete: true })).toBe(
+			'/conversations/c1/report'
+		);
 	});
 });

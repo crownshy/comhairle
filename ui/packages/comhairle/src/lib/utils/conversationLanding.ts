@@ -38,3 +38,16 @@ function landingSectionPath(conversation: LandingConversation): string {
 	if (section?.requiresLive && !conversation.isLive) return FALLBACK_SECTION_PATH;
 	return path;
 }
+
+/** Where a participant goes from a public card: the report once it's complete, else the conversation. */
+export function publicConversationUrl(
+	conversation: Pick<ConversationDto, 'id' | 'slug' | 'isComplete'>
+): string {
+	const conversation_id = conversation.slug || conversation.id;
+	if (conversation.isComplete) {
+		return resolve('/(public)/conversations/[conversation_id]/[[preview]]/report', {
+			conversation_id
+		});
+	}
+	return resolve('/(public)/conversations/[conversation_id]', { conversation_id });
+}

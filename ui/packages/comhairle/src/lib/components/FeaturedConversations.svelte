@@ -1,6 +1,10 @@
 <script lang="ts">
 	import type { LocalizedConversationDto } from '@crownshy/api-client/api';
-	import { ArrowRight, ChevronLeft, ChevronRight, MessageSquareText, Star } from '@lucide/svelte';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
+	import Star from '@lucide/svelte/icons/star';
 	import * as Carousel from '$lib/components/ui/carousel';
 	import type { CarouselAPI } from '$lib/components/ui/carousel/context';
 	import { m } from '$lib/paraglide/messages';
