@@ -219,8 +219,8 @@
 								{@const closing = closingLabel(conversation)}
 								{#snippet closingMeta()}
 									<span class="flex items-center gap-1.5">
-										<Clock class="size-4" aria-hidden="true" />
-										{closing}
+										<Clock class="size-4 shrink-0" aria-hidden="true" />
+										<time datetime={conversation.closeDate}>{closing}</time>
 									</span>
 								{/snippet}
 								<ConversationCard
