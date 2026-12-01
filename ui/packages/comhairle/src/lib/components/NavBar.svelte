@@ -20,6 +20,7 @@
 	import Briefcase from '@lucide/svelte/icons/briefcase';
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 	import CircleHelp from '@lucide/svelte/icons/circle-question-mark';
+	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { userInitials } from '$lib/utils';
@@ -65,6 +66,14 @@
 	let scrolled = $derived(scrollY > 8);
 	let light = $derived(overHero && !scrolled);
 
+	// On a refresh the browser puts the page back mid-scroll before the bar knows it, so the
+	// first colour change would fade in. Turn the fade on two frames after mount, once the
+	// bar has painted in its real state.
+	let fadeOnScroll = $state(false);
+	onMount(() => {
+		requestAnimationFrame(() => requestAnimationFrame(() => (fadeOnScroll = true)));
+	});
+
 	let user_initials = $derived(userInitials(user?.username ?? ''));
 
 	const supportDrawer = useSupportDrawer();
@@ -86,7 +95,8 @@
 <nav
 	aria-label={m.nav_main_label()}
 	class={cn(
-		'text-muted-foreground sticky top-0 z-30 flex w-full flex-col items-center justify-center py-6 transition-[background-color,box-shadow] duration-300',
+		'text-muted-foreground sticky top-0 z-30 flex w-full flex-col items-center justify-center py-6',
+		fadeOnScroll && 'transition-[background-color,box-shadow] duration-300',
 		light
 			? 'bg-transparent [--nav-pill-text:var(--background)] [--primary-foreground:var(--foreground)]'
 			: 'shadow-md',
