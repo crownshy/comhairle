@@ -81,7 +81,8 @@
 
 <!-- The bar stays at the top as the page scrolls, slightly see-through once it does.
 	Over the light hero the bar's text colour (primary-foreground) becomes the page's dark
-	text, and the Sign up pill turns dark, so everything in it reads on the light gradient. -->
+	text, and the Sign up pill turns dark, so everything in it reads on the light gradient.
+	Hovers tint with primary-foreground too, so they show on the hero and on the bar. -->
 <nav
 	aria-label={m.nav_main_label()}
 	class={cn(
@@ -117,7 +118,7 @@
 				>
 			{/each}
 			<LocaleSwitcher
-				class="data-[placeholder]:text-primary-foreground rounded-full border border-none bg-transparent py-5 text-base shadow-xs hover:bg-white/10"
+				class="data-[placeholder]:text-primary-foreground hover:bg-primary-foreground/10 rounded-full border border-none bg-transparent py-5 text-base shadow-xs"
 			/>
 			{#if isAdmin}
 				<Button

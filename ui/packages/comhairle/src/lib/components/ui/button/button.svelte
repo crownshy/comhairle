@@ -20,7 +20,7 @@
 				secondary: 'bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80',
 				ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
 				link: 'text-primary underline-offset-4 hover:underline',
-				nav: 'text-primary-foreground shadow-xs hover:bg-white/10'
+				nav: 'text-primary-foreground shadow-xs hover:bg-primary-foreground/10'
 			},
 			size: {
 				default: 'h-9 px-4 py-2 has-[>svg]:px-3',
@@ -73,6 +73,7 @@
 </script>
 
 {#if href}
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- callers pass an href they already resolved -->
 	<a
 		bind:this={ref}
 		data-slot="button"
@@ -89,6 +90,7 @@
 		{/if}
 		{@render children?.()}
 	</a>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 {:else}
 	<button
 		bind:this={ref}
