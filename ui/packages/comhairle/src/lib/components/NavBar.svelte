@@ -20,7 +20,6 @@
 	import Briefcase from '@lucide/svelte/icons/briefcase';
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 	import CircleHelp from '@lucide/svelte/icons/circle-question-mark';
-	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { userInitials } from '$lib/utils';
@@ -62,27 +61,6 @@
 	};
 	let { user, isAdmin, overHero = false }: Props = $props();
 
-	let scrollY = $state(0);
-	let scrolled = $derived(scrollY > 8);
-	let light = $derived(overHero && !scrolled);
-
-	// On a refresh the browser restores the scroll position after the page loads, and the bar
-	// would fade from see-through to solid. Only fade once the person has touched the page, so
-	// a restored scroll snaps straight to the right colour.
-	let fadeOnScroll = $state(false);
-	const userInputEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
-	onMount(() => {
-		const stopListening = () => {
-			for (const type of userInputEvents) removeEventListener(type, enableFade);
-		};
-		const enableFade = () => {
-			fadeOnScroll = true;
-			stopListening();
-		};
-		for (const type of userInputEvents) addEventListener(type, enableFade, { passive: true });
-		return stopListening;
-	});
-
 	let user_initials = $derived(userInitials(user?.username ?? ''));
 
 	const supportDrawer = useSupportDrawer();
@@ -95,7 +73,14 @@
 	}
 </script>
 
-<svelte:window bind:scrollY />
+{#snippet logo(surface: 'dark' | 'page')}
+	<div class="lg:hidden">
+		<ComhairleLogo logoSize="md" showText={false} {surface} />
+	</div>
+	<div class="hidden lg:block">
+		<ComhairleLogo logoSize="md" {surface} />
+	</div>
+{/snippet}
 
 <!-- The bar stays at the top as the page scrolls, slightly see-through once it does.
 	Over the light hero the bar's text colour (primary-foreground) becomes the page's dark
@@ -103,22 +88,22 @@
 	Hovers tint with primary-foreground too, so they show on the hero and on the bar. -->
 <nav
 	aria-label={m.nav_main_label()}
+	data-over-hero={overHero || undefined}
 	class={cn(
-		'text-muted-foreground sticky top-0 z-30 flex w-full flex-col items-center justify-center py-6',
-		fadeOnScroll && 'transition-[background-color,box-shadow] duration-300',
-		light
-			? 'bg-transparent [--nav-pill-text:var(--background)] [--primary-foreground:var(--foreground)]'
-			: 'shadow-md',
-		!light && (scrolled ? 'bg-primary/90 backdrop-blur-xl backdrop-saturate-150' : 'bg-primary')
+		'text-muted-foreground bg-primary sticky top-0 z-30 flex w-full flex-col items-center justify-center py-6 shadow-md',
+		'scrolled:bg-primary/90 scrolled:backdrop-blur-xl scrolled:backdrop-saturate-150',
+		'scroll-fade:transition-[background-color,box-shadow] scroll-fade:duration-300',
+		'nav-light:bg-transparent nav-light:shadow-none nav-light:[--nav-pill-text:var(--background)] nav-light:[--primary-foreground:var(--foreground)]'
 	)}
 >
 	<div class="margin-auto container flex max-w-[1280px] items-center justify-between px-6">
-		<div class="lg:hidden">
-			<ComhairleLogo logoSize="md" showText={false} surface={light ? 'page' : 'dark'} />
-		</div>
-		<div class="hidden lg:block">
-			<ComhairleLogo logoSize="md" surface={light ? 'page' : 'dark'} />
-		</div>
+		{#if overHero}
+			<!-- Both versions render so CSS can pick one before the page has loaded. -->
+			<div class="nav-light:hidden">{@render logo('dark')}</div>
+			<div class="nav-light:block hidden">{@render logo('page')}</div>
+		{:else}
+			{@render logo('dark')}
+		{/if}
 
 		<!-- Desktop: the links sit on the right with the language picker and account buttons. -->
 		<div class="navbar:flex ml-auto hidden items-center gap-x-2">
@@ -130,9 +115,7 @@
 					class={cn(
 						'h-10 px-4 text-base font-medium shadow-none',
 						isCurrentLink(link.href) &&
-							(light
-								? 'bg-foreground/10'
-								: 'bg-sidebar/50 dark:bg-primary-foreground dark:text-primary')
+							'bg-sidebar/50 dark:bg-primary-foreground dark:text-primary nav-light:bg-foreground/10 nav-light:dark:bg-foreground/10 nav-light:dark:text-primary-foreground'
 					)}>{link.name}</Button
 				>
 			{/each}
