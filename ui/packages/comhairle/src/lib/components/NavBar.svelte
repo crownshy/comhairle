@@ -66,12 +66,21 @@
 	let scrolled = $derived(scrollY > 8);
 	let light = $derived(overHero && !scrolled);
 
-	// On a refresh the browser puts the page back mid-scroll before the bar knows it, so the
-	// first colour change would fade in. Turn the fade on two frames after mount, once the
-	// bar has painted in its real state.
+	// On a refresh the browser restores the scroll position after the page loads, and the bar
+	// would fade from see-through to solid. Only fade once the person has touched the page, so
+	// a restored scroll snaps straight to the right colour.
 	let fadeOnScroll = $state(false);
+	const userInputEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 	onMount(() => {
-		requestAnimationFrame(() => requestAnimationFrame(() => (fadeOnScroll = true)));
+		const stopListening = () => {
+			for (const type of userInputEvents) removeEventListener(type, enableFade);
+		};
+		const enableFade = () => {
+			fadeOnScroll = true;
+			stopListening();
+		};
+		for (const type of userInputEvents) addEventListener(type, enableFade, { passive: true });
+		return stopListening;
 	});
 
 	let user_initials = $derived(userInitials(user?.username ?? ''));
