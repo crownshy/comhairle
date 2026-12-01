@@ -57,6 +57,16 @@ struct RecordingSession {
     s3_url: Option<String>,
     duration_seconds: Option<u64>,
     error_message: Option<String>,
+    /// The call's main room JID, when this session used the password-
+    /// authenticated recorder account (set for both main-room and breakout-
+    /// room recordings now - see git history/jitsi-recorder-breakout-rooms-
+    /// working memory for why). Used purely to group a main room with its
+    /// breakout rooms on the dashboard - `/dashboard`'s `ui_dashboard`
+    /// treats sessions sharing the same `main_room_jid` as one call, and
+    /// whichever session's own `room_name` matches its localpart as that
+    /// call's main room. None for the legacy JWT-only path, which has no
+    /// such grouping information.
+    main_room_jid: Option<String>,
 }
 
 /// Request body for starting a new recording
@@ -481,8 +491,15 @@ async fn start_gst_meet_process(
     // needs no decode step downstream. 32kbps/voip-tuned is comfortably
     // clear for speech and ~20-40x smaller than the raw PCM wavenc produced -
     // what was filling the pod's ephemeral-storage limit and bloating S3.
+    // ignore-inactive-pads: without it, audiomixer's live sync can wedge on
+    // a pad that stops producing buffers (a participant leaving/moving to a
+    // breakout) and never recover - the whole mix goes silent for the rest
+    // of the recording even though other participants keep talking.
+    // Confirmed via ffmpeg silencedetect on a live recording (2026-11-29):
+    // audio cut out at 61.9s into an 82s file and never resumed, timed to a
+    // participant leaving the main room for a second breakout.
     let recv_pipeline = format!(
-        "audiomixer name=audio ! audioconvert ! audioresample ! opusenc bitrate=32000 audio-type=voice ! oggmux ! filesink location={}",
+        "audiomixer name=audio ignore-inactive-pads=true ! audioconvert ! audioresample ! opusenc bitrate=32000 audio-type=voice ! oggmux ! filesink location={}",
         output_file
     );
 
@@ -744,6 +761,9 @@ async fn start_recording_for_room(
         .unwrap_or_else(|| format!("recordings/{}/{}.ogg", room_name, timestamp));
     let webhook_url = destination.webhook_url;
     let webhook_secret = destination.webhook_secret;
+    let main_room_jid = password_auth
+        .as_ref()
+        .map(|(_, _, _, _, main_room_jid)| main_room_jid.clone());
 
     let session = RecordingSession {
         session_id,
@@ -760,6 +780,7 @@ async fn start_recording_for_room(
         s3_url: None,
         duration_seconds: None,
         error_message: None,
+        main_room_jid,
     };
 
     save_session(state.redis_con.clone(), &session)
@@ -1043,6 +1064,35 @@ struct RecordingsTemplate {
 #[template(path = "new_recording.html")]
 struct NewRecordingTemplate;
 
+struct DashboardRoom {
+    room_name: String,
+    is_main: bool,
+    status: String,
+    started_at: String,
+    duration: String,
+    s3_url: Option<String>,
+}
+
+struct DashboardCall {
+    call_key: String,
+    in_progress: bool,
+    started_at: DateTime<Utc>,
+    rooms: Vec<DashboardRoom>,
+}
+
+#[derive(Template)]
+#[template(path = "dashboard.html")]
+struct DashboardTemplate {
+    calls: Vec<DashboardCallView>,
+}
+
+struct DashboardCallView {
+    call_key: String,
+    in_progress: bool,
+    started_at: String,
+    rooms: Vec<DashboardRoom>,
+}
+
 // ============================================================================
 // Web UI Handlers
 // ============================================================================
@@ -1083,6 +1133,102 @@ async fn ui_list_recordings(
         .collect();
 
     let html = RecordingsTemplate { rows }
+        .render()
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+
+    Ok(Html(html))
+}
+
+/// Groups all sessions into calls (a main room plus any breakout rooms it
+/// has produced), for `/dashboard`. Sessions are grouped by `main_room_jid`
+/// when present - both main-room and breakout-room recordings carry it (see
+/// `RecordingSession::main_room_jid`) - so a main room and its breakouts
+/// always land in the same group. Legacy sessions with no `main_room_jid`
+/// (pre-dating that field, or started via the JWT-only path) each get their
+/// own singleton group keyed by their own `room_name`.
+///
+/// Within a group, whichever session's `room_name` matches the group key's
+/// own localpart (or there's no `main_room_jid` at all, so the key IS the
+/// room's own name) is the main room; everything else is a breakout of it.
+async fn ui_dashboard(
+    State(state): State<AppState>,
+) -> Result<impl IntoResponse, (StatusCode, String)> {
+    let sessions = list_all_sessions(state.redis_con.clone()).await.map_err(|e| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Failed to list sessions: {}", e),
+        )
+    })?;
+
+    let mut groups: HashMap<String, Vec<RecordingSession>> = HashMap::new();
+    for session in sessions {
+        let key = session
+            .main_room_jid
+            .clone()
+            .unwrap_or_else(|| session.room_name.clone());
+        groups.entry(key).or_default().push(session);
+    }
+
+    let mut calls: Vec<DashboardCall> = groups
+        .into_iter()
+        .map(|(call_key, mut sessions)| {
+            sessions.sort_by_key(|s| s.started_at);
+            let in_progress = sessions.iter().any(|s| {
+                matches!(s.status, RecordingStatus::Recording | RecordingStatus::Uploading)
+            });
+            let started_at = sessions
+                .iter()
+                .map(|s| s.started_at)
+                .min()
+                .unwrap_or_else(Utc::now);
+            let main_localpart = call_key.split('@').next().unwrap_or(&call_key);
+
+            let mut rooms: Vec<DashboardRoom> = sessions
+                .into_iter()
+                .map(|s| DashboardRoom {
+                    is_main: s.room_name == main_localpart,
+                    room_name: s.room_name,
+                    status: match s.status {
+                        RecordingStatus::Recording => "recording",
+                        RecordingStatus::Uploading => "uploading",
+                        RecordingStatus::Completed => "completed",
+                        RecordingStatus::Failed => "failed",
+                    }
+                    .to_string(),
+                    started_at: s.started_at.format("%Y-%m-%d %H:%M UTC").to_string(),
+                    duration: s
+                        .duration_seconds
+                        .map(|d| format!("{d}s"))
+                        .unwrap_or_else(|| "-".to_string()),
+                    s3_url: s.s3_url,
+                })
+                .collect();
+            // Main room first, then breakout rooms in the order they went live.
+            rooms.sort_by_key(|r| !r.is_main);
+
+            DashboardCall {
+                call_key,
+                in_progress,
+                started_at,
+                rooms,
+            }
+        })
+        .collect();
+
+    // In-progress calls first, then most-recently-started.
+    calls.sort_by_key(|c| (!c.in_progress, std::cmp::Reverse(c.started_at)));
+
+    let calls = calls
+        .into_iter()
+        .map(|c| DashboardCallView {
+            call_key: c.call_key,
+            in_progress: c.in_progress,
+            started_at: c.started_at.format("%Y-%m-%d %H:%M UTC").to_string(),
+            rooms: c.rooms,
+        })
+        .collect();
+
+    let html = DashboardTemplate { calls }
         .render()
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
@@ -1170,6 +1316,7 @@ async fn main() -> Result<()> {
 
     let app = Router::new()
         .route("/", get(ui_list_recordings))
+        .route("/dashboard", get(ui_dashboard))
         .route("/ui/new", get(ui_new_recording))
         .route("/recordings", post(start_recording))
         .route("/recordings", get(list_recordings))

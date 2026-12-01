@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — Jitsi Recorder{% endblock %}
+
+{% block head %}
+<meta http-equiv="refresh" content="10">
+<style>
+  .call { border: 1px solid #ddd; border-radius: 6px; margin-bottom: 1.25rem; overflow: hidden; }
+  .call-header { display: flex; align-items: baseline; gap: 0.75rem; padding: 0.6rem 0.9rem; background: #f8f8f8; border-bottom: 1px solid #ddd; }
+  .call-header .call-id { font-family: monospace; color: #555; font-size: 0.85rem; }
+  .call-header .call-started { color: #888; font-size: 0.85rem; margin-left: auto; }
+  .pill { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: bold; text-transform: uppercase; }
+  .pill-in-progress { background: #fef3c7; color: #92400e; }
+  .pill-ended       { background: #e5e7eb; color: #374151; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th { text-align: left; padding: 0.5rem 0.9rem; font-size: 0.8rem; color: #666; }
+  td { padding: 0.5rem 0.9rem; border-top: 1px solid #f0f0f0; }
+  .room-main { font-weight: bold; }
+  .status { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.8rem; font-weight: bold; text-transform: uppercase; }
+  .status-recording { background: #fef3c7; color: #92400e; }
+  .status-uploading  { background: #dbeafe; color: #1e40af; }
+  .status-completed  { background: #d1fae5; color: #065f46; }
+  .status-failed     { background: #fee2e2; color: #991b1b; }
+  .empty { text-align: center; color: #888; padding: 2rem 0; }
+  .hint { color: #888; font-size: 0.85rem; margin-top: -0.5rem; margin-bottom: 1.25rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<p class="hint">Auto-refreshes every 10s. Grouped by call - a main room and any breakout rooms it has produced.</p>
+{% if calls.is_empty() %}
+<div class="empty">No calls yet.</div>
+{% else %}
+{% for call in calls %}
+<div class="call">
+  <div class="call-header">
+    {% if call.in_progress %}
+    <span class="pill pill-in-progress">In progress</span>
+    {% else %}
+    <span class="pill pill-ended">Ended</span>
+    {% endif %}
+    <span class="call-id">{{ call.call_key }}</span>
+    <span class="call-started">started {{ call.started_at }}</span>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Room</th>
+        <th>Status</th>
+        <th>Started</th>
+        <th>Duration</th>
+        <th>S3 URL</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for room in call.rooms %}
+      <tr>
+        <td class="{% if room.is_main %}room-main{% endif %}">
+          {% if room.is_main %}Main room{% else %}Breakout room{% endif %}
+          <br><code>{{ room.room_name }}</code>
+        </td>
+        <td><span class="status status-{{ room.status }}">{{ room.status }}</span></td>
+        <td>{{ room.started_at }}</td>
+        <td>{{ room.duration }}</td>
+        <td>{% if let Some(url) = room.s3_url.as_deref() %}<a href="{{ url }}">{{ url }}</a>{% else %}-{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}
