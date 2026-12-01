@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { closingTiming, formatClosingTiming } from './closingTiming';
+import { PLATFORM_TIME_ZONE } from './date-time';
 
-const LONDON = 'Europe/London';
 const NOW = new Date('2026-11-30T15:00:00Z');
 
 function timing(closeDate: string | null | undefined, isComplete: boolean, now = NOW) {
-	return closingTiming(closeDate, isComplete, now, LONDON);
+	return closingTiming(closeDate, isComplete, now, PLATFORM_TIME_ZONE);
 }
 
 describe('closingTiming', () => {
@@ -71,9 +71,19 @@ describe('closingTiming', () => {
 		});
 	});
 
-	it('switches to months and years for older closes', () => {
-		expect(timing('2026-10-01T12:00:00Z', true)).toMatchObject({ amount: 2, unit: 'month' });
+	it('switches to whole calendar months and years for older closes', () => {
+		expect(timing('2026-10-30T12:00:00Z', true)).toMatchObject({ amount: 1, unit: 'month' });
+		expect(timing('2026-09-01T12:00:00Z', true)).toMatchObject({ amount: 2, unit: 'month' });
 		expect(timing('2024-11-01T12:00:00Z', true)).toMatchObject({ amount: 2, unit: 'year' });
+	});
+
+	it('keeps counting days until a full calendar month has passed', () => {
+		expect(timing('2026-10-31T12:00:00Z', true)).toMatchObject({ amount: 30, unit: 'day' });
+	});
+
+	it('says one year, not twelve months, from a year back', () => {
+		expect(timing('2025-12-05T12:00:00Z', true)).toMatchObject({ amount: 11, unit: 'month' });
+		expect(timing('2025-11-30T12:00:00Z', true)).toMatchObject({ amount: 1, unit: 'year' });
 	});
 });
 

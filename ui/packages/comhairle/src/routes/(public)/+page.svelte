@@ -45,7 +45,7 @@
 		const timing = closingTiming(
 			conversation.closeDate,
 			conversation.isComplete,
-			new Date(),
+			data.now,
 			PLATFORM_TIME_ZONE
 		);
 		if (!timing) return undefined;
