@@ -767,5 +767,13 @@
 	"events_view_event": "View event",
 	"events_all_events": "All events",
 	"conversation_closes": "Closes {when}",
-	"conversation_closed": "Closed {when}"
+	"conversation_closed": "Closed {when}",
+	"home_welcome_back": "Welcome back",
+	"home_welcome_back_name": "Welcome back, {name}",
+	"home_welcome_taken_part_one": "You've taken part in 1 conversation.",
+	"home_welcome_taken_part_count": "You've taken part in {count} conversations.",
+	"home_welcome_continue_heading": "Pick up where you left off",
+	"home_welcome_continue": "Continue",
+	"home_welcome_step_of": "Step {stepNumber} of {stepCount}",
+	"home_welcome_results_heading": "Results ready"
 }

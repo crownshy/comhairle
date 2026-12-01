@@ -18,6 +18,7 @@
 	import HomeEmptyState from './HomeEmptyState.svelte';
 	import FeaturedConversations from '$lib/components/FeaturedConversations.svelte';
 	import { publicConversationUrl } from '$lib/utils/conversationLanding';
+	import HomeWelcome from './HomeWelcome.svelte';
 	import PageHero from '$lib/components/PageHero.svelte';
 	import { scrollBehavior } from '$lib/utils/reducedMotion';
 	import { closingTiming, formatClosingTiming } from '$lib/utils/closingTiming';
@@ -25,6 +26,8 @@
 	import { getLocale } from '$lib/paraglide/runtime';
 
 	let { data } = $props();
+
+	const PAGE_COLUMN_CLASS = 'mx-auto w-full max-w-[1300px] px-4 md:px-8';
 
 	let search = $derived(QueryParams.get<ConversationsParams>('search'));
 	let total = $derived(data.conversations.ok?.total);
@@ -67,59 +70,68 @@
 </svelte:head>
 
 <div class="flex flex-col gap-14 pb-24 md:gap-20">
-	<PageHero>
-		<div class="flex max-w-3xl flex-col gap-4">
-			{#if data.isCommunity}
-				<h1
-					class="scroll-m-20 text-[1.75rem] leading-tight font-bold text-balance sm:text-4xl lg:text-[2.625rem]"
-				>
-					{m.welcome_to_the()}
-
-					<!-- A popover rather than a tooltip so a tap opens it on a phone. -->
-					<Popover.Root>
-						<Popover.Trigger class="inline-flex items-baseline gap-2">
-							Comhairle<Info
-								class="text-foreground inline size-5 self-center"
-								aria-hidden="true"
-							/>
-						</Popover.Trigger>
-						<Popover.Content side="top" class="text-base">
-							{m.comhairle_meaning()}
-						</Popover.Content>
-					</Popover.Root>
-
-					{m.community_server()}
-				</h1>
-
-				{#each [m.community_server_description_1(), m.community_server_description_2()] as description (description)}
-					<p class="text-lg text-pretty sm:text-xl">
-						{description}
-					</p>
-				{/each}
-			{:else}
-				<h1
-					class="scroll-m-20 text-[1.75rem] leading-tight font-bold text-balance sm:text-4xl lg:text-[2.625rem]"
-				>
-					{m.home_hero_title()}
-				</h1>
-				<p class="text-lg text-pretty sm:text-xl">
-					{m.home_hero_subtitle()}
-				</p>
-			{/if}
+	{#if data.homeWelcome}
+		<!-- Signed-in people with something to pick up get their own welcome in place of the visitor pitch. -->
+		<div class="{PAGE_COLUMN_CLASS} pt-8 md:pt-12">
+			<div class="mx-auto w-full max-w-6xl">
+				<HomeWelcome welcome={data.homeWelcome} />
+			</div>
 		</div>
-		{#if hasList}
-			<Button
-				href="#conversations"
-				onclick={scrollToList}
-				class="h-12 w-full gap-2 rounded-full px-6 text-base font-semibold sm:w-auto"
-			>
-				{m.explore_conversations()}
-				<ArrowDown class="size-5" aria-hidden="true" />
-			</Button>
-		{/if}
-	</PageHero>
+	{:else}
+		<PageHero>
+			<div class="flex max-w-3xl flex-col gap-4">
+				{#if data.isCommunity}
+					<h1
+						class="scroll-m-20 text-[1.75rem] leading-tight font-bold text-balance sm:text-4xl lg:text-[2.625rem]"
+					>
+						{m.welcome_to_the()}
 
-	<div class="mx-auto w-full max-w-[1300px] px-4 md:px-8">
+						<!-- A popover rather than a tooltip so a tap opens it on a phone. -->
+						<Popover.Root>
+							<Popover.Trigger class="inline-flex items-baseline gap-2">
+								Comhairle<Info
+									class="text-foreground inline size-5 self-center"
+									aria-hidden="true"
+								/>
+							</Popover.Trigger>
+							<Popover.Content side="top" class="text-base">
+								{m.comhairle_meaning()}
+							</Popover.Content>
+						</Popover.Root>
+
+						{m.community_server()}
+					</h1>
+
+					{#each [m.community_server_description_1(), m.community_server_description_2()] as description (description)}
+						<p class="text-lg text-pretty sm:text-xl">
+							{description}
+						</p>
+					{/each}
+				{:else}
+					<h1
+						class="scroll-m-20 text-[1.75rem] leading-tight font-bold text-balance sm:text-4xl lg:text-[2.625rem]"
+					>
+						{m.home_hero_title()}
+					</h1>
+					<p class="text-lg text-pretty sm:text-xl">
+						{m.home_hero_subtitle()}
+					</p>
+				{/if}
+			</div>
+			{#if hasList}
+				<Button
+					href="#conversations"
+					onclick={scrollToList}
+					class="h-12 w-full gap-2 rounded-full px-6 text-base font-semibold sm:w-auto"
+				>
+					{m.explore_conversations()}
+					<ArrowDown class="size-5" aria-hidden="true" />
+				</Button>
+			{/if}
+		</PageHero>
+	{/if}
+
+	<div class={PAGE_COLUMN_CLASS}>
 		<div class="mx-auto flex w-full max-w-6xl flex-col gap-14 md:gap-20">
 			{#if data.featuredConversations.length > 0}
 				<FeaturedConversations
