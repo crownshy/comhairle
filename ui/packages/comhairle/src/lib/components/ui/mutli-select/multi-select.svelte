@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import X from '@lucide/svelte/icons/x';
 	import { cn } from '$lib/utils.js';
 
@@ -124,7 +125,7 @@
 								e.stopPropagation();
 								handleUnselect(option);
 							}}
-							aria-label="Remove"
+							aria-label={m.remove()}
 						>
 							<X class="size-3.5" />
 						</button>

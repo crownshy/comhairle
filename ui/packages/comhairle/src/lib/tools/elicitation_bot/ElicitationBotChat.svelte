@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import { tick } from 'svelte';
 	import SendHorizontal from '@lucide/svelte/icons/send-horizontal';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -325,14 +326,14 @@
 											}
 										}}
 										{placeholder}
-										aria-label="Share your views"
+										aria-label={m.elicitation_bot_share_views()}
 										rows={1}
 										class="text-chat-text placeholder:text-chat-text-muted min-h-6 flex-1 resize-none self-center overflow-y-auto bg-transparent px-4 py-3 text-sm leading-5 outline-none"
 										style="max-height: 200px;"
 									></textarea>
 									<!-- <button
 										class="text-chat-primary hover:text-chat-primary-dark p-2.5 transition-colors"
-										aria-label="Voice input"
+										aria-label={m.elicitation_bot_voice_input()}
 									>
 										<Mic class="h-5 w-5" />
 									</button> -->
@@ -341,7 +342,7 @@
 									onclick={sendMessage}
 									class="bg-chat-primary-dark hover:bg-chat-primary rounded-full p-3 text-white transition-colors disabled:opacity-50"
 									disabled={!inputValue.trim()}
-									aria-label="Send message"
+									aria-label={m.elicitation_bot_send_message()}
 								>
 									<SendHorizontal class="h-5 w-5" />
 								</button>
@@ -465,7 +466,7 @@
 								<textarea
 									bind:this={textareaRef}
 									bind:value={inputValue}
-									aria-label="Share your views"
+									aria-label={m.elicitation_bot_share_views()}
 									onkeydown={(e) => {
 										if (e.key === 'Enter' && !e.shiftKey) {
 											e.preventDefault();
@@ -479,7 +480,7 @@
 								></textarea>
 								<!-- <button
 									class="text-chat-primary hover:text-chat-primary-dark p-2.5 transition-colors"
-									aria-label="Voice input"
+									aria-label={m.elicitation_bot_voice_input()}
 								>
 									<Mic class="h-5 w-5" />
 								</button> -->
@@ -488,7 +489,7 @@
 								onclick={sendMessage}
 								class="bg-chat-primary-dark hover:bg-chat-primary rounded-full p-3 text-white transition-colors disabled:opacity-50"
 								disabled={!inputValue.trim()}
-								aria-label="Send message"
+								aria-label={m.elicitation_bot_send_message()}
 							>
 								<SendHorizontal class="h-5 w-5" />
 							</button>

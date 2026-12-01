@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import Info from '@lucide/svelte/icons/info';
 	import { marked } from 'marked';
 	import DOMPurify from 'isomorphic-dompurify';
@@ -76,7 +77,7 @@
 							<button
 								{...props}
 								type="button"
-								title="Open source"
+								title={m.learning_assistant_open_source()}
 								onclick={() => onOpenSource?.(chunk)}
 								class="text-chat-primary bg-chat-primary-lighter hover:bg-chat-primary-light mx-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full align-baseline text-[10px] font-medium transition-colors"
 							>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import type { WithoutChildren } from 'bits-ui';
 	import { getEmblaContext } from './context.js';
@@ -34,5 +35,5 @@
 	bind:ref
 >
 	<ArrowLeftIcon class="size-4" />
-	<span class="sr-only">Previous slide</span>
+	<span class="sr-only">{m.carousel_previous_slide()}</span>
 </Button>

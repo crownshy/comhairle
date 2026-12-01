@@ -108,7 +108,7 @@
 	{:else}
 		<span
 			role="img"
-			aria-label="Comhairle Logo"
+			aria-label={m.comhairle_logo()}
 			class="inline-block shrink-0 bg-current {sizeClass}"
 			style="-webkit-mask-image: url({logoSrc}); mask-image: url({logoSrc}); -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center;"
 		></span>

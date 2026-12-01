@@ -3,6 +3,10 @@
 	same tokens the form is handed (see embedTheme), so the handover does not flash a white sheet
 	into a dark page.
 -->
+<script lang="ts">
+	import { m } from '$lib/paraglide/messages';
+</script>
+
 <div
 	class="bg-card mx-auto mt-1 min-h-110 w-full max-w-2xl overflow-hidden rounded-xl"
 	aria-busy="true"
@@ -27,5 +31,5 @@
 		<div class="bg-primary/20 mt-4 h-10 w-28 animate-pulse rounded-md"></div>
 	</div>
 
-	<span class="sr-only">Loading survey…</span>
+	<span class="sr-only">{m.heyform_loading_survey()}</span>
 </div>

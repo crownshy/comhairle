@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import { tick } from 'svelte';
 	import Plus from '@lucide/svelte/icons/plus';
 	import * as ScrollArea from '$lib/components/ui/scroll-area';
@@ -106,8 +107,8 @@
 												type="text"
 												bind:value={editingClaims[claim.id]}
 												class="text-chat-text flex-1 justify-start bg-transparent text-sm leading-5 font-normal outline-none"
-												placeholder="Enter claim..."
-												aria-label="Edit claim"
+												placeholder={m.elicitation_bot_claim_placeholder()}
+												aria-label={m.elicitation_bot_edit_claim()}
 											/>
 										</div>
 									{:else}
@@ -207,7 +208,7 @@
 
 		<button
 			onclick={handleAdd}
-			aria-label="Add a new claim"
+			aria-label={m.elicitation_bot_add_claim()}
 			class="bg-chat-bubble mt-4 flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-full shadow-md transition-shadow hover:shadow-lg"
 		>
 			<Plus class="text-chat-neutral h-6 w-6" />

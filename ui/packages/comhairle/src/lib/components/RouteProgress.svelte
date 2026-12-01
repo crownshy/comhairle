@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import { navigating } from '$app/state';
 	import { pendingWork } from '$lib/stores/pendingWork.svelte';
 
@@ -12,7 +13,7 @@
 	<div
 		class="animate-progress-reveal pointer-events-none fixed inset-x-0 top-0 z-[100] h-1 overflow-hidden"
 		role="progressbar"
-		aria-label="Loading"
+		aria-label={m.loading()}
 	>
 		<div
 			class="bg-primary animate-progress-sweep h-full w-2/5 rounded-full motion-reduce:w-full motion-reduce:animate-none"

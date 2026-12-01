@@ -26,7 +26,7 @@
 				variant="ghost"
 				size="icon"
 				class="text-muted-foreground size-11 md:size-9"
-				aria-label="Smaller text"
+				aria-label={m.breakout_question_smaller_text()}
 				disabled={!breakoutTextZoom.canShrink}
 				onclick={() => breakoutTextZoom.shrink()}
 			>
@@ -36,7 +36,7 @@
 				variant="ghost"
 				size="icon"
 				class="text-muted-foreground size-11 md:size-9"
-				aria-label="Larger text"
+				aria-label={m.breakout_question_larger_text()}
 				disabled={!breakoutTextZoom.canGrow}
 				onclick={() => breakoutTextZoom.grow()}
 			>
