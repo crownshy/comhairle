@@ -44,9 +44,9 @@
 	};
 
 	const brandHeightMap = {
-		sm: 'h-7',
-		md: 'h-8',
-		lg: 'h-10'
+		sm: 'h-7 md:h-9',
+		md: 'h-8 md:h-10',
+		lg: 'h-10 md:h-12'
 	};
 
 	const iconSizeMap = {
@@ -62,7 +62,12 @@
 	function configuredLogo(): BrandLogo | undefined {
 		const light = env.PUBLIC_LOGO_URL;
 		if (!light) return undefined;
-		return { light, dark: env.PUBLIC_LOGO_URL_DARK_SURFACE || light, alt: 'Logo', fit: 'box' };
+		return {
+			light,
+			dark: env.PUBLIC_LOGO_URL_DARK_SURFACE || light,
+			alt: 'Logo',
+			fit: 'height'
+		};
 	}
 
 	function themeLogo(theme: ThemeName): BrandLogo | undefined {
@@ -87,7 +92,7 @@
 	// Brand logos have no icon-only version, so they keep the wide box even when showText is off.
 	let brandClass = $derived(
 		brand?.fit === 'height'
-			? `w-auto ${brandHeightMap[logoSize]}`
+			? `w-auto max-w-full object-contain object-left ${brandHeightMap[logoSize]}`
 			: `overflow-hidden object-contain ${fullSizeMap[logoSize]}`
 	);
 </script>
@@ -117,11 +122,11 @@
 
 {#if href}
 	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-	<a {href} aria-label={linkLabel} class={cn('flex items-center', color, className)}>
+	<a {href} aria-label={linkLabel} class={cn('flex min-w-0 items-center', color, className)}>
 		{@render logoContent()}
 	</a>
 {:else}
-	<div class={cn('flex items-center', color, className)}>
+	<div class={cn('flex min-w-0 items-center', color, className)}>
 		{@render logoContent()}
 	</div>
 {/if}
