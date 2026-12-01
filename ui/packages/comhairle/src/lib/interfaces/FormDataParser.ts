@@ -28,7 +28,10 @@ function FormDataParser(formData: FormData) {
 	return {
 		get,
 		getAll,
-		getFiles
+		getFiles,
+		get raw(): FormData {
+			return formData;
+		}
 	};
 }
 
