@@ -6,6 +6,7 @@ use axum::Extension;
 use axum::extract::{Json, Path, Query, State};
 use axum::http::StatusCode;
 use axum_extra::extract::cookie::CookieJar;
+use chrono::Utc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tower::util::option_layer;
@@ -245,11 +246,14 @@ async fn get_jwt(
         },
     };
 
+    let now = Utc::now();
+    let exp_duration = event.end_time - now + chrono::Duration::minutes(30);
+
     let jwt = generate_jwt()
         .user(&user)
         .secret(&video_call_config.jwt_app_secret)
         .custom_claims(claims)
-        .duration(chrono::Duration::hours(1))
+        .duration(exp_duration)
         .sub(video_call_config.jwt_sub.to_owned())
         .call()?;
 
