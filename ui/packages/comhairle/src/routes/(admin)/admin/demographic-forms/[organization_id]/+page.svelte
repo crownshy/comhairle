@@ -38,7 +38,7 @@
 	};
 	type QuestionSaveOptions = { publish: boolean; asNew: boolean };
 
-	let tab = $derived<'forms' | 'questions'>('forms');
+	let tab = $derived(data.managingDefaults ? 'questions' : 'forms');
 	let formEdit = $state<FormEdit | null>(null);
 	let questionEdit = $state<QuestionEdit | null>(null);
 	// Id of the row saved most recently. Shown highlighted until the next thing the user does.
@@ -95,7 +95,7 @@
 	);
 
 	async function commitForm(form: DemographicForm, publish: boolean) {
-		if (data.organizationId === null) return;
+		if (params.organization_id === null) return;
 		const result = await persistForm(apiClient, params.organization_id, form, publish);
 		if (result.err !== null) {
 			notifyError('Could not save the form. Try again.');
@@ -129,7 +129,7 @@
 
 	async function deleteForm() {
 		const id = formEdit?.form.id;
-		if (!id || data.organizationId === null) return;
+		if (!id || params.organization_id === null) return;
 		const result = await archiveForm(apiClient, params.organization_id, id);
 		if (result.err !== null) {
 			notifyError('Could not delete the form. Try again.');
@@ -145,7 +145,7 @@
 
 	function editQuestion(questionId: string, focusConsent = false) {
 		const question = data.questions.find((q) => q.id === questionId);
-		if (question?.isDefault && !data.isSuperAdmin) {
+		if (question?.isDefault && !data.managingDefaults) {
 			notifyError('Duplicate the default question in the question bank before editing it.');
 			return;
 		}
@@ -208,7 +208,7 @@
 
 	async function deleteQuestion() {
 		const id = questionEdit?.question.id;
-		if (!id || data.organizationId === null) return;
+		if (!id || params.organization_id === null) return;
 		const result = await archiveQuestion(apiClient, params.organization_id, id);
 		if (result.err !== null) {
 			notifyError('Could not delete the question. Try again.');
@@ -222,7 +222,7 @@
 	}
 
 	async function createTag(name: string): Promise<Tag | null> {
-		if (data.isSuperAdmin) return null;
+		if (params.organization_id === null && !data.managingDefaults) return null;
 		const result = await createDemographicTag(apiClient, params.organization_id, name);
 		if (result.err !== null) {
 			notifyError('Could not create the category. Try again.');
@@ -256,10 +256,16 @@
 
 		<Tabs.Root bind:value={tab} class="mt-6">
 			<Tabs.List>
-				<Tabs.Trigger value="forms">Forms ({data.forms.length})</Tabs.Trigger>
-				<Tabs.Trigger value="questions">
-					Question bank ({data.questions.length})
-				</Tabs.Trigger>
+				{#if !data.managingDefaults}
+					<Tabs.Trigger value="forms">Forms ({data.forms.length})</Tabs.Trigger>
+					<Tabs.Trigger value="questions">
+						Question bank ({data.questions.length})
+					</Tabs.Trigger>
+				{:else}
+					<Tabs.Trigger value="questions">
+						Default question bank ({data.questions.length})
+					</Tabs.Trigger>
+				{/if}
 			</Tabs.List>
 			<Tabs.Content value="forms" class="mt-6">
 				<FormsTab
@@ -276,7 +282,7 @@
 				<QuestionBankTab
 					questions={data.questions}
 					canEdit={data.canEdit}
-					canEditDefaults={data.isSuperAdmin}
+					canEditDefaults={data.managingDefaults}
 					{highlightId}
 					onEdit={editQuestion}
 					onDuplicate={duplicateQuestion}
@@ -311,7 +317,7 @@
 		tags={data.tags}
 		{usedInFormList}
 		onCreateTag={createTag}
-		canDelete={!questionEdit.question.isDefault && data.isSuperAdmin}
+		canDelete={!data.managingDefaults}
 		onSave={saveQuestion}
 		onDelete={deleteQuestion}
 		onClose={() => (questionEdit = null)}

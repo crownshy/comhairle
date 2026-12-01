@@ -19,7 +19,13 @@
 >
 	{#snippet actions()}
 		{#if data.isSuperAdmin}
-			<Button href={resolve('/admin/demographic-forms/defaults')}>Edit defaults</Button>
+			<Button
+				href={resolve('/(admin)/admin/demographic-forms/[organization_id]', {
+					organization_id: 'default'
+				})}
+			>
+				Edit defaults
+			</Button>
 		{/if}
 	{/snippet}
 </SectionHeader>
