@@ -70,10 +70,10 @@
 					<!-- Same outline as the list cards. A border rather than a ring, because the carousel
 						clips anything drawn outside the card. -->
 					<article
-						class="bg-card border-border/60 flex h-full flex-col rounded-3xl border p-2 shadow-sm"
+						class="bg-card border-border flex h-full flex-col rounded-3xl border p-2 shadow-xs"
 					>
 						<div
-							class="bg-primary/10 relative isolate aspect-video overflow-hidden rounded-2xl"
+							class="bg-primary/10 relative isolate aspect-video overflow-hidden rounded-2xl lg:aspect-auto lg:h-80"
 						>
 							{#if conversation.imageUrl}
 								<img
@@ -86,10 +86,10 @@
 									class="text-primary/30 absolute inset-0 m-auto size-24"
 								/>
 							{/if}
-							<!-- A soft band of theme colour along the bottom: brand only, no text on it. -->
+							<!-- A band of theme colour along the bottom, behind the badge. Brand only, no text on it. -->
 							<div
 								aria-hidden="true"
-								class="from-primary/45 absolute inset-x-0 bottom-0 h-1/3 bg-linear-to-t to-transparent"
+								class="from-primary absolute inset-x-0 bottom-0 h-24 bg-linear-to-t to-transparent"
 							></div>
 						</div>
 
@@ -114,21 +114,21 @@
 								<div class="flex min-w-0 flex-col gap-2">
 									<h2
 										class={cn(
-											'text-foreground text-2xl leading-tight font-bold tracking-tight sm:text-3xl',
-											twoUp && 'lg:text-2xl'
+											'text-foreground text-2xl leading-8 font-bold',
+											!twoUp && 'lg:text-3xl lg:leading-9'
 										)}
 									>
 										{conversation.title}
 									</h2>
 									{#if conversation.shortDescription}
-										<p class="text-foreground line-clamp-2 text-lg">
+										<p class="text-foreground line-clamp-1 text-lg">
 											{conversation.shortDescription}
 										</p>
 									{/if}
 								</div>
 								<a
 									href={hrefFor(conversation)}
-									class="bg-primary text-primary-foreground flex h-14 w-full shrink-0 items-center justify-center gap-2 rounded-full text-lg font-bold transition hover:opacity-90 sm:mt-auto sm:w-auto sm:self-start sm:px-10"
+									class="bg-primary text-primary-foreground flex h-14 w-full shrink-0 items-center justify-center gap-2 rounded-full text-lg font-bold transition hover:opacity-90 sm:w-auto sm:self-start sm:px-10"
 								>
 									{actionFor(conversation)}
 									<ArrowRight class="size-5" />
@@ -159,7 +159,7 @@
 						<span
 							class={cn(
 								'h-2 rounded-full transition-all',
-								selected === i ? 'bg-primary w-6' : 'bg-muted-foreground/40 w-2'
+								selected === i ? 'bg-primary w-6' : 'bg-muted-foreground w-2'
 							)}
 						></span>
 					</button>
