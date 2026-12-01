@@ -1,5 +1,6 @@
 <!-- @component Minus and plus buttons around a size multiplier. -->
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { Button } from '$lib/components/ui/button';
@@ -23,13 +24,13 @@
 	}
 </script>
 
-<div class="flex items-center gap-1" role="group" aria-label="{label} size">
+<div class="flex items-center gap-1" role="group" aria-label={m.room_display_size_group({ label })}>
 	<Button
 		variant="outline"
 		size="icon"
 		class="size-8"
 		disabled={value <= min}
-		aria-label="Make {label} smaller"
+		aria-label={m.room_display_make_smaller({ label })}
 		onclick={() => nudge(-1)}
 	>
 		<Minus />
@@ -42,7 +43,7 @@
 		size="icon"
 		class="size-8"
 		disabled={value >= max}
-		aria-label="Make {label} bigger"
+		aria-label={m.room_display_make_bigger({ label })}
 		onclick={() => nudge(1)}
 	>
 		<Plus />

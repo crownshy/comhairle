@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import { cn } from '$lib/utils.js';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import type { ComponentProps } from 'svelte';
@@ -10,7 +11,7 @@
 
 <LoaderCircle
 	role="status"
-	aria-label="Loading"
+	aria-label={m.loading()}
 	class={cn('size-4 animate-spin', className)}
 	{...restProps}
 />

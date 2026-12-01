@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import type { UserDto } from '@crownshy/api-client/api';
 	import * as Avatar from '$lib/components/ui/avatar';
 	import { cn, userInitials } from '$lib/utils';
@@ -14,7 +15,7 @@
 
 <Avatar.Root class={cn('size-8', avatarClasses)}>
 	{#if avatarUrl}
-		<Avatar.Image src={avatarUrl} alt="Avatar for {username}" />
+		<Avatar.Image src={avatarUrl} alt={m.user_avatar_alt({ username: username ?? '' })} />
 	{/if}
 	<Avatar.Fallback class="text-foreground">{user_initials}</Avatar.Fallback>
 </Avatar.Root>
