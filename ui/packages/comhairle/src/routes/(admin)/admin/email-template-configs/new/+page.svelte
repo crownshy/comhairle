@@ -37,7 +37,11 @@
 	let filteredConversations = $derived(
 		conversations.filter(
 			(conversation) =>
-				!emailConfigs.find((config) => config.conversationId === conversation.id)
+				!emailConfigs.find(
+					(config) =>
+						config.emailType === selectedSchema.email_type &&
+						config.conversationId === conversation.id
+				)
 		)
 	);
 	let selectedConversation = $state<LocalizedConversationDto | null>(null);
@@ -45,7 +49,14 @@
 
 	/** Scoped events */
 	let filteredEvents = $derived(
-		events.filter((event) => !emailConfigs.find((config) => config.eventId === event.id))
+		events.filter(
+			(event) =>
+				!emailConfigs.find(
+					(config) =>
+						config.emailType === selectedSchema.email_type &&
+						config.eventId === event.id
+				)
+		)
 	);
 	let selectedEvent = $state<LocalizedEventDto | null>(null);
 	const isEventTemplate = $derived(isEventEmail(selectedSchema.email_type));
