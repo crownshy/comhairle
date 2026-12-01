@@ -56,18 +56,13 @@
 	};
 
 	/** An image logo with a version for light surfaces (dark text) and one for dark surfaces. */
-	type BrandLogo = { light: string; dark: string; alt: string; fit: 'box' | 'height' };
+	type BrandLogo = { light: string; dark: string; alt: string };
 
 	/** The configured logo is the light surface one, which emails use too. */
 	function configuredLogo(): BrandLogo | undefined {
 		const light = env.PUBLIC_LOGO_URL;
 		if (!light) return undefined;
-		return {
-			light,
-			dark: env.PUBLIC_LOGO_URL_DARK_SURFACE || light,
-			alt: 'Logo',
-			fit: 'height'
-		};
+		return { light, dark: env.PUBLIC_LOGO_URL_DARK_SURFACE || light, alt: 'Logo' };
 	}
 
 	function themeLogo(theme: ThemeName): BrandLogo | undefined {
@@ -75,12 +70,11 @@
 			return {
 				light: ScotGovLogoDark,
 				dark: ScotGovLogo,
-				alt: 'Scottish Government',
-				fit: 'height'
+				alt: 'Scottish Government'
 			};
 		}
 		if (theme === 'waves') {
-			return { light: WavesLogo, dark: WavesLogo, alt: 'Logo', fit: 'box' };
+			return { light: WavesLogo, dark: WavesLogo, alt: 'Logo' };
 		}
 		return undefined;
 	}
@@ -89,11 +83,9 @@
 	let brand = $derived(configured ?? themeLogo(themeStore.name));
 	let logoSrc = $derived(showText ? FullLogo : IconLogo);
 	let sizeClass = $derived(showText ? fullSizeMap[logoSize] : iconSizeMap[logoSize]);
-	// Brand logos have no icon-only version, so they keep the wide box even when showText is off.
+	// Brand logos have no icon-only version, so they show in full even when showText is off.
 	let brandClass = $derived(
-		brand?.fit === 'height'
-			? `w-auto max-w-full object-contain object-left ${brandHeightMap[logoSize]}`
-			: `overflow-hidden object-contain ${fullSizeMap[logoSize]}`
+		`w-auto max-w-full object-contain object-left ${brandHeightMap[logoSize]}`
 	);
 </script>
 
