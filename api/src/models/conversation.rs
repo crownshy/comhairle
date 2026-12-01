@@ -62,6 +62,8 @@ pub struct Conversation {
     pub owner_id: Uuid,
     pub organization_id: Option<Uuid>,
     pub is_invite_only: bool,
+    /// Shown in the home page's Featured carousel when it is also public and live.
+    pub is_featured: bool,
     #[partially(transparent)]
     pub slug: Option<String>,
     #[partially(transparent)]
@@ -101,7 +103,7 @@ pub struct Conversation {
     pub updated_at: DateTime<Utc>,
 }
 
-const DEFAULT_COLUMNS: [ConversationIden; 35] = [
+const DEFAULT_COLUMNS: [ConversationIden; 36] = [
     ConversationIden::Id,
     ConversationIden::Title,
     ConversationIden::ShortDescription,
@@ -113,6 +115,7 @@ const DEFAULT_COLUMNS: [ConversationIden; 35] = [
     ConversationIden::IsLive,
     ConversationIden::IsComplete,
     ConversationIden::IsInviteOnly,
+    ConversationIden::IsFeatured,
     ConversationIden::Slug,
     ConversationIden::DefaultWorkflowId,
     ConversationIden::PrimaryLocale,
@@ -175,6 +178,9 @@ impl PartialConversation {
         };
         if let Some(value) = self.is_complete {
             values.push((ConversationIden::IsComplete, value.into()))
+        };
+        if let Some(value) = self.is_featured {
+            values.push((ConversationIden::IsFeatured, value.into()))
         };
         if let Some(value) = &self.organization_id {
             values.push((ConversationIden::OrganizationId, (*value).into()))
@@ -267,6 +273,7 @@ pub struct ConversationFilterOptions {
     pub is_live: Option<bool>,
     pub is_complete: Option<bool>,
     pub is_invite_only: Option<bool>,
+    pub is_featured: Option<bool>,
     pub owner_id: Option<Uuid>,
     /// Lets the admin list show conversations shared with you without the ones you own.
     pub exclude_owner_id: Option<Uuid>,
@@ -291,6 +298,13 @@ impl ConversationFilterOptions {
         if let Some(value) = self.is_live {
             query = query
                 .and_where(Expr::col((ConversationIden::Table, ConversationIden::IsLive)).eq(value))
+                .to_owned();
+        };
+        if let Some(value) = self.is_featured {
+            query = query
+                .and_where(
+                    Expr::col((ConversationIden::Table, ConversationIden::IsFeatured)).eq(value),
+                )
                 .to_owned();
         };
         if let Some(value) = self.is_invite_only {

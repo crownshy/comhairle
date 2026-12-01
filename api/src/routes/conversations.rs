@@ -98,6 +98,18 @@ async fn ensure_can_change_hosting_organization(
     demographics::steps::ensure_steps_usable_by(&state.db, conversation.id, organization_id).await
 }
 
+/// Featuring puts a conversation on everyone's home page, so only site admins can change it.
+async fn ensure_can_feature(
+    state: &Arc<ComhairleState>,
+    user: &User,
+) -> Result<(), ComhairleError> {
+    if is_user_admin(state, user).await || is_user_super_admin(state, user).await {
+        Ok(())
+    } else {
+        Err(ComhairleError::UserNotAuthorized)
+    }
+}
+
 /// Update conversation handler
 #[instrument(err(Debug), skip(state))]
 async fn update_conversation(
@@ -109,6 +121,9 @@ async fn update_conversation(
     if let Some(organization_id) = conversation.organization_id {
         let current = conversation::get_by_id(&state.db, &conversation_id).await?;
         ensure_can_change_hosting_organization(&state, &user, &current, organization_id).await?;
+    }
+    if conversation.is_featured.is_some() {
+        ensure_can_feature(&state, &user).await?;
     }
     let conversation = conversation::update(&state.db, &conversation_id, &conversation).await?;
     let conversation: ConversationDto = conversation.into();
@@ -1256,6 +1271,7 @@ mod tests {
     use crate::config::BotServiceConfig;
     use crate::models::conversation::PartialConversation;
     use crate::models::media::{UploadMediaDto, UploadMediaResponseDto};
+    use crate::models::pagination::PaginatedResults;
     use crate::models::permissions::conversation::Role;
     use crate::models::permissions::{
         ActorId, GrantRoleRequest, OrganizationWithPermissionDto, PermissionRole, grant_role,
@@ -1667,6 +1683,81 @@ mod tests {
             "incorrect knowledge_base_id"
         );
         assert!(conversation.chat_bot_id.is_some(), "incorrect chat_bot_id");
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    fn should_list_only_featured_conversations_when_filtered(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let state = test_state().db(pool).call()?;
+        let app = setup_server(Arc::new(state)).await?;
+
+        let mut admin = UserSession::new_admin();
+        admin.signup(&app).await?;
+
+        let (_, featured, _) = admin.create_random_conversation(&app).await?;
+        let featured: ConversationDto = serde_json::from_value(featured)?;
+        admin.create_random_conversation(&app).await?;
+
+        let (status, response, _) = admin
+            .update_conversation(
+                &app,
+                &featured.id.to_string(),
+                json!({ "is_featured": true }),
+            )
+            .await?;
+        assert_eq!(status, StatusCode::OK, "{response}");
+
+        let (status, response, _) = admin.get(&app, "/conversation?is_featured=true").await?;
+        assert_eq!(status, StatusCode::OK, "{response}");
+        let results: PaginatedResults<LocalizedConversationDto> = serde_json::from_value(response)?;
+
+        assert_eq!(results.total, 1);
+        assert_eq!(results.records[0].id, featured.id);
+        assert!(results.records[0].is_featured);
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    fn should_not_let_a_conversation_editor_feature_it(pool: PgPool) -> Result<(), Box<dyn Error>> {
+        let state = Arc::new(test_state().db(pool).call()?);
+        let app = setup_server(state.clone()).await?;
+
+        let mut admin = UserSession::new_admin();
+        admin.signup(&app).await?;
+        let (_, conversation, _) = admin.create_random_conversation(&app).await?;
+        let conversation: ConversationDto = serde_json::from_value(conversation)?;
+
+        let mut editor = UserSession::new("editor", TEST_PASSWORD, "editor@example.com");
+        editor.signup(&app).await?;
+        grant_role(
+            &state,
+            GrantRoleRequest {
+                actor_id: ActorId::User(editor.id.unwrap()),
+                permission_triplet: Role::ContentEditor.triplet(&conversation.id)?,
+                granted_by: &admin.id.unwrap(),
+                grant_reason: "Featuring test setup",
+            },
+        )
+        .await?;
+
+        let id = conversation.id.to_string();
+        let (status, _, _) = editor
+            .update_conversation(&app, &id, json!({ "is_featured": true }))
+            .await?;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+
+        let (status, response, _) = editor
+            .update_conversation(&app, &id, json!({ "is_public": true }))
+            .await?;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "editors can still change other fields: {response}"
+        );
 
         Ok(())
     }
