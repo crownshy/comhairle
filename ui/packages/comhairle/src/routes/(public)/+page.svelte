@@ -21,6 +21,7 @@
 	import PageHero from '$lib/components/PageHero.svelte';
 	import { scrollBehavior } from '$lib/utils/reducedMotion';
 	import { closingTiming, formatClosingTiming } from '$lib/utils/closingTiming';
+	import { PLATFORM_TIME_ZONE } from '$lib/utils/date-time';
 	import { getLocale } from '$lib/paraglide/runtime';
 
 	let { data } = $props();
@@ -41,7 +42,12 @@
 	}
 
 	function closingLabel(conversation: LocalizedConversationDto) {
-		const timing = closingTiming(conversation.closeDate, conversation.isComplete, new Date());
+		const timing = closingTiming(
+			conversation.closeDate,
+			conversation.isComplete,
+			new Date(),
+			PLATFORM_TIME_ZONE
+		);
 		if (!timing) return undefined;
 		const when = formatClosingTiming(timing, getLocale());
 		return timing.tense === 'closes'
