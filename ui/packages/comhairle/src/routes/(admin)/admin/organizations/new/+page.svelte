@@ -28,7 +28,6 @@
 	const createOrganisation: OnSubmit = async (formData) => {
 		const name = formData.get('name');
 		const org_type = formData.get<OrganisationType>('org-type');
-		const regions = formData.getAll('regions');
 
 		if (!name || !org_type) {
 			return;
@@ -42,7 +41,7 @@
 				mission: formData.get('mission') ?? '',
 				contact_email: formData.get('contact-email'),
 				external_url: formData.get('external-url'),
-				regions
+				regions: formData.getAll('regions')
 			})
 		);
 
