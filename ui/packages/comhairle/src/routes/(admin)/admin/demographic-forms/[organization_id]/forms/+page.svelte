@@ -2,66 +2,36 @@
 	import { invalidate } from '$app/navigation';
 	import { apiClient } from '@crownshy/api-client/client';
 	import { Button } from '$lib/components/ui/button';
-	import * as Tabs from '$lib/components/ui/tabs';
-	import { notifications } from '$lib/notifications.svelte.js';
 	import { key } from '$lib/utils/invalidationKey';
-	import FormSheet from '../FormSheet.svelte';
-	import FormsTab from '../FormsTab.svelte';
-	import QuestionBankTab from '../QuestionBankTab.svelte';
-	import QuestionSheet from '../QuestionSheet.svelte';
+	import FormSheet from '../../FormSheet.svelte';
+	import FormsTab from '../../FormsTab.svelte';
 	import {
 		archiveForm,
 		archiveQuestion,
 		createDemographicTag,
 		persistForm,
 		persistQuestion
-	} from '../demographicApi';
+	} from '../../demographicApi';
 	import {
 		blankForm,
 		blankQuestion,
-		duplicateQuestionDraft,
 		formsUsingQuestion,
 		type DemographicForm,
 		type DemographicQuestion,
 		type Tag
-	} from '../demographicModel';
+	} from '../../demographicModel';
 	import type { PageProps } from './$types';
+	import type { FormEdit, QuestionEdit, QuestionSaveOptions } from '../types';
+	import QuestionSheet from '../../QuestionSheet.svelte';
+	import { notifications } from '$lib/notifications.svelte';
+	import SectionHeader from '$lib/components/SectionHeader.svelte';
+	import TabContent from '$lib/components/TabContent.svelte';
+	import Tabs from '../Tabs.svelte';
 
 	let { data, params }: PageProps = $props();
 
-	type FormEdit = { form: DemographicForm; original: DemographicForm; isNew: boolean };
-	type QuestionEdit = {
-		question: DemographicQuestion;
-		isNew: boolean;
-		addsToForm: boolean;
-		focusConsent: boolean;
-	};
-	type QuestionSaveOptions = { publish: boolean; asNew: boolean };
-
-	let tab = $derived(data.managingDefaults ? 'questions' : 'forms');
 	let formEdit = $state<FormEdit | null>(null);
 	let questionEdit = $state<QuestionEdit | null>(null);
-	// Id of the row saved most recently. Shown highlighted until the next thing the user does.
-	let highlightId = $state<string | null>(null);
-
-	const reload = () => invalidate(key('admin/demographic-forms'));
-
-	const usedInFormList = $derived(
-		questionEdit?.question.id
-			? formsUsingQuestion(questionEdit.question.id, data.forms).map((form) => ({
-					id: form.id,
-					name: form.name
-				}))
-			: []
-	);
-
-	function notifyError(message: string) {
-		notifications.send({ priority: 'ERROR', message });
-	}
-
-	function clearHighlight() {
-		highlightId = null;
-	}
 
 	function newForm() {
 		const form = blankForm();
@@ -98,12 +68,14 @@
 		if (params.organization_id === null) return;
 		const result = await persistForm(apiClient, params.organization_id, form, publish);
 		if (result.err !== null) {
-			notifyError('Could not save the form. Try again.');
+			notifications.addFlash({
+				message: 'Could not save the form, please try again',
+				priority: 'ERROR'
+			});
 			return;
 		}
-		if (form.id === null) highlightId = result.ok;
 		formEdit = null;
-		await reload();
+		await invalidate(key('admin/demographic-forms'));
 	}
 
 	function saveForm(publish: boolean) {
@@ -132,11 +104,14 @@
 		if (!id || params.organization_id === null) return;
 		const result = await archiveForm(apiClient, params.organization_id, id);
 		if (result.err !== null) {
-			notifyError('Could not delete the form. Try again.');
+			notifications.addFlash({
+				message: 'Could not delete the form, please try again',
+				priority: 'ERROR'
+			});
 			return;
 		}
 		formEdit = null;
-		await reload();
+		await invalidate(key('admin/demographic-forms'));
 	}
 
 	function newQuestion(addsToForm: boolean) {
@@ -146,7 +121,10 @@
 	function editQuestion(questionId: string, focusConsent = false) {
 		const question = data.questions.find((q) => q.id === questionId);
 		if (question?.isDefault && !data.managingDefaults) {
-			notifyError('Duplicate the default question in the question bank before editing it.');
+			notifications.addFlash({
+				message: 'Duplicate the default question in the question bank before editing it',
+				priority: 'ERROR'
+			});
 			return;
 		}
 		if (question) {
@@ -157,18 +135,6 @@
 				focusConsent
 			};
 		}
-	}
-
-	// Opens a pre-filled new question so nothing is written until the user saves it.
-	function duplicateQuestion(questionId: string) {
-		const source = data.questions.find((q) => q.id === questionId);
-		if (!source) return;
-		questionEdit = {
-			question: duplicateQuestionDraft($state.snapshot(source)),
-			isNew: true,
-			addsToForm: false,
-			focusConsent: false
-		};
 	}
 
 	async function saveQuestion(question: DemographicQuestion, options: QuestionSaveOptions) {
@@ -191,7 +157,10 @@
 			options.publish
 		);
 		if (result.err !== null) {
-			notifyError('Could not save the question. Try again.');
+			notifications.addFlash({
+				message: 'Could not save the question, please try again',
+				priority: 'ERROR'
+			});
 			return;
 		}
 		if (addsToForm && options.publish && formEdit) {
@@ -201,9 +170,8 @@
 				text: question.text.trim()
 			});
 		}
-		if (toPersist.id === null) highlightId = result.ok;
 		questionEdit = null;
-		await reload();
+		await invalidate(key('admin/demographic-forms'));
 	}
 
 	async function deleteQuestion() {
@@ -211,86 +179,61 @@
 		if (!id || params.organization_id === null) return;
 		const result = await archiveQuestion(apiClient, params.organization_id, id);
 		if (result.err !== null) {
-			notifyError('Could not delete the question. Try again.');
+			notifications.addFlash({
+				message: 'Could not delete the question, please try again',
+				priority: 'ERROR'
+			});
 			return;
 		}
 		if (formEdit) {
 			formEdit.form.questions = formEdit.form.questions.filter((q) => q.questionId !== id);
 		}
 		questionEdit = null;
-		await reload();
+		await invalidate(key('admin/demographic-forms'));
 	}
 
 	async function createTag(name: string): Promise<Tag | null> {
 		if (params.organization_id === null && !data.managingDefaults) return null;
 		const result = await createDemographicTag(apiClient, params.organization_id, name);
 		if (result.err !== null) {
-			notifyError('Could not create the category. Try again.');
+			notifications.addFlash({
+				message: 'Could not create the category, please try again',
+				priority: 'ERROR'
+			});
 			return null;
 		}
-		await reload();
+		await invalidate(key('admin/demographic-forms'));
 		return result.ok;
 	}
 </script>
 
-<svelte:window onpointerdown={clearHighlight} onkeydown={clearHighlight} />
+<SectionHeader
+	hasTabs
+	content={{
+		eyebrow: 'Library',
+		title: 'Demographic forms',
+		description: 'Add, edit and archive forms'
+	}}
+>
+	{#snippet actions()}
+		{#if data.canEdit}
+			<Button onclick={newForm}>New form</Button>
+		{/if}
+	{/snippet}
+</SectionHeader>
 
-<div class="bg-nav-background min-h-full">
-	<div class="mx-auto w-11/12 max-w-6xl p-10">
-		<header class="flex flex-wrap items-start justify-between gap-4">
-			<div class="flex flex-col gap-2">
-				<h1 class="text-4xl font-bold">Demographic forms</h1>
-				<p class="text-muted-foreground max-w-2xl text-base">
-					Build questions, put them together into forms, then add a form to any
-					conversation as a demographic step.
-				</p>
-			</div>
-			{#if data.canEdit}
-				{#if tab === 'forms'}
-					<Button onclick={newForm}>New form</Button>
-				{:else}
-					<Button onclick={() => newQuestion(false)}>New question</Button>
-				{/if}
-			{/if}
-		</header>
+<Tabs organizationId={params.organization_id} />
 
-		<Tabs.Root bind:value={tab} class="mt-6">
-			<Tabs.List>
-				{#if !data.managingDefaults}
-					<Tabs.Trigger value="forms">Forms ({data.forms.length})</Tabs.Trigger>
-					<Tabs.Trigger value="questions">
-						Question bank ({data.questions.length})
-					</Tabs.Trigger>
-				{:else}
-					<Tabs.Trigger value="questions">
-						Default question bank ({data.questions.length})
-					</Tabs.Trigger>
-				{/if}
-			</Tabs.List>
-			<Tabs.Content value="forms" class="mt-6">
-				<FormsTab
-					forms={data.forms}
-					questions={data.questions}
-					canEdit={data.canEdit}
-					{highlightId}
-					onNew={newForm}
-					onEdit={editForm}
-					onCopy={copyForm}
-				/>
-			</Tabs.Content>
-			<Tabs.Content value="questions" class="mt-6">
-				<QuestionBankTab
-					questions={data.questions}
-					canEdit={data.canEdit}
-					canEditDefaults={data.managingDefaults}
-					{highlightId}
-					onEdit={editQuestion}
-					onDuplicate={duplicateQuestion}
-				/>
-			</Tabs.Content>
-		</Tabs.Root>
-	</div>
-</div>
+<TabContent>
+	<FormsTab
+		forms={data.forms}
+		questions={data.questions}
+		canEdit={data.canEdit}
+		onNew={newForm}
+		onEdit={editForm}
+		onCopy={copyForm}
+	/>
+</TabContent>
 
 {#if formEdit}
 	<FormSheet
@@ -315,7 +258,12 @@
 		addsToForm={questionEdit.addsToForm}
 		focusConsent={questionEdit.focusConsent}
 		tags={data.tags}
-		{usedInFormList}
+		usedInFormList={questionEdit?.question.id
+			? formsUsingQuestion(questionEdit.question.id, data.forms).map((form) => ({
+					id: form.id,
+					name: form.name
+				}))
+			: []}
 		onCreateTag={createTag}
 		canDelete={!data.managingDefaults}
 		onSave={saveQuestion}

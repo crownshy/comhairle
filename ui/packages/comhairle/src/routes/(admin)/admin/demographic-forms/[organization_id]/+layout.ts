@@ -1,10 +1,10 @@
 import { error } from '@sveltejs/kit';
-import type { PageLoad } from './$types';
+import type { LayoutLoad } from './$types';
 import { key } from '$lib/utils/invalidationKey';
 import { tryCatchAsync } from '$lib/utils/errorHandling';
 import { loadDemographics } from '../demographicApi';
 
-export const load: PageLoad = async ({ parent, depends, params }) => {
+export const load: LayoutLoad = async ({ parent, depends, params }) => {
 	depends(key('admin/demographic-forms'));
 	const { api, userOrganizations, isSuperAdmin } = await parent();
 
