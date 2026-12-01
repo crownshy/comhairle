@@ -186,7 +186,7 @@
 			: question;
 		const result = await persistQuestion(
 			apiClient,
-			params.organization_id,
+			params.organization_id !== 'default' ? params.organization_id : null,
 			toPersist,
 			options.publish
 		);
