@@ -31,19 +31,28 @@
 		api = next;
 		next?.on('select', () => (selected = next.selectedScrollSnap()));
 	}
+
+	function scrollWithArrowKeys(event: KeyboardEvent) {
+		if (event.key === 'ArrowLeft') {
+			event.preventDefault();
+			api?.scrollPrev();
+		} else if (event.key === 'ArrowRight') {
+			event.preventDefault();
+			api?.scrollNext();
+		}
+	}
 </script>
 
 <!-- hrefFor returns links the page already built with resolve(), which this rule can't see. -->
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
 
-<section
-	aria-roledescription="carousel"
-	aria-label={m.featured_conversations()}
-	class="flex flex-col gap-3"
->
+<div class="flex flex-col gap-3">
+	<!-- Carousel.Root is already the labelled carousel region. -->
 	<Carousel.Root
 		setApi={connect}
 		opts={{ align: 'start', loop: conversations.length > 1 }}
+		aria-label={m.featured_conversations()}
+		onkeydown={scrollWithArrowKeys}
 		class="w-full"
 	>
 		<Carousel.Content class="-ml-3">
@@ -132,6 +141,11 @@
 		</Carousel.Content>
 	</Carousel.Root>
 
+	<p aria-live="polite" class="sr-only">
+		{m.featured_slide_label({ index: selected + 1, count: conversations.length })}:
+		{conversations[selected]?.title}
+	</p>
+
 	{#if conversations.length > 1}
 		<div class="flex items-center justify-between gap-4">
 			<div class="flex items-center gap-1">
@@ -169,7 +183,7 @@
 			</div>
 		</div>
 	{/if}
-</section>
+</div>
 
 <style>
 	/* The notch: the panel's top edge sits 1.5rem into the photo, and a raised tab covers the

@@ -62,7 +62,7 @@ pub struct Conversation {
     pub owner_id: Uuid,
     pub organization_id: Option<Uuid>,
     pub is_invite_only: bool,
-    /// Shown in the home page's Featured carousel when it is also public and live.
+    /// Shown in the home page's Featured carousel while it is live and not ended.
     pub is_featured: bool,
     #[partially(transparent)]
     pub slug: Option<String>,

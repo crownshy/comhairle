@@ -28,7 +28,13 @@ export const load: PageLoad = async ({ parent, url, depends }) => {
 			})
 		),
 		tryCatchAsync(() =>
-			p.api.ListConversations({ queries: { is_featured: true, limit: FEATURED_LIMIT } })
+			p.api.ListConversations({
+				queries: {
+					...Conversation.getParams('live'),
+					is_featured: true,
+					limit: FEATURED_LIMIT
+				}
+			})
 		)
 	]);
 

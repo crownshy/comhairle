@@ -156,7 +156,7 @@
 					{@render toggleRow(
 						'isFeatured',
 						'Feature on the home page',
-						'Featured conversations appear in a carousel at the top of the home page while they are public and live. Up to five show, newest first. Only site admins can change this.',
+						'Featured conversations appear in a carousel at the top of the home page while they are live and not ended. Up to five show, newest first. Only site admins can change this.',
 						'Show this conversation in the Featured carousel on the home page.'
 					)}
 				{/if}
