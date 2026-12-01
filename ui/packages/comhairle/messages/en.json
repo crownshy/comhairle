@@ -102,6 +102,7 @@
 	"password_reset_success_body": "Your password has successfully been updated. You can now <a href=\"/auth/login\" class=\"underline\">login</a> to join a conversation.",
 	"forgotten_password": "Forgotten your password?",
 	"previous": "Previous",
+	"pagination_label": "Pages",
 	"pseudnymous_id": "Pseudonymous id",
 	"sign_up_anonymously": "Sign up as guest",
 	"submit": "Submit",
