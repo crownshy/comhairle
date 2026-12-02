@@ -14,8 +14,6 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Clock from '@lucide/svelte/icons/clock';
 	import Info from '@lucide/svelte/icons/info';
-	import FilterBadges from '$lib/components/FilterBadges.svelte';
-	import Conversation from '$lib/interfaces/Conversation';
 	import type { LocalizedConversationDto } from '@crownshy/api-client/api';
 	import HomeEmptyState from './HomeEmptyState.svelte';
 	import PageHero from '$lib/components/PageHero.svelte';
@@ -27,19 +25,11 @@
 	let { data } = $props();
 
 	let search = $derived(QueryParams.get<ConversationsParams>('search'));
-	let filter = $derived(QueryParams.get<ConversationsParams>('filter'));
 	let total = $derived(data.conversations.ok?.total);
-	// No conversations at all, as opposed to a search or filter that matched none.
-	let isEmpty = $derived(total === 0 && !search && !filter);
+	// No conversations at all, as opposed to a search that matched none.
+	let isEmpty = $derived(total === 0 && !search);
 	let nothingMatches = $derived(total === 0 && !isEmpty);
 	let hasList = $derived(data.conversations.err === null && !isEmpty);
-
-	function statusLabel(conversation: LocalizedConversationDto) {
-		const status = Conversation.getStatus(conversation);
-		if (status === 'completed') return m.conversations_filter_ended();
-		if (status === 'live') return m.conversations_filter_open();
-		return undefined;
-	}
 
 	function closingLabel(conversation: LocalizedConversationDto) {
 		const timing = closingTiming(
@@ -174,15 +164,6 @@
 								class="bg-card border-border h-14 rounded-full pl-13 text-base shadow-none md:text-base"
 							/>
 						</div>
-						<FilterBadges
-							param="filter"
-							label={m.conversations_filter_label()}
-							options={[
-								['', m.conversations_filter_all()],
-								['open', m.conversations_filter_open()],
-								['ended', m.conversations_filter_ended()]
-							]}
-						/>
 					</div>
 
 					<p class="sr-only" aria-live="polite">
@@ -206,11 +187,10 @@
 								class="mt-2 rounded-full text-base"
 								onclick={() =>
 									QueryParams.remove<ConversationsParams>('search')
-										.remove('filter')
 										.remove('page')
 										.update()}
 							>
-								{m.conversations_clear_filters()}
+								{m.conversations_clear_search()}
 							</Button>
 						</div>
 					{:else if data.conversations.ok}
@@ -226,7 +206,7 @@
 								<ConversationCard
 									{conversation}
 									for="public"
-									statusLabel={statusLabel(conversation)}
+									statusLabel={m.conversations_filter_open()}
 									Meta={closing ? closingMeta : undefined}
 								>
 									{#snippet Actions()}
@@ -240,9 +220,7 @@
 												class: 'text-base'
 											})}
 										>
-											{conversation.isComplete
-												? m.conversation_read_report()
-												: m.take_part()}
+											{m.take_part()}
 											<ArrowRight class="size-4" />
 										</span>
 									{/snippet}
