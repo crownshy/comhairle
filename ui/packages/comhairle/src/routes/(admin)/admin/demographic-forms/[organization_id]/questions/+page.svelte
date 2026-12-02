@@ -143,7 +143,7 @@
 	hasTabs={!data.managingDefaults}
 	content={{
 		eyebrow: 'Library',
-		title: `Demographic ${data.managingDefaults ? 'default ' : ''}questions`,
+		title: `Demographic ${data.managingDefaults ? 'default ' : ''}questions (${data.organizationName})`,
 		description: `Add, edit and archive ${data.managingDefaults ? 'default ' : ''}questions`
 	}}
 >

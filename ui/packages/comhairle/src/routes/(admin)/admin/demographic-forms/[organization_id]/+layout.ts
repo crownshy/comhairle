@@ -29,5 +29,5 @@ export const load: LayoutLoad = async ({ parent, depends, params }) => {
 		error(500, 'Could not load demographics');
 	}
 
-	return { ...result.ok, canEdit: true, managingDefaults };
+	return { ...result.ok, canEdit: true, managingDefaults, organizationName: organization?.name };
 };

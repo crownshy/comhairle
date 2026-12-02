@@ -211,7 +211,7 @@
 	hasTabs
 	content={{
 		eyebrow: 'Library',
-		title: 'Demographic forms',
+		title: `Demographic forms (${data.organizationName})`,
 		description: 'Add, edit and archive forms'
 	}}
 >
@@ -229,7 +229,6 @@
 		forms={data.forms}
 		questions={data.questions}
 		canEdit={data.canEdit}
-		onNew={newForm}
 		onEdit={editForm}
 		onCopy={copyForm}
 	/>
