@@ -28,6 +28,7 @@ Monorepo layout:
   bearing (e.g. `Insights` is per-Step, `Report` is conversation-level).
 - **[documentation/adr/](documentation/adr)**: architectural decisions and their
   rationale. Check here before reversing a design choice.
+- Read the scoped guides for the areas you touch: [API](api/src/AGENTS.md), [Models](api/src/models/AGENTS.md), [Routes](api/src/routes/AGENTS.md), [UI workspace](ui/AGENTS.md), [App](ui/packages/comhairle/AGENTS.md), [App source](ui/packages/comhairle/src/AGENTS.md), [E2E](ui/packages/comhairle/e2e/AGENTS.md), [Adaptors](adaptors/AGENTS.md), [Sensemakar](sensemakar/AGENTS.md), [Core](sensemakar/sensemakar_core/AGENTS.md), and [Evals](sensemakar/sensemakar_evals/AGENTS.md).
 
 ## Commands (run from `ui/packages/comhairle`)
 
