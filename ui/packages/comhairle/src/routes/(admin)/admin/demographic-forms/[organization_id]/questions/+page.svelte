@@ -140,21 +140,25 @@
 </script>
 
 <SectionHeader
-	hasTabs
+	hasTabs={!data.managingDefaults}
 	content={{
 		eyebrow: 'Library',
-		title: 'Demographic questions',
-		description: 'Add, edit and archive questions'
+		title: `Demographic ${data.managingDefaults ? 'default ' : ''}questions`,
+		description: `Add, edit and archive ${data.managingDefaults ? 'default ' : ''}questions`
 	}}
 >
 	{#snippet actions()}
 		{#if data.canEdit}
-			<Button onclick={() => newQuestion(false)}>New question</Button>
+			<Button onclick={() => newQuestion(false)}>
+				New {data.managingDefaults ? 'default ' : ''}question
+			</Button>
 		{/if}
 	{/snippet}
 </SectionHeader>
 
-<Tabs organizationId={params.organization_id} />
+{#if !data.managingDefaults}
+	<Tabs organizationId={params.organization_id} />
+{/if}
 
 <TabContent>
 	<QuestionBankTab
