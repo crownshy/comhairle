@@ -16,6 +16,8 @@
 	import Info from '@lucide/svelte/icons/info';
 	import type { LocalizedConversationDto } from '@crownshy/api-client/api';
 	import HomeEmptyState from './HomeEmptyState.svelte';
+	import FeaturedConversations from '$lib/components/FeaturedConversations.svelte';
+	import { publicConversationUrl } from '$lib/utils/conversationLanding';
 	import PageHero from '$lib/components/PageHero.svelte';
 	import { scrollBehavior } from '$lib/utils/reducedMotion';
 	import { closingTiming, formatClosingTiming } from '$lib/utils/closingTiming';
@@ -30,6 +32,10 @@
 	let isEmpty = $derived(total === 0 && !search);
 	let nothingMatches = $derived(total === 0 && !isEmpty);
 	let hasList = $derived(data.conversations.err === null && !isEmpty);
+
+	function actionLabel(conversation: LocalizedConversationDto) {
+		return conversation.isComplete ? m.conversation_read_report() : m.take_part();
+	}
 
 	function closingLabel(conversation: LocalizedConversationDto) {
 		const timing = closingTiming(
@@ -115,7 +121,14 @@
 	</PageHero>
 
 	<div class="mx-auto w-full max-w-[1300px] px-4 md:px-8">
-		<div class="mx-auto w-full max-w-6xl">
+		<div class="mx-auto flex w-full max-w-6xl flex-col gap-14 md:gap-20">
+			{#if data.featuredConversations.length > 0}
+				<FeaturedConversations
+					conversations={data.featuredConversations}
+					hrefFor={publicConversationUrl}
+					actionFor={actionLabel}
+				/>
+			{/if}
 			{#if data.conversations.err !== null}
 				<ErrorMessage>{m.conversations_loading_error()}</ErrorMessage>
 			{:else if isEmpty}

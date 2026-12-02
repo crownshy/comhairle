@@ -34,10 +34,12 @@
 	const isConversationAdmin = $derived(
 		permissions.can('conversation', 'conversation_admin', conversation.id)
 	);
+	const canFeature = $derived(permissions.can('system', 'conversation_feature'));
 
 	const accessForm = superForm(
 		{
 			isPublic: conversation.isPublic,
+			isFeatured: conversation.isFeatured,
 			isInviteOnly: conversation.isInviteOnly,
 			autoLogin: workflow?.autoLogin ?? false,
 			enableSignupPrompts: conversation.enableSignupPrompts,
@@ -74,8 +76,12 @@
 		save.finally(() => savesInFlight.delete(save));
 	}
 
+	function canEditToggle(field: AccessToggle): boolean {
+		return field === 'isFeatured' ? canFeature : isConversationAdmin;
+	}
+
 	async function sendToggle(field: AccessToggle, value: boolean) {
-		if (!isConversationAdmin) return;
+		if (!canEditToggle(field)) return;
 		const result = await tryCatchAsync(() => requestToggle(field, value));
 		if (result.err !== null) {
 			$form[field] = !value;
@@ -115,7 +121,7 @@
 					<Switch
 						{...props}
 						bind:checked={$form[name]}
-						disabled={!isConversationAdmin}
+						disabled={!canEditToggle(name)}
 						onCheckedChange={(value) => saveToggle(name, value)}
 					/>
 				</div>
@@ -143,6 +149,14 @@
 					'When this conversation is launched, anyone (even without an account) can open its documents and data. Off means only you, collaborators, and participants can.',
 					"Let anyone view this conversation's data once it's launched."
 				)}
+				{#if canFeature}
+					{@render toggleRow(
+						'isFeatured',
+						'Feature on the home page',
+						'Featured conversations appear in a carousel at the top of the home page while they are live and not ended. Up to five show, newest first. Only super admins can change this.',
+						'Show this conversation in the Featured carousel on the home page.'
+					)}
+				{/if}
 			</div>
 		</section>
 

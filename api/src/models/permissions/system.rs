@@ -73,6 +73,7 @@ pub enum Action {
     DemographicRead,
     DemographicManage,
     DemographicDefaultManage,
+    ConversationFeature,
 }
 
 impl PermissionAction for Action {
@@ -144,6 +145,8 @@ mod tests {
         assert_eq!(Role::Admin.as_ref(), "admin");
         assert!(Role::SuperAdmin.allows(Action::GrantPermission));
         assert!(!Role::Admin.allows(Action::GrantPermission));
+        assert!(!Role::Admin.allows(Action::ConversationFeature));
+        assert!(Role::SuperAdmin.allows(Action::ConversationFeature));
         assert_eq!(Action::RESOURCE_TYPE, ResourceType::System);
     }
 

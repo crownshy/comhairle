@@ -6,6 +6,8 @@ import type { ConversationsParams } from '$lib/interfaces/QueryParams.types';
 import { key } from '$lib/utils/invalidationKey';
 import Conversation from '$lib/interfaces/Conversation';
 
+const FEATURED_LIMIT = 5;
+
 export const load: PageLoad = async ({ parent, url, depends }) => {
 	depends(key('public/conversations'));
 	const p = await parent();
@@ -13,8 +15,8 @@ export const load: PageLoad = async ({ parent, url, depends }) => {
 	const CONVERSATION_PAGE_SIZE = 12;
 	const search = QueryParams.get<ConversationsParams>('search', url);
 
-	return {
-		conversations: await tryCatchAsync(() =>
+	const [conversations, featured] = await Promise.all([
+		tryCatchAsync(() =>
 			p.api.ListConversations({
 				queries: {
 					// Closed conversations stay off the home page until their reports are published.
@@ -25,6 +27,21 @@ export const load: PageLoad = async ({ parent, url, depends }) => {
 				}
 			})
 		),
+		tryCatchAsync(() =>
+			p.api.ListConversations({
+				queries: {
+					...Conversation.getParams('live'),
+					is_featured: true,
+					limit: FEATURED_LIMIT
+				}
+			})
+		)
+	]);
+
+	return {
+		conversations,
+		// The carousel is extra, so a failed request hides it rather than erroring the page.
+		featuredConversations: featured.err === null ? featured.ok.records : [],
 		CONVERSATION_PAGE_SIZE,
 		// Read once here so the browser reuses the server's clock when it hydrates, and closing
 		// labels don't flip between "today" and "tomorrow" around midnight.

@@ -9,8 +9,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
 	import { cn } from '$lib/utils';
-	import { conversationLandingUrl } from '$lib/utils/conversationLanding';
-	import { resolve } from '$app/paths';
+	import { conversationLandingUrl, publicConversationUrl } from '$lib/utils/conversationLanding';
 	import Conversation from '$lib/interfaces/Conversation';
 
 	type Props = {
@@ -31,14 +30,7 @@
 		if (_for === 'admin') {
 			return conversationLandingUrl(conversation);
 		}
-		if (conversation.isComplete) {
-			return resolve('/(public)/conversations/[conversation_id]/[[preview]]/report', {
-				conversation_id: conversation.slug || conversation.id
-			});
-		}
-		return resolve('/(public)/conversations/[conversation_id]', {
-			conversation_id: conversation.slug || conversation.id
-		});
+		return publicConversationUrl(conversation);
 	});
 
 	// The title's link stretches over the whole card, so the card opens the conversation.
