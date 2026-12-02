@@ -19,7 +19,7 @@
 		layout?: ConversationCardLayout;
 		/** Overrides the status badge text, e.g. "Live now" on the public home page. */
 		statusLabel?: string;
-		// Small facts under the description, e.g. "Shared", or later "Closes in 5 days".
+		/** Small facts under the description, e.g. "Shared" or "Closes in 5 days". */
 		Meta?: Snippet;
 		Actions?: Snippet;
 	};
@@ -96,8 +96,8 @@
 			/>
 		</article>
 	{:else}
-		<!-- The image is a fixed height and the actions sit in the last row, so cards in a grid
-			row match however long their text is. -->
+		<!-- The image is a fixed height, the meta row sits at the bottom of the text and the actions
+			in the last row, so cards in a grid row line up however long their text is. -->
 		<article
 			class={cn(
 				CARD_CLASS,
@@ -137,7 +137,9 @@
 					</p>
 				{/if}
 				{#if Meta}
-					<div class="text-muted-foreground flex flex-wrap gap-x-5 gap-y-2 text-base">
+					<div
+						class="text-muted-foreground mt-auto flex flex-wrap gap-x-5 gap-y-2 text-base"
+					>
 						{@render Meta()}
 					</div>
 				{/if}

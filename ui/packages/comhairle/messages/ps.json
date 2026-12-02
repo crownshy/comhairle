@@ -679,5 +679,7 @@
 	"live_event_broadcast_message": "ټولو ته پیغام",
 	"live_event_end_now": "همدا اوس پای ته ورسوئ",
 	"live_event_end_breakout": "ډله‌ییزه ناسته پای ته ورسوئ",
-	"live_event_dismiss": "وتړئ"
+	"live_event_dismiss": "وتړئ",
+	"conversation_closes": "{when} بندیږي",
+	"conversation_closed": "{when} بند شو"
 }

@@ -764,5 +764,7 @@
 	"live_event_rejoin": "Rejoin",
 	"jitsi_meeting_iframe_title": "Video meeting",
 	"events_view_event": "View event",
-	"events_all_events": "All events"
+	"events_all_events": "All events",
+	"conversation_closes": "Closes {when}",
+	"conversation_closed": "Closed {when}"
 }

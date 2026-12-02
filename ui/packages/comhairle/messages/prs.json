@@ -679,5 +679,7 @@
 	"live_event_broadcast_message": "پیام به همه",
 	"live_event_end_now": "همین حالا ختم کن",
 	"live_event_end_breakout": "ختم جلسهٔ گروپی",
-	"live_event_dismiss": "بستن"
+	"live_event_dismiss": "بستن",
+	"conversation_closes": "{when} بسته می‌شود",
+	"conversation_closed": "{when} بسته شد"
 }

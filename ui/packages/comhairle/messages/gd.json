@@ -637,5 +637,7 @@
 	"live_event_broadcast_message": "Cuir teachdaireachd gu na h-uile",
 	"live_event_end_now": "Crìochnaich an-dràsta",
 	"live_event_end_breakout": "Crìochnaich an seisean bhuidhnean",
-	"live_event_dismiss": "Dùin"
+	"live_event_dismiss": "Dùin",
+	"conversation_closes": "A' dùnadh {when}",
+	"conversation_closed": "Dhùin e {when}"
 }

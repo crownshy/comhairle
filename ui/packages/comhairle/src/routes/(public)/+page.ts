@@ -31,6 +31,9 @@ export const load: PageLoad = async ({ parent, url, depends }) => {
 				}
 			})
 		),
-		CONVERSATION_PAGE_SIZE
+		CONVERSATION_PAGE_SIZE,
+		// Read once here so the browser reuses the server's clock when it hydrates, and closing
+		// labels don't flip between "today" and "tomorrow" around midnight.
+		now: new Date()
 	};
 };

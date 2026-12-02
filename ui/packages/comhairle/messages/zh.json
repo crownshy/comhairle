@@ -637,5 +637,7 @@
 	"live_event_broadcast_message": "广播消息",
 	"live_event_end_now": "立即结束",
 	"live_event_end_breakout": "结束分组讨论",
-	"live_event_dismiss": "关闭"
+	"live_event_dismiss": "关闭",
+	"conversation_closes": "{when}截止",
+	"conversation_closed": "{when}已截止"
 }

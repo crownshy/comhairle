@@ -637,5 +637,7 @@
 	"live_event_broadcast_message": "رسالة إلى الجميع",
 	"live_event_end_now": "إنهاء الآن",
 	"live_event_end_breakout": "إنهاء جلسة المجموعات",
-	"live_event_dismiss": "إغلاق"
+	"live_event_dismiss": "إغلاق",
+	"conversation_closes": "يُغلق {when}",
+	"conversation_closed": "أُغلق {when}"
 }

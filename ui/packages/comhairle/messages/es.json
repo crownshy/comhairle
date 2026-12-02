@@ -637,5 +637,7 @@
 	"live_event_broadcast_message": "Enviar mensaje a todos",
 	"live_event_end_now": "Terminar ahora",
 	"live_event_end_breakout": "Terminar la sesión de grupos",
-	"live_event_dismiss": "Cerrar"
+	"live_event_dismiss": "Cerrar",
+	"conversation_closes": "Cierra {when}",
+	"conversation_closed": "Cerró {when}"
 }
