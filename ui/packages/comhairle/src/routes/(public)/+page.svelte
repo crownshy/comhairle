@@ -3,7 +3,7 @@
 	import ConversationCard from '$lib/components/ConversationCard.svelte';
 	import { Pager } from '$lib/pagination';
 	import { page } from '$app/state';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import * as Popover from '$lib/components/ui/popover';
 	import ErrorMessage from '$lib/components/ErrorMessage.svelte';
 	import SearchBar from '$lib/components/SearchBar.svelte';
 	import QueryParams from '$lib/interfaces/QueryParams.svelte';
@@ -75,19 +75,18 @@
 				>
 					{m.welcome_to_the()}
 
-					<Tooltip.Provider delayDuration={0}>
-						<Tooltip.Root>
-							<Tooltip.Trigger
-								class="inline-flex cursor-default items-baseline gap-2"
-								onclick={(e) => e.preventDefault()}
-							>
-								Comhairle<Info class="text-foreground inline size-5 self-center" />
-							</Tooltip.Trigger>
-							<Tooltip.Content side="top" class="text-base">
-								{m.comhairle_meaning()}
-							</Tooltip.Content>
-						</Tooltip.Root>
-					</Tooltip.Provider>
+					<!-- A popover rather than a tooltip so a tap opens it on a phone. -->
+					<Popover.Root>
+						<Popover.Trigger class="inline-flex items-baseline gap-2">
+							Comhairle<Info
+								class="text-foreground inline size-5 self-center"
+								aria-hidden="true"
+							/>
+						</Popover.Trigger>
+						<Popover.Content side="top" class="text-base">
+							{m.comhairle_meaning()}
+						</Popover.Content>
+					</Popover.Root>
 
 					{m.community_server()}
 				</h1>
@@ -115,7 +114,7 @@
 				class="h-12 w-full gap-2 rounded-full px-6 text-base font-semibold sm:w-auto"
 			>
 				{m.explore_conversations()}
-				<ArrowDown class="size-5" />
+				<ArrowDown class="size-5" aria-hidden="true" />
 			</Button>
 		{/if}
 	</PageHero>

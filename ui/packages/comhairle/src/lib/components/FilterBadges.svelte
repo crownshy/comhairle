@@ -18,7 +18,7 @@
 
 <!-- Badges wrap awkwardly in a narrow column, so on phones they become a select that opens a sheet. -->
 {#if !isMobile.current}
-	<nav aria-label={label}>
+	<div role="group" aria-label={label}>
 		<ul class="flex flex-wrap gap-2">
 			{#each options as [value, badgeLabel] (value)}
 				{@const isActive = value === (QueryParams.get(param) ?? '')}
@@ -29,7 +29,7 @@
 							QueryParams.set(param, isActive ? '' : value)
 								.set('page', '1')
 								.update()}
-						aria-current={isActive ? 'page' : undefined}
+						aria-pressed={isActive}
 					>
 						<Badge variant={isActive ? 'primary' : 'card'} class="h-9 px-3.5 text-base">
 							{badgeLabel}
@@ -38,7 +38,7 @@
 				</li>
 			{/each}
 		</ul>
-	</nav>
+	</div>
 {:else}
 	<Select
 		id="{param}-filter"
