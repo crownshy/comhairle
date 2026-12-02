@@ -20,6 +20,7 @@
 	import { closingTiming, formatClosingTiming } from '$lib/utils/closingTiming';
 	import { PLATFORM_TIME_ZONE } from '$lib/utils/date-time';
 	import { getLocale } from '$lib/paraglide/runtime';
+	import { cn } from '$lib/utils';
 
 	let { data } = $props();
 
@@ -57,7 +58,7 @@
 
 <div class="flex flex-col gap-14 pb-24 md:gap-20">
 	{#if data.homeWelcome}
-		<div class="{PAGE_COLUMN_CLASS} pt-8 md:pt-12">
+		<div class={cn(PAGE_COLUMN_CLASS, 'pt-8 md:pt-12')}>
 			<div class="mx-auto w-full max-w-6xl">
 				<HomeWelcome welcome={data.homeWelcome} />
 			</div>

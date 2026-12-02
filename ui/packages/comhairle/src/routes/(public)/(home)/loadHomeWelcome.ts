@@ -52,19 +52,21 @@ async function findInProgress(
 	return loaded.find((candidate) => candidate !== null) ?? null;
 }
 
-// A finished conversation doesn't always have a report, and the report page sends people home
-// when it's missing, so check one exists before linking to it. Stops at the first that does.
+// A finished conversation doesn't always have a report, and the API also returns unpublished
+// drafts, so only link to one that is public. Picks the first in candidate order.
 async function findReportReady(
 	api: Api,
 	candidates: LocalizedConversationDto[]
 ): Promise<LocalizedConversationDto | null> {
-	for (const conversation of candidates) {
-		const report = await tryCatchAsync(() =>
-			api.GetReportForConversation({ params: { conversation_id: conversation.id } })
-		);
-		if (report.err === null) return conversation;
-	}
-	return null;
+	const published = await Promise.all(
+		candidates.map(async (conversation) => {
+			const report = await tryCatchAsync(() =>
+				api.GetReportForConversation({ params: { conversation_id: conversation.id } })
+			);
+			return report.err === null && report.ok.isPublic;
+		})
+	);
+	return candidates.find((_, index) => published[index]) ?? null;
 }
 
 // Every conversation runs its flow in its first workflow, the same one the conversation page uses.

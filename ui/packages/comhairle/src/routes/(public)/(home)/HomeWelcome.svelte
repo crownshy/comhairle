@@ -1,11 +1,12 @@
 <script lang="ts">
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
 	import type { LocalizedConversationDto } from '@crownshy/api-client/api';
 	import { Button } from '$lib/components/ui/button';
 	import { Progress } from '$lib/components/ui/progress';
 	import { m } from '$lib/paraglide/messages';
 	import type { HomeWelcome } from '$lib/utils/homeWelcome';
-	import { publicReportUrl } from '$lib/utils/publicConversationUrls';
+	import { publicReportUrl } from '$lib/utils/conversationLanding';
 
 	type Props = { welcome: HomeWelcome };
 
@@ -16,11 +17,22 @@
 </script>
 
 {#snippet thumbnail(conversation: LocalizedConversationDto)}
-	<img
-		src={conversation.imageUrl}
-		alt=""
-		class="bg-primary/10 h-16 w-24 shrink-0 rounded-lg object-cover sm:h-20 sm:w-28"
-	/>
+	<div
+		class="bg-primary/10 relative h-16 w-24 shrink-0 overflow-hidden rounded-lg sm:h-20 sm:w-28"
+	>
+		{#if conversation.imageUrl}
+			<img
+				src={conversation.imageUrl}
+				alt=""
+				class="absolute inset-0 size-full object-cover"
+			/>
+		{:else}
+			<MessageSquareText
+				class="text-primary/40 absolute inset-0 m-auto size-6"
+				aria-hidden="true"
+			/>
+		{/if}
+	</div>
 {/snippet}
 
 <section aria-labelledby="welcome-heading" class="flex flex-col gap-6 md:gap-8">
@@ -51,7 +63,7 @@
 							max={stepCount}
 							aria-label={m.home_welcome_step_of({ stepNumber, stepCount })}
 						/>
-						<span class="text-muted-foreground text-base">
+						<span aria-hidden="true" class="text-muted-foreground text-base">
 							{m.home_welcome_step_of({ stepNumber, stepCount })}
 						</span>
 					</div>

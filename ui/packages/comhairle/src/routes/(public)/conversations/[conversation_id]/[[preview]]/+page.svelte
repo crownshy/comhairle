@@ -14,7 +14,7 @@
 	import { HttpStatus } from '$lib/utils/constants';
 	import type { ApiError } from '@crownshy/api-client/api';
 	import { pendingWork } from '$lib/stores/pendingWork.svelte';
-	import { publicReportUrl } from '$lib/utils/publicConversationUrls';
+	import { publicReportUrl } from '$lib/utils/conversationLanding';
 	import * as Accordion from '$lib/components/ui/accordion';
 	import ContentRenderer from '$lib/components/RichTextEditor/ContentRenderer/ContentRenderer.svelte';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';

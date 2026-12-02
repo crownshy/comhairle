@@ -39,15 +39,26 @@ function landingSectionPath(conversation: LandingConversation): string {
 	return path;
 }
 
+type LinkedConversation = Pick<ConversationDto, 'id' | 'slug'>;
+
+function publicConversationParam(conversation: LinkedConversation) {
+	return { conversation_id: conversation.slug || conversation.id };
+}
+
+export function publicReportUrl(conversation: LinkedConversation): string {
+	return resolve(
+		'/(public)/conversations/[conversation_id]/[[preview]]/report',
+		publicConversationParam(conversation)
+	);
+}
+
 /** Where a participant goes from a public card: the report once it's complete, else the conversation. */
 export function publicConversationUrl(
-	conversation: Pick<ConversationDto, 'id' | 'slug' | 'isComplete'>
+	conversation: LinkedConversation & Pick<ConversationDto, 'isComplete'>
 ): string {
-	const conversation_id = conversation.slug || conversation.id;
-	if (conversation.isComplete) {
-		return resolve('/(public)/conversations/[conversation_id]/[[preview]]/report', {
-			conversation_id
-		});
-	}
-	return resolve('/(public)/conversations/[conversation_id]', { conversation_id });
+	if (conversation.isComplete) return publicReportUrl(conversation);
+	return resolve(
+		'/(public)/conversations/[conversation_id]',
+		publicConversationParam(conversation)
+	);
 }

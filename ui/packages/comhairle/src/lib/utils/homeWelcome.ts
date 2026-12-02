@@ -35,12 +35,12 @@ export function welcomeName(user: UserDto): string | null {
 	return user.username?.trim() || null;
 }
 
-// The API returns someone's conversations in no fixed order, so these sort them to give the
-// same pick on every load. Conversations with no close date go last.
 function closeTime(conversation: LocalizedConversationDto): number | null {
 	return conversation.closeDate ? Date.parse(conversation.closeDate) : null;
 }
 
+// The API returns someone's conversations in no fixed order, so the candidates are sorted to
+// give the same pick on every load. Conversations with no close date go last.
 function byCloseDate(direction: 'soonest' | 'latest') {
 	return (a: LocalizedConversationDto, b: LocalizedConversationDto) => {
 		const aTime = closeTime(a);
