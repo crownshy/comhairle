@@ -5,7 +5,7 @@
 
 	type Props = HTMLAttributes<HTMLDivElement> & {
 		children: Snippet;
-		variant?: 'primary' | 'warning' | 'danger';
+		variant?: 'primary' | 'warning' | 'danger' | 'muted';
 		class?: string;
 	};
 
@@ -13,6 +13,8 @@
 
 	function getColour(variant: Props['variant']): string {
 		switch (variant) {
+			case 'muted':
+				return 'color-slate-500';
 			case 'warning':
 				return 'color-amber-400';
 			case 'danger':
@@ -35,7 +37,7 @@
 
 <style>
 	.callout {
-		border-color: oklch(from var(--_color) l c h);
-		background-color: oklch(from var(--_color) l c h / 0.3);
+		border-color: oklch(from var(--_color) l c h / 0.5);
+		background-color: oklch(from var(--_color) l c h / 0.1);
 	}
 </style>

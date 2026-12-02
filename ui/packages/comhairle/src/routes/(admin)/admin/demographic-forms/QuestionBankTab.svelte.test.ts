@@ -17,11 +17,12 @@ function renderBank(canEdit = true) {
 		{ ...blankQuestion(), id: 'default', text: 'Default age question', isDefault: true },
 		{ ...blankQuestion(), id: 'owned', text: 'Organisation age question' }
 	];
+	const onNew = vi.fn();
 	const onEdit = vi.fn();
 	const onDuplicate = vi.fn();
 	component = mount(QuestionBankTab, {
 		target: document.body,
-		props: { questions, canEdit, onEdit, onDuplicate }
+		props: { questions, managingDefaults: false, canEdit, onNew, onEdit, onDuplicate }
 	});
 	flushSync();
 	return { onEdit, onDuplicate };
