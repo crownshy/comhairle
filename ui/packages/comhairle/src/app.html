@@ -25,6 +25,29 @@
 				document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
 			})();
 		</script>
+		<!-- Marks the page as scrolled before it paints, so the nav bar's server markup is right
+			when a refresh restores the scroll. Fades wait for the person's first input. -->
+		<script nonce="%sveltekit.nonce%">
+			(function () {
+				var root = document.documentElement;
+				function syncScrolled() {
+					root.toggleAttribute('data-scrolled', window.scrollY > 8);
+				}
+				syncScrolled();
+				addEventListener('scroll', syncScrolled, { passive: true });
+
+				var inputEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+				function enableScrollFade() {
+					root.setAttribute('data-scroll-fade', '');
+					inputEvents.forEach(function (type) {
+						removeEventListener(type, enableScrollFade);
+					});
+				}
+				inputEvents.forEach(function (type) {
+					addEventListener(type, enableScrollFade, { passive: true });
+				});
+			})();
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
