@@ -7,7 +7,6 @@
 	import * as Table from '$lib/components/ui/table';
 	import {
 		QUESTION_KIND_LABELS,
-		shortId,
 		SPECIAL_CATEGORY_TAG,
 		type SavedQuestion
 	} from './demographicModel';
@@ -113,90 +112,79 @@
 		/>
 	</div>
 
-	<div
-		class="border-border bg-card overflow-hidden rounded-xl border [&_td]:py-3 [&_td]:align-middle [&_tr>*:first-child]:pl-4 [&_tr>*:last-child]:pr-4"
-	>
-		<Table.Root>
-			<Table.Header class="bg-muted">
-				<Table.Row>
-					<Table.Head>ID</Table.Head>
-					<Table.Head>Question</Table.Head>
-					<Table.Head>Question type</Table.Head>
-					<Table.Head>Version</Table.Head>
-					<Table.Head>Demographic category</Table.Head>
-					{#if canEdit}<Table.Head class="w-24"
-							><span class="sr-only">Actions</span></Table.Head
-						>{/if}
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each visible as question (question.id)}
-					<Table.Row
-						data-row-id={question.id}
-						class={question.id === highlightId
-							? 'bg-primary/15 hover:bg-primary/15'
-							: ''}
-					>
-						<Table.Cell class="text-muted-foreground font-mono text-sm leading-8">
-							{shortId('Q', question.id)}
-						</Table.Cell>
-						<Table.Cell class="text-base leading-8 font-medium"
-							>{question.text}</Table.Cell
-						>
-						<Table.Cell class="text-muted-foreground text-sm leading-8"
-							>{QUESTION_KIND_LABELS[question.kind]}</Table.Cell
-						>
+	<Table.Root>
+		<Table.Header>
+			<Table.Row>
+				<Table.Head>Question</Table.Head>
+				<Table.Head>Question type</Table.Head>
+				<Table.Head>Version</Table.Head>
+				<Table.Head>Demographic category</Table.Head>
+				{#if canEdit}
+					<Table.Head>
+						<span class="sr-only">Actions</span>
+					</Table.Head>
+				{/if}
+			</Table.Row>
+		</Table.Header>
+		<Table.Body>
+			{#each visible as question (question.id)}
+				<Table.Row data-row-id={question.id}>
+					<Table.Cell class="font-semibold" title={question.text}>
+						<div class="w-50 truncate">
+							{question.text}
+						</div>
+					</Table.Cell>
+					<Table.Cell class="text-muted-foreground text-sm">
+						{QUESTION_KIND_LABELS[question.kind]}
+					</Table.Cell>
+					<Table.Cell>
+						<Badge variant={question.publishedVersion === null ? 'draft' : 'primary'}>
+							{question.publishedVersion === null
+								? 'Unpublished'
+								: `v${question.publishedVersion}`}
+							{#if question.draftVersion !== null}
+								, draft v{question.draftVersion}
+							{/if}
+						</Badge>
+					</Table.Cell>
+					<Table.Cell>
+						<div class="flex flex-wrap gap-1">
+							{#each tagNames(question) as tag (tag)}
+								<TagBadge {tag} />
+							{/each}
+							{#if question.specialCategory}
+								<TagBadge tag={SPECIAL_CATEGORY_TAG} />
+							{/if}
+						</div>
+					</Table.Cell>
+					{#if canEdit}
 						<Table.Cell>
-							<Badge
-								variant={question.publishedVersion === null ? 'draft' : 'primary'}
-							>
-								{question.publishedVersion === null
-									? 'Unpublished'
-									: `v${question.publishedVersion}`}
-								{#if question.draftVersion !== null}
-									, draft v{question.draftVersion}
+							<div class="flex justify-end gap-2">
+								{#if question.isDefault}
+									<Badge variant="secondary" class="text-sm">Default</Badge>
 								{/if}
-							</Badge>
-						</Table.Cell>
-						<Table.Cell>
-							<div class="flex flex-wrap gap-1">
-								{#each tagNames(question) as tag (tag)}
-									<TagBadge {tag} />
-								{/each}
-								{#if question.specialCategory}
-									<TagBadge tag={SPECIAL_CATEGORY_TAG} />
+								{#if !question.isDefault || canEditDefaults}
+									<Button
+										variant="ghost"
+										class="text-foreground/80"
+										size="sm"
+										onclick={() => onEdit(question.id)}>Edit</Button
+									>
 								{/if}
+								<Button
+									variant="ghost"
+									size="icon"
+									class="text-foreground/80 size-8"
+									title="Duplicate question"
+									aria-label={`Duplicate ${question.text}`}
+									onclick={() => onDuplicate(question.id)}
+									icon={Copy}
+								/>
 							</div>
 						</Table.Cell>
-						{#if canEdit}
-							<Table.Cell>
-								<div class="flex gap-2">
-									{#if question.isDefault}
-										<Badge variant="secondary" class="text-sm">Default</Badge>
-									{/if}
-									{#if !question.isDefault || canEditDefaults}
-										<Button
-											variant="outline"
-											size="sm"
-											onclick={() => onEdit(question.id)}>Edit</Button
-										>
-									{/if}
-									<Button
-										variant="outline"
-										size="icon"
-										class="size-8"
-										title="Duplicate question"
-										aria-label={`Duplicate ${question.text}`}
-										onclick={() => onDuplicate(question.id)}
-									>
-										<Copy class="size-4" />
-									</Button>
-								</div>
-							</Table.Cell>
-						{/if}
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
-	</div>
+					{/if}
+				</Table.Row>
+			{/each}
+		</Table.Body>
+	</Table.Root>
 {/if}

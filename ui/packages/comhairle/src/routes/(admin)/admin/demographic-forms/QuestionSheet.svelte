@@ -27,7 +27,6 @@
 		QUESTION_KIND_LABELS,
 		SPECIAL_CATEGORY_TAG,
 		selectionHint,
-		shortId,
 		type DemographicQuestion,
 		type QuestionKind,
 		type Tag
@@ -151,7 +150,6 @@
 		<div class="grid min-h-0 flex-1 gap-6 p-6 lg:grid-cols-[20rem_1fr]">
 			<div class="-mx-2 flex min-h-0 flex-col gap-6 overflow-y-auto px-2">
 				<Sheet.Header class="border-border border-b p-0 pb-4">
-					<span class="text-muted-foreground text-sm">{shortId('Q', draft.id)}</span>
 					<Sheet.Title class="text-2xl font-semibold">{title}</Sheet.Title>
 					<Sheet.Description>
 						{isNew
