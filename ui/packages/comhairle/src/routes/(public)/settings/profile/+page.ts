@@ -16,7 +16,7 @@ export const load: PageLoad = async ({ parent, depends }) => {
 	const { api, user } = await parent();
 
 	if (!user) {
-		redirect(HttpStatus.Found, resolve('/(public)/(home)'));
+		redirect(HttpStatus.Found, resolve('/(public)'));
 	}
 
 	return {

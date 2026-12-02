@@ -20,7 +20,7 @@
 	);
 	const isReportPage = $derived(page.url.pathname.endsWith('/report'));
 	const isLivePage = $derived(page.url.pathname.endsWith('/live'));
-	const isHomePage = $derived(page.route.id === '/(public)/(home)');
+	const isHomePage = $derived(page.route.id === '/(public)');
 	// Signed-in people get a welcome in place of the hero, so the NavBar has nothing to sit over.
 	const showsHomeWelcome = $derived(isHomePage && Boolean(page.data.homeWelcome));
 	// These pages open with the light gradient hero, which runs edge to edge behind the NavBar.
