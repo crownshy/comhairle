@@ -33,7 +33,7 @@
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
 
 <section
-	aria-roledescription="carousel"
+	aria-roledescription={m.carousel()}
 	aria-label={m.featured_conversations()}
 	class="flex flex-col gap-3"
 >
@@ -46,7 +46,7 @@
 			{#each conversations as conversation, i (conversation.id)}
 				<Carousel.Item
 					class={cn('pl-3', twoUp && 'lg:basis-1/2')}
-					aria-roledescription="slide"
+					aria-roledescription={m.carousel_slide()}
 					aria-label={m.featured_slide_label({
 						index: i + 1,
 						count: conversations.length

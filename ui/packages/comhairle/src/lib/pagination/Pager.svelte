@@ -38,7 +38,7 @@
 
 <!-- bits-ui's Pagination renders buttons, so the shadcn layout is used with plain links instead
 	 to keep middle-click and no-JS navigation working. -->
-<nav class="flex justify-center" aria-label="pagination">
+<nav class="flex justify-center" aria-label={m.pagination()}>
 	<Pagination.Content class="gap-2">
 		<Pagination.Item>
 			<Button

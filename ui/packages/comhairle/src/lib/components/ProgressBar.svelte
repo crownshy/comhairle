@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	type Props = {
 		percentage: string;
 		error?: boolean;
@@ -9,7 +10,7 @@
 
 <div class="text-muted-foreground flex items-center font-mono font-semibold">
 	<progress
-		aria-label="Media upload progress"
+		aria-label={m.media_upload_progress()}
 		data-error={error}
 		max="100"
 		value={percentage}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 </script>
 
 <article class="prose mx-auto w-full" aria-busy="true" aria-live="polite">
@@ -40,5 +41,5 @@
 		</div>
 	</div>
 
-	<span class="sr-only">Loading learning content…</span>
+	<span class="sr-only">{m.learn_loading_content()}</span>
 </article>

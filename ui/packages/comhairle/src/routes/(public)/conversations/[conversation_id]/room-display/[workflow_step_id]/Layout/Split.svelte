@@ -3,6 +3,7 @@
 	second surface. See NOTES.md, "Which direction?".
 -->
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import JoinQrCode from '../JoinQrCode.svelte';
 	import type { RoomDisplaySource } from '../source';
 	import SizedBlock from '../board/SizedBlock.svelte';
@@ -331,7 +332,7 @@
 		<SizedBlock scale={blockScale(board, 'groups')}>
 			<nav
 				class="flex shrink-0 flex-wrap items-center gap-3"
-				aria-label="Room display controls"
+				aria-label={m.room_display_controls()}
 			>
 				{#if clustered}
 					{#each source.groups as group (group.group_id)}

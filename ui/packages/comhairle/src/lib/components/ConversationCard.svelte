@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import type { LocalizedConversationDto } from '@crownshy/api-client/api';
 	import type { Snippet } from 'svelte';
 	import ConversationStatusBadge from '$lib/components/ConversationStatusBadge.svelte';
@@ -59,7 +60,7 @@
 				{#if conversation.imageUrl}
 					<img
 						src={conversation.imageUrl}
-						alt="Image for {conversation.title}"
+						alt={m.conversation_card_image_alt({ title: conversation.title })}
 						class="absolute inset-0 size-full object-cover"
 					/>
 				{:else}
@@ -111,7 +112,7 @@
 				{#if conversation.imageUrl}
 					<img
 						src={conversation.imageUrl}
-						alt="Image for {conversation.title}"
+						alt={m.conversation_card_image_alt({ title: conversation.title })}
 						class="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-102"
 					/>
 				{:else}

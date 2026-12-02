@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import CircleHelp from '@lucide/svelte/icons/circle-question-mark';
 	import { Button } from '$lib/components/ui/button';
 	import { tourStore } from './tourStore.svelte';
@@ -13,6 +14,6 @@
 		onclick={() => tourStore.replay()}
 	>
 		<CircleHelp class="size-4" />
-		<span class="sr-only">Replay page tour</span>
+		<span class="sr-only">{m.tour_replay()}</span>
 	</Button>
 {/if}

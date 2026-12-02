@@ -4,6 +4,7 @@
 	and ADR-0045.
 -->
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import JoinQrCode from '../JoinQrCode.svelte';
 	import type { RoomDisplaySource } from '../source';
 	import SizedBlock from '../board/SizedBlock.svelte';
@@ -421,8 +422,8 @@
 		<button
 			type="button"
 			class="text-muted-foreground hover:text-foreground focus-visible:text-foreground fixed top-4 right-4 z-40 rounded-full p-2 opacity-30 transition-opacity hover:opacity-100 focus-visible:opacity-100"
-			aria-label="Open the console"
-			title="Open the console in its own window"
+			aria-label={m.room_display_open_console()}
+			title={m.room_display_open_console_window()}
 			onclick={() => openSurface('console')}
 		>
 			<PanelRight class="size-6" />

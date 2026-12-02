@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import * as Select from '$lib/components/ui/select';
 	import { Label } from '$lib/components/ui/label';
 	import { getLanguageName } from '$lib/config/languages';
@@ -77,14 +78,14 @@
 
 	<!-- Other Languages -->
 	<div class="flex flex-col gap-2">
-		<Label class="font-semibold">Supported languages</Label>
+		<Label class="font-semibold">{m.language_selector_label()}</Label>
 		<MultiSelect
 			{disabled}
 			defaultOptions={otherLanguageOptions}
 			selected={selectedOtherLanguages}
 			onSelectedChange={handleOtherLanguagesChange}
-			placeholder="Select languages..."
-			ariaLabel="Supported languages"
+			placeholder={m.language_selector_placeholder()}
+			ariaLabel={m.language_selector_label()}
 			emptyMessage="No languages found"
 			class="w-full"
 		/>
