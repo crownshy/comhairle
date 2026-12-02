@@ -1106,8 +1106,8 @@ pub async fn list_due_to_launch(db: &PgPool) -> Result<Vec<Conversation>, Comhai
                 .add(Expr::col(ConversationIden::CloseDate).gt(Expr::current_timestamp())),
         )
         .and_where(Expr::col(ConversationIden::LaunchDate).lte(Expr::current_timestamp()))
-        .and_where(Expr::col(ConversationIden::IsLive).eq(false))
-        .and_where(Expr::col(ConversationIden::IsComplete).eq(false))
+        .and_where(Expr::col(ConversationIden::IsLive).not())
+        .and_where(Expr::col(ConversationIden::IsComplete).not())
         .build_sqlx(PostgresQueryBuilder);
 
     let conversations = sqlx::query_as_with(&sql, values).fetch_all(db).await?;
@@ -1121,8 +1121,8 @@ pub async fn list_due_to_close(db: &PgPool) -> Result<Vec<Conversation>, Comhair
         .columns(DEFAULT_COLUMNS)
         .from(ConversationIden::Table)
         .and_where(Expr::col(ConversationIden::CloseDate).lte(Expr::current_timestamp()))
-        .and_where(Expr::col(ConversationIden::IsLive).eq(true))
-        .and_where(Expr::col(ConversationIden::IsComplete).eq(false))
+        .and_where(Expr::col(ConversationIden::IsLive).into())
+        .and_where(Expr::col(ConversationIden::IsComplete).not())
         .build_sqlx(PostgresQueryBuilder);
 
     let conversations = sqlx::query_as_with(&sql, values).fetch_all(db).await?;
