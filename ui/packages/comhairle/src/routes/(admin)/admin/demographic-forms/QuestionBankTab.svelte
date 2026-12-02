@@ -121,17 +121,40 @@
 				<Table.Head>Demographic category</Table.Head>
 				{#if canEdit}
 					<Table.Head>
-						<span class="sr-only">Actions</span>
+						<span class="sr-only">Is default?</span>
 					</Table.Head>
 				{/if}
 			</Table.Row>
 		</Table.Header>
 		<Table.Body>
 			{#each visible as question (question.id)}
-				<Table.Row data-row-id={question.id}>
+				<Table.Row
+					data-row-id={question.id}
+					{...!question.isDefault || canEditDefaults
+						? {
+								as: 'button',
+								'aria-label': `Edit ${question.text}`,
+								onclick: () => onEdit(question.id)
+							}
+						: { as: undefined }}
+				>
 					<Table.Cell class="font-semibold" title={question.text}>
-						<div class="w-50 truncate">
-							{question.text}
+						<div class="flex w-58 items-center gap-x-2">
+							<div class="truncate">
+								{question.text}
+							</div>
+							<Button
+								variant="ghost"
+								size="icon"
+								class="text-foreground/80 size-8"
+								title="Duplicate question"
+								aria-label={`Duplicate ${question.text}`}
+								onclick={(e) => {
+									e.stopPropagation();
+									onDuplicate(question.id);
+								}}
+								icon={Copy}
+							/>
 						</div>
 					</Table.Cell>
 					<Table.Cell class="text-muted-foreground text-sm">
@@ -159,28 +182,9 @@
 					</Table.Cell>
 					{#if canEdit}
 						<Table.Cell>
-							<div class="flex justify-end gap-2">
-								{#if question.isDefault}
-									<Badge variant="secondary" class="text-sm">Default</Badge>
-								{/if}
-								{#if !question.isDefault || canEditDefaults}
-									<Button
-										variant="ghost"
-										class="text-foreground/80"
-										size="sm"
-										onclick={() => onEdit(question.id)}>Edit</Button
-									>
-								{/if}
-								<Button
-									variant="ghost"
-									size="icon"
-									class="text-foreground/80 size-8"
-									title="Duplicate question"
-									aria-label={`Duplicate ${question.text}`}
-									onclick={() => onDuplicate(question.id)}
-									icon={Copy}
-								/>
-							</div>
+							{#if question.isDefault}
+								<Badge variant="secondary" class="text-sm">Default</Badge>
+							{/if}
 						</Table.Cell>
 					{/if}
 				</Table.Row>

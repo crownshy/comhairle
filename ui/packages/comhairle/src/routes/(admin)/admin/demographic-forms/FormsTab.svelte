@@ -43,31 +43,36 @@
 				<Table.Head>Form</Table.Head>
 				<Table.Head>Questions</Table.Head>
 				<Table.Head>Status</Table.Head>
-				{#if canEdit}
-					<Table.Head>
-						<span class="sr-only">Actions</span>
-					</Table.Head>
-				{/if}
 			</Table.Row>
 		</Table.Header>
 		<Table.Body>
 			{#each forms as form (form.id)}
 				{@const special = specialCategoryCount(form, questions)}
-				<Table.Row>
+				<Table.Row
+					as="button"
+					aria-label="Edit {form.name}"
+					onclick={() => onEdit(form.id)}
+				>
 					<Table.Cell class="text-base font-semibold">
-						<div class="w-28 truncate" title={form.name}>
-							{#if form.publishedVersion === null}
-								<Button
-									type="button"
-									variant="link"
-									class="p-0 text-base font-medium"
-									title="Continue editing this draft"
-									onclick={() => onEdit(form.id)}
-								>
-									{form.name}
-								</Button>
-							{:else}
+						<div class="flex w-34 items-center gap-x-2">
+							<div class="truncate" title={form.name}>
 								{form.name}
+							</div>
+							{#if canEdit}
+								<div class="flex items-center justify-end gap-2">
+									<Button
+										variant="ghost"
+										size="icon"
+										class="text-foreground/80 size-8"
+										title="Duplicate form"
+										aria-label={`Duplicate ${form.name}`}
+										onclick={(e) => {
+											e.stopPropagation();
+											onCopy(form.id);
+										}}
+										icon={Copy}
+									/>
+								</div>
 							{/if}
 						</div>
 					</Table.Cell>
@@ -96,29 +101,6 @@
 							{/if}
 						</div>
 					</Table.Cell>
-					{#if canEdit}
-						<Table.Cell>
-							<div class="flex items-center justify-end gap-2">
-								<Button
-									variant="ghost"
-									size="sm"
-									class="text-foreground/80"
-									onclick={() => onEdit(form.id)}
-								>
-									Edit
-								</Button>
-								<Button
-									variant="ghost"
-									size="icon"
-									class="text-foreground/80 size-8"
-									title="Duplicate form"
-									aria-label={`Duplicate ${form.name}`}
-									onclick={() => onCopy(form.id)}
-									icon={Copy}
-								/>
-							</div>
-						</Table.Cell>
-					{/if}
 				</Table.Row>
 			{/each}
 		</Table.Body>
