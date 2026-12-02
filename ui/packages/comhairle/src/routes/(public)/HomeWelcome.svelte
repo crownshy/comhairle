@@ -1,11 +1,11 @@
 <script lang="ts">
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
-	import { resolve } from '$app/paths';
 	import type { LocalizedConversationDto } from '@crownshy/api-client/api';
 	import { Button } from '$lib/components/ui/button';
 	import { Progress } from '$lib/components/ui/progress';
 	import { m } from '$lib/paraglide/messages';
-	import type { HomeWelcome } from './homeWelcome';
+	import type { HomeWelcome } from '$lib/utils/homeWelcome';
+	import { publicReportUrl } from '$lib/utils/publicConversationUrls';
 
 	type Props = { welcome: HomeWelcome };
 
@@ -13,15 +13,8 @@
 
 	const PANEL_CLASS = 'bg-card border-border flex flex-col gap-4 rounded-2xl border p-5';
 	const PANEL_BUTTON_CLASS = 'mt-auto h-12 self-start rounded-full px-6 text-base font-bold';
-
-	function reportHref(conversation: LocalizedConversationDto) {
-		return resolve('/(public)/conversations/[conversation_id]/[[preview]]/report', {
-			conversation_id: conversation.slug || conversation.id
-		});
-	}
 </script>
 
-<!-- The conversation's image next to its title, so people recognise it at a glance. -->
 {#snippet thumbnail(conversation: LocalizedConversationDto)}
 	<img
 		src={conversation.imageUrl}
@@ -67,7 +60,7 @@
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 				<Button href={continueHref} class={PANEL_BUTTON_CLASS}>
 					{m.home_welcome_continue()}
-					<ArrowRight class="size-5" />
+					<ArrowRight class="size-5" aria-hidden="true" />
 				</Button>
 			</section>
 		{/if}
@@ -83,12 +76,12 @@
 					</span>
 				</div>
 				<Button
-					href={reportHref(conversation)}
+					href={publicReportUrl(conversation)}
 					variant="outline"
 					class={PANEL_BUTTON_CLASS}
 				>
 					{m.conversation_read_report()}
-					<ArrowRight class="size-5" />
+					<ArrowRight class="size-5" aria-hidden="true" />
 				</Button>
 			</section>
 		{/if}

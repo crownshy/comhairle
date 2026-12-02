@@ -12,6 +12,8 @@ const FEATURED_LIMIT = 5;
 export const load: PageLoad = async ({ parent, url, depends }) => {
 	depends(key('public/conversations'));
 	depends(key('public/participation'));
+	depends(key('public/user-progress'));
+	depends(key('public/report'));
 	const p = await parent();
 
 	const CONVERSATION_PAGE_SIZE = 12;

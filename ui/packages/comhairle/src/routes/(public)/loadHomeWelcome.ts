@@ -7,11 +7,13 @@ import type {
 import { next_workflow_step_url } from '$lib/urls';
 import { tryCatchAsync } from '$lib/utils/errorHandling';
 import {
+	inProgressCandidates,
+	reportCandidates,
 	stepPosition,
 	welcomeName,
 	type ConversationInProgress,
 	type HomeWelcome
-} from './homeWelcome';
+} from '$lib/utils/homeWelcome';
 
 type Api = ReturnType<typeof createApiClient>;
 
@@ -26,11 +28,10 @@ export async function loadHomeWelcome(api: Api, user: UserDto | null): Promise<H
 	if (participating.err !== null) return null;
 	const conversations = participating.ok;
 
-	const reportReady = conversations.find((conversation) => conversation.isComplete) ?? null;
-	const inProgress = await findInProgress(
-		api,
-		conversations.filter((conversation) => conversation.isLive && !conversation.isComplete)
-	);
+	const [inProgress, reportReady] = await Promise.all([
+		findInProgress(api, inProgressCandidates(conversations)),
+		findReportReady(api, reportCandidates(conversations))
+	]);
 	if (!inProgress && !reportReady) return null;
 
 	return {
@@ -43,12 +44,27 @@ export async function loadHomeWelcome(api: Api, user: UserDto | null): Promise<H
 
 async function findInProgress(
 	api: Api,
-	conversations: LocalizedConversationDto[]
+	candidates: LocalizedConversationDto[]
 ): Promise<ConversationInProgress | null> {
-	const candidates = await Promise.all(
-		conversations.map((conversation) => loadInProgress(api, conversation))
+	const loaded = await Promise.all(
+		candidates.map((conversation) => loadInProgress(api, conversation))
 	);
-	return candidates.find((candidate) => candidate !== null) ?? null;
+	return loaded.find((candidate) => candidate !== null) ?? null;
+}
+
+// A finished conversation doesn't always have a report, and the report page sends people home
+// when it's missing, so check one exists before linking to it. Stops at the first that does.
+async function findReportReady(
+	api: Api,
+	candidates: LocalizedConversationDto[]
+): Promise<LocalizedConversationDto | null> {
+	for (const conversation of candidates) {
+		const report = await tryCatchAsync(() =>
+			api.GetReportForConversation({ params: { conversation_id: conversation.id } })
+		);
+		if (report.err === null) return conversation;
+	}
+	return null;
 }
 
 // Every conversation runs its flow in its first workflow, the same one the conversation page uses.
