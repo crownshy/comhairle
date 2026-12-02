@@ -98,12 +98,21 @@ async fn ensure_can_change_hosting_organization(
     demographics::steps::ensure_steps_usable_by(&state.db, conversation.id, organization_id).await
 }
 
-/// Featuring puts a conversation on everyone's home page, so only site admins can change it.
+/// Featuring puts a conversation on everyone's home page, so it needs a system permission
+/// rather than any role on the conversation itself.
 async fn ensure_can_feature(
     state: &Arc<ComhairleState>,
     user: &User,
 ) -> Result<(), ComhairleError> {
-    if is_user_admin(state, user).await || is_user_super_admin(state, user).await {
+    let can_feature = can_perform_action(
+        state,
+        &permissions::SYSTEM_RESOURCE_ID,
+        permissions::system::Action::ConversationFeature,
+        &user.id,
+        None,
+    )
+    .await?;
+    if can_feature {
         Ok(())
     } else {
         Err(ComhairleError::UserNotAuthorized)
@@ -1281,8 +1290,8 @@ mod tests {
     use crate::routes::conversations::{CohostInfo, ConversationResponse};
     use crate::routes::permissions::GrantPermissionBody;
     use crate::routes::translations::dto::TextContentDto;
-    use crate::setup_server;
     use crate::test_helpers::{TEST_PASSWORD, UserSession, test_config, test_state};
+    use crate::{ComhairleState, setup_server};
 
     const CONVERSATION_RESOURCE_TYPE: &str = "conversation";
 
@@ -1691,11 +1700,12 @@ mod tests {
     fn should_list_only_featured_conversations_when_filtered(
         pool: PgPool,
     ) -> Result<(), Box<dyn Error>> {
-        let state = test_state().db(pool).call()?;
-        let app = setup_server(Arc::new(state)).await?;
+        let state = Arc::new(test_state().db(pool).call()?);
+        let app = setup_server(state.clone()).await?;
 
         let mut admin = UserSession::new_admin();
         admin.signup(&app).await?;
+        grant_system_role(&state, &admin, system::Role::SuperAdmin).await?;
 
         let (_, featured, _) = admin.create_random_conversation(&app).await?;
         let featured: ConversationDto = serde_json::from_value(featured)?;
@@ -1717,6 +1727,50 @@ mod tests {
         assert_eq!(results.total, 1);
         assert_eq!(results.records[0].id, featured.id);
         assert!(results.records[0].is_featured);
+
+        Ok(())
+    }
+
+    async fn grant_system_role(
+        state: &Arc<ComhairleState>,
+        session: &UserSession,
+        role: system::Role,
+    ) -> Result<(), Box<dyn Error>> {
+        let user_id = session.id.unwrap();
+        grant_role(
+            state,
+            GrantRoleRequest {
+                actor_id: ActorId::User(user_id),
+                permission_triplet: role.system_triplet()?,
+                granted_by: &user_id,
+                grant_reason: "Featuring test setup",
+            },
+        )
+        .await?;
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    fn should_not_let_a_site_admin_feature_a_conversation(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let state = Arc::new(test_state().db(pool).call()?);
+        let app = setup_server(state.clone()).await?;
+
+        let mut site_admin = UserSession::new("site_admin", TEST_PASSWORD, "site@example.com");
+        site_admin.signup(&app).await?;
+        grant_system_role(&state, &site_admin, system::Role::Admin).await?;
+        let (_, conversation, _) = site_admin.create_random_conversation(&app).await?;
+        let conversation: ConversationDto = serde_json::from_value(conversation)?;
+
+        let (status, _, _) = site_admin
+            .update_conversation(
+                &app,
+                &conversation.id.to_string(),
+                json!({ "is_featured": true }),
+            )
+            .await?;
+        assert_eq!(status, StatusCode::FORBIDDEN);
 
         Ok(())
     }

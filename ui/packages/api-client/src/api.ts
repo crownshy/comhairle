@@ -128,6 +128,7 @@ export const SystemAction = z.enum([
   "demographic_read",
   "demographic_manage",
   "demographic_default_manage",
+  "conversation_feature",
 ]);
 export type SystemAction = z.infer<typeof SystemAction>;
 export const UserAction = z.union([

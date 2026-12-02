@@ -20,8 +20,6 @@
 		WorkflowDto
 	} from '@crownshy/api-client/api';
 	import { permissions } from '$lib/permissions.svelte';
-	import { hasSiteAdminRole } from '$lib/utils/permissions';
-	import { page } from '$app/state';
 	import { onDestroy } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 
@@ -36,7 +34,7 @@
 	const isConversationAdmin = $derived(
 		permissions.can('conversation', 'conversation_admin', conversation.id)
 	);
-	const isSiteAdmin = $derived(hasSiteAdminRole(page.data.userRoles));
+	const canFeature = $derived(permissions.can('system', 'conversation_feature'));
 
 	const accessForm = superForm(
 		{
@@ -78,9 +76,8 @@
 		save.finally(() => savesInFlight.delete(save));
 	}
 
-	// Featuring changes everyone's home page, so the API only lets site admins set it.
 	function canEditToggle(field: AccessToggle): boolean {
-		return field === 'isFeatured' ? isSiteAdmin : isConversationAdmin;
+		return field === 'isFeatured' ? canFeature : isConversationAdmin;
 	}
 
 	async function sendToggle(field: AccessToggle, value: boolean) {
@@ -152,11 +149,11 @@
 					'When this conversation is launched, anyone (even without an account) can open its documents and data. Off means only you, collaborators, and participants can.',
 					"Let anyone view this conversation's data once it's launched."
 				)}
-				{#if isSiteAdmin}
+				{#if canFeature}
 					{@render toggleRow(
 						'isFeatured',
 						'Feature on the home page',
-						'Featured conversations appear in a carousel at the top of the home page while they are live and not ended. Up to five show, newest first. Only site admins can change this.',
+						'Featured conversations appear in a carousel at the top of the home page while they are live and not ended. Up to five show, newest first. Only super admins can change this.',
 						'Show this conversation in the Featured carousel on the home page.'
 					)}
 				{/if}
