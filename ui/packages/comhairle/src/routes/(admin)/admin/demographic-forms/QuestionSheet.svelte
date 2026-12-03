@@ -493,9 +493,6 @@
 					<li
 						class="bg-primary/10 text-primary flex items-center gap-2 rounded-md px-2 py-1 text-base font-semibold"
 					>
-						<span class="text-sm font-medium opacity-80"
-							>{shortId('F', usedForm.id)}</span
-						>
 						{usedForm.name}
 					</li>
 				{/each}
