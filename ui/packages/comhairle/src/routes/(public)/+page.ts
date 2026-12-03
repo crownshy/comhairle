@@ -5,17 +5,21 @@ import QueryParams from '$lib/interfaces/QueryParams.svelte';
 import type { ConversationsParams } from '$lib/interfaces/QueryParams.types';
 import { key } from '$lib/utils/invalidationKey';
 import Conversation from '$lib/interfaces/Conversation';
+import { loadHomeWelcome } from './loadHomeWelcome';
 
 const FEATURED_LIMIT = 5;
 
 export const load: PageLoad = async ({ parent, url, depends }) => {
 	depends(key('public/conversations'));
+	depends(key('public/participation'));
+	depends(key('public/user-progress'));
+	depends(key('public/report'));
 	const p = await parent();
 
 	const CONVERSATION_PAGE_SIZE = 12;
 	const search = QueryParams.get<ConversationsParams>('search', url);
 
-	const [conversations, featured] = await Promise.all([
+	const [conversations, featured, homeWelcome] = await Promise.all([
 		tryCatchAsync(() =>
 			p.api.ListConversations({
 				queries: {
@@ -35,11 +39,13 @@ export const load: PageLoad = async ({ parent, url, depends }) => {
 					limit: FEATURED_LIMIT
 				}
 			})
-		)
+		),
+		loadHomeWelcome(p.api, p.user)
 	]);
 
 	return {
 		conversations,
+		homeWelcome,
 		// The carousel is extra, so a failed request hides it rather than erroring the page.
 		featuredConversations: featured.err === null ? featured.ok.records : [],
 		CONVERSATION_PAGE_SIZE,

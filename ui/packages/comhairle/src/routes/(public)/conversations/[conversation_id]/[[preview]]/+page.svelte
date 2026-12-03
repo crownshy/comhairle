@@ -14,7 +14,7 @@
 	import { HttpStatus } from '$lib/utils/constants';
 	import type { ApiError } from '@crownshy/api-client/api';
 	import { pendingWork } from '$lib/stores/pendingWork.svelte';
-	import { resolve } from '$app/paths';
+	import { publicReportUrl } from '$lib/utils/conversationLanding';
 	import * as Accordion from '$lib/components/ui/accordion';
 	import ContentRenderer from '$lib/components/RichTextEditor/ContentRenderer/ContentRenderer.svelte';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
@@ -31,11 +31,7 @@
 	const MAIN_ACTION_CLASS = 'h-14 w-full gap-2 rounded-full px-8 text-lg font-bold md:w-auto';
 	const SECONDARY_ACTION_CLASS = 'h-14 w-full rounded-full px-8 text-lg md:w-auto';
 
-	let reportHref = $derived(
-		resolve('/(public)/conversations/[conversation_id]/[[preview]]/report', {
-			conversation_id: conversation.slug || conversation.id
-		})
-	);
+	let reportHref = $derived(publicReportUrl(conversation));
 
 	function scrollToJoin() {
 		document

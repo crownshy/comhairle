@@ -3,28 +3,28 @@
 	import ConversationCard from '$lib/components/ConversationCard.svelte';
 	import { Pager } from '$lib/pagination';
 	import { page } from '$app/state';
-	import * as Popover from '$lib/components/ui/popover';
 	import ErrorMessage from '$lib/components/ErrorMessage.svelte';
 	import SearchBar from '$lib/components/SearchBar.svelte';
 	import QueryParams from '$lib/interfaces/QueryParams.svelte';
 	import type { ConversationsParams } from '$lib/interfaces/QueryParams.types';
 	import { useDebounce } from 'runed';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import ArrowDown from '@lucide/svelte/icons/arrow-down';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Clock from '@lucide/svelte/icons/clock';
-	import Info from '@lucide/svelte/icons/info';
 	import type { LocalizedConversationDto } from '@crownshy/api-client/api';
 	import HomeEmptyState from './HomeEmptyState.svelte';
 	import FeaturedConversations from '$lib/components/FeaturedConversations.svelte';
 	import { publicConversationUrl } from '$lib/utils/conversationLanding';
-	import PageHero from '$lib/components/PageHero.svelte';
-	import { scrollBehavior } from '$lib/utils/reducedMotion';
+	import HomeWelcome from './HomeWelcome.svelte';
+	import HomeHero from './HomeHero.svelte';
 	import { closingTiming, formatClosingTiming } from '$lib/utils/closingTiming';
 	import { PLATFORM_TIME_ZONE } from '$lib/utils/date-time';
 	import { getLocale } from '$lib/paraglide/runtime';
+	import { cn } from '$lib/utils';
 
 	let { data } = $props();
+
+	const PAGE_COLUMN_CLASS = 'mx-auto w-full max-w-[1300px] px-4 md:px-8';
 
 	let search = $derived(QueryParams.get<ConversationsParams>('search'));
 	let total = $derived(data.conversations.ok?.total);
@@ -50,16 +50,6 @@
 			? m.conversation_closes({ when })
 			: m.conversation_closed({ when });
 	}
-
-	// Glide down to the list rather than jump; people who ask for reduced motion jump straight
-	// there. Focus moves to the list heading so keyboard and screen reader users land there too.
-	function scrollToList(event: MouseEvent) {
-		const list = document.getElementById('conversations');
-		if (!list) return;
-		event.preventDefault();
-		list.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
-		list.focus({ preventScroll: true });
-	}
 </script>
 
 <svelte:head>
@@ -67,59 +57,17 @@
 </svelte:head>
 
 <div class="flex flex-col gap-14 pb-24 md:gap-20">
-	<PageHero>
-		<div class="flex max-w-3xl flex-col gap-4">
-			{#if data.isCommunity}
-				<h1
-					class="scroll-m-20 text-[1.75rem] leading-tight font-bold text-balance sm:text-4xl lg:text-[2.625rem]"
-				>
-					{m.welcome_to_the()}
-
-					<!-- A popover rather than a tooltip so a tap opens it on a phone. -->
-					<Popover.Root>
-						<Popover.Trigger class="inline-flex items-baseline gap-2">
-							Comhairle<Info
-								class="text-foreground inline size-5 self-center"
-								aria-hidden="true"
-							/>
-						</Popover.Trigger>
-						<Popover.Content side="top" class="text-base">
-							{m.comhairle_meaning()}
-						</Popover.Content>
-					</Popover.Root>
-
-					{m.community_server()}
-				</h1>
-
-				{#each [m.community_server_description_1(), m.community_server_description_2()] as description (description)}
-					<p class="text-lg text-pretty sm:text-xl">
-						{description}
-					</p>
-				{/each}
-			{:else}
-				<h1
-					class="scroll-m-20 text-[1.75rem] leading-tight font-bold text-balance sm:text-4xl lg:text-[2.625rem]"
-				>
-					{m.home_hero_title()}
-				</h1>
-				<p class="text-lg text-pretty sm:text-xl">
-					{m.home_hero_subtitle()}
-				</p>
-			{/if}
+	{#if data.homeWelcome}
+		<div class={cn(PAGE_COLUMN_CLASS, 'pt-8 md:pt-12')}>
+			<div class="mx-auto w-full max-w-6xl">
+				<HomeWelcome welcome={data.homeWelcome} />
+			</div>
 		</div>
-		{#if hasList}
-			<Button
-				href="#conversations"
-				onclick={scrollToList}
-				class="h-12 w-full gap-2 rounded-full px-6 text-base font-semibold sm:w-auto"
-			>
-				{m.explore_conversations()}
-				<ArrowDown class="size-5" aria-hidden="true" />
-			</Button>
-		{/if}
-	</PageHero>
+	{:else}
+		<HomeHero isCommunity={data.isCommunity} showExplore={hasList} />
+	{/if}
 
-	<div class="mx-auto w-full max-w-[1300px] px-4 md:px-8">
+	<div class={PAGE_COLUMN_CLASS}>
 		<div class="mx-auto flex w-full max-w-6xl flex-col gap-14 md:gap-20">
 			{#if data.featuredConversations.length > 0}
 				<FeaturedConversations

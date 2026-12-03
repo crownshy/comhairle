@@ -21,6 +21,8 @@
 	const isReportPage = $derived(page.url.pathname.endsWith('/report'));
 	const isLivePage = $derived(page.url.pathname.endsWith('/live'));
 	const isHomePage = $derived(page.route.id === '/(public)');
+	// Signed-in people get a welcome in place of the hero, so the NavBar has nothing to sit over.
+	const showsHomeWelcome = $derived(isHomePage && Boolean(page.data.homeWelcome));
 	// These pages open with the light gradient hero, which runs edge to edge behind the NavBar.
 	const hasHero = $derived(
 		isHomePage ||
@@ -82,7 +84,7 @@
 		{m.skip_to_content()}
 	</a>
 	{#if !isEmbed && !isAuthPage && !isLivePage && !isRoomDisplay && !isStepPage}
-		<NavBar user={data.user} {isAdmin} overHero={hasHero} />
+		<NavBar user={data.user} {isAdmin} overHero={hasHero && !showsHomeWelcome} />
 	{/if}
 	{#if isStepPage}
 		<!-- The step page puts the main landmark on its own scroll, so its header and pager stay outside it. -->
