@@ -52,13 +52,18 @@ function byCloseDate(direction: 'soonest' | 'latest') {
 	};
 }
 
+// Each candidate costs one to two API requests, so someone in dozens of conversations would
+// trip the API rate limit on every home page load. Only the first few are checked.
+export const MAX_WELCOME_CANDIDATES = 5;
+
 /** Open conversations someone might be part way through, closing soonest first. */
 export function inProgressCandidates(
 	conversations: LocalizedConversationDto[]
 ): LocalizedConversationDto[] {
 	return conversations
 		.filter((conversation) => conversation.isLive && !conversation.isComplete)
-		.toSorted(byCloseDate('soonest'));
+		.toSorted(byCloseDate('soonest'))
+		.slice(0, MAX_WELCOME_CANDIDATES);
 }
 
 /** Finished conversations that may have a report, most recently closed first. */
@@ -67,5 +72,6 @@ export function reportCandidates(
 ): LocalizedConversationDto[] {
 	return conversations
 		.filter((conversation) => conversation.isComplete)
-		.toSorted(byCloseDate('latest'));
+		.toSorted(byCloseDate('latest'))
+		.slice(0, MAX_WELCOME_CANDIDATES);
 }

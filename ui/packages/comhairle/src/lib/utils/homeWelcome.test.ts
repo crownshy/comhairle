@@ -5,7 +5,13 @@ import type {
 	ProgressStatus,
 	UserDto
 } from '@crownshy/api-client/api';
-import { inProgressCandidates, reportCandidates, stepPosition, welcomeName } from './homeWelcome';
+import {
+	MAX_WELCOME_CANDIDATES,
+	inProgressCandidates,
+	reportCandidates,
+	stepPosition,
+	welcomeName
+} from './homeWelcome';
 
 function steps(...statuses: ProgressStatus[]) {
 	return statuses.map((progressStatus) => ({
@@ -81,6 +87,23 @@ describe('inProgressCandidates', () => {
 			conversation('Sooner', { closeDate: '2026-12-05' })
 		]);
 		expect(titles(picked)).toEqual(['Sooner', 'Later', 'Undated']);
+	});
+});
+
+describe('candidate cap', () => {
+	const many = Array.from({ length: 40 }, (_, index) =>
+		conversation(`Conversation ${index}`, {
+			closeDate: `2026-12-${String((index % 28) + 1).padStart(2, '0')}`
+		})
+	);
+
+	it('checks only the first few open conversations', () => {
+		expect(inProgressCandidates(many)).toHaveLength(MAX_WELCOME_CANDIDATES);
+	});
+
+	it('checks only the first few finished conversations', () => {
+		const finished = many.map((each) => ({ ...each, isComplete: true }));
+		expect(reportCandidates(finished)).toHaveLength(MAX_WELCOME_CANDIDATES);
 	});
 });
 
