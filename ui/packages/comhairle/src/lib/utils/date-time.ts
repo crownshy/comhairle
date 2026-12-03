@@ -7,6 +7,9 @@ import {
 	toZoned
 } from '@internationalized/date';
 
+/** The platform runs on UK time. Use it where the server and browser must agree on the day. */
+export const PLATFORM_TIME_ZONE = 'Europe/London';
+
 /**
  * Timestamps are stored in UTC in the database. Times from UTC timestamps should
  * be localised before using in HTML form inputs and other functionality to account

@@ -38,3 +38,27 @@ function landingSectionPath(conversation: LandingConversation): string {
 	if (section?.requiresLive && !conversation.isLive) return FALLBACK_SECTION_PATH;
 	return path;
 }
+
+type LinkedConversation = Pick<ConversationDto, 'id' | 'slug'>;
+
+function publicConversationParam(conversation: LinkedConversation) {
+	return { conversation_id: conversation.slug || conversation.id };
+}
+
+export function publicReportUrl(conversation: LinkedConversation): string {
+	return resolve(
+		'/(public)/conversations/[conversation_id]/[[preview]]/report',
+		publicConversationParam(conversation)
+	);
+}
+
+/** Where a participant goes from a public card: the report once it's complete, else the conversation. */
+export function publicConversationUrl(
+	conversation: LinkedConversation & Pick<ConversationDto, 'isComplete'>
+): string {
+	if (conversation.isComplete) return publicReportUrl(conversation);
+	return resolve(
+		'/(public)/conversations/[conversation_id]',
+		publicConversationParam(conversation)
+	);
+}

@@ -306,9 +306,9 @@
 					{/if}
 					<div class="flex items-center justify-between gap-4">
 						<div class="flex flex-col">
-							<Label for="special-category" class="text-base"
-								>Special category data</Label
-							>
+							<Label for="special-category" class="text-base">
+								Special category data
+							</Label>
 							<span class="text-muted-foreground text-sm">
 								Asks for explicit consent before answering
 							</span>

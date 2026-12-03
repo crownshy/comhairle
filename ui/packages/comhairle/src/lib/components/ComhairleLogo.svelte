@@ -43,12 +43,6 @@
 		lg: 'h-12 w-52'
 	};
 
-	const brandHeightMap = {
-		sm: 'h-7 md:h-9',
-		md: 'h-8 md:h-10',
-		lg: 'h-10 md:h-12'
-	};
-
 	const iconSizeMap = {
 		sm: 'h-8 w-8',
 		md: 'h-10 w-10',
@@ -90,9 +84,10 @@
 	let logoSrc = $derived(showText ? FullLogo : IconLogo);
 	let sizeClass = $derived(showText ? fullSizeMap[logoSize] : iconSizeMap[logoSize]);
 	// Brand logos have no icon-only version, so they keep the wide box even when showText is off.
+	// Height-fit logos stay 32px at every logoSize to match the design.
 	let brandClass = $derived(
 		brand?.fit === 'height'
-			? `w-auto max-w-full object-contain object-left ${brandHeightMap[logoSize]}`
+			? 'h-8 w-auto max-w-full object-contain object-left'
 			: `overflow-hidden object-contain ${fullSizeMap[logoSize]}`
 	);
 </script>

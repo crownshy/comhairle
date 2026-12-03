@@ -9,8 +9,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
 	import { cn } from '$lib/utils';
-	import { conversationLandingUrl } from '$lib/utils/conversationLanding';
-	import { resolve } from '$app/paths';
+	import { conversationLandingUrl, publicConversationUrl } from '$lib/utils/conversationLanding';
 	import Conversation from '$lib/interfaces/Conversation';
 
 	type Props = {
@@ -19,7 +18,7 @@
 		layout?: ConversationCardLayout;
 		/** Overrides the status badge text, e.g. "Live now" on the public home page. */
 		statusLabel?: string;
-		// Small facts under the description, e.g. "Shared", or later "Closes in 5 days".
+		/** Small facts under the description, e.g. "Shared" or "Closes in 5 days". */
 		Meta?: Snippet;
 		Actions?: Snippet;
 	};
@@ -31,14 +30,7 @@
 		if (_for === 'admin') {
 			return conversationLandingUrl(conversation);
 		}
-		if (conversation.isComplete) {
-			return resolve('/(public)/conversations/[conversation_id]/[[preview]]/report', {
-				conversation_id: conversation.slug || conversation.id
-			});
-		}
-		return resolve('/(public)/conversations/[conversation_id]', {
-			conversation_id: conversation.slug || conversation.id
-		});
+		return publicConversationUrl(conversation);
 	});
 
 	// The title's link stretches over the whole card, so the card opens the conversation.
@@ -59,7 +51,7 @@
 				{#if conversation.imageUrl}
 					<img
 						src={conversation.imageUrl}
-						alt="Image for {conversation.title}"
+						alt=""
 						class="absolute inset-0 size-full object-cover"
 					/>
 				{:else}
@@ -96,8 +88,8 @@
 			/>
 		</article>
 	{:else}
-		<!-- The image is a fixed height and the actions sit in the last row, so cards in a grid
-			row match however long their text is. -->
+		<!-- The image is a fixed height, the meta row sits at the bottom of the text and the actions
+			in the last row, so cards in a grid row line up however long their text is. -->
 		<article
 			class={cn(
 				CARD_CLASS,
@@ -111,7 +103,7 @@
 				{#if conversation.imageUrl}
 					<img
 						src={conversation.imageUrl}
-						alt="Image for {conversation.title}"
+						alt=""
 						class="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-102"
 					/>
 				{:else}
@@ -137,7 +129,9 @@
 					</p>
 				{/if}
 				{#if Meta}
-					<div class="text-muted-foreground flex flex-wrap gap-x-5 gap-y-2 text-base">
+					<div
+						class="text-muted-foreground mt-auto flex flex-wrap gap-x-5 gap-y-2 text-base"
+					>
 						{@render Meta()}
 					</div>
 				{/if}

@@ -722,6 +722,25 @@ async fn start_recording_for_room(
     password_auth: Option<(String, String, String, String, String)>,
     destination: RecordingDestination,
 ) -> Result<RecordingSession> {
+    // If a previous session for this room was just told to stop, its gst-meet
+    // may still be mid-shutdown in the MUC (see `stop_recording_for_room`,
+    // which no longer clears the room_sessions entry until that process
+    // actually exits). Starting a new one immediately would join under the
+    // same nickname while the old one is still connected, which silently
+    // breaks the new gst-meet's join - it never produces a file at all. Wait
+    // for the slot to actually clear before proceeding.
+    let wait_start = std::time::Instant::now();
+    while state.room_sessions.read().await.contains_key(&room_name) {
+        if wait_start.elapsed() > std::time::Duration::from_secs(15) {
+            warn!(
+                "Previous recording session for room {} still hasn't cleared after 15s, starting anyway",
+                room_name
+            );
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+
     let session_id = Uuid::new_v4();
 
     let session_dir = format!("{}/{}", state.config.recordings_dir, session_id);
@@ -940,7 +959,11 @@ async fn room_created_webhook(
 /// non-error outcome - stop requests are expected to race session completion
 /// sometimes.
 async fn stop_recording_for_room(state: &AppState, room_name: &str) -> bool {
-    let entry = state.room_sessions.write().await.remove(room_name);
+    // Deliberately doesn't remove the room_sessions entry - `start_recording_for_room`
+    // uses its continued presence to know a restart for this room must wait for
+    // this process to actually exit. `monitor_recording_process` is the only
+    // place that removes it, once `child.wait()` returns.
+    let entry = state.room_sessions.read().await.get(room_name).copied();
 
     let Some((session_id, pid)) = entry else {
         warn!(

@@ -26,6 +26,7 @@
 		metadata: {},
 		showThankYouPageAnnonInstructions: false,
 		showThankYouPageNextSteps: false,
+		isFeatured: false,
 		showThankyouPageFeedbackButton: false
 	};
 

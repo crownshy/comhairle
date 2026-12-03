@@ -56,8 +56,7 @@ The short list. Full rationale for each is in [STYLE_GUIDE.md](STYLE_GUIDE.md).
   first. Reach for an existing dep over bespoke code.
 - **Autosave sends data, it doesn't reload.** No `invalidate` per save; reload once when the
   user leaves. See the Autosave section in [STYLE_GUIDE.md](STYLE_GUIDE.md).
-- **`text-base` is the floor** for content text. Tailwind utilities inline, flat shadcn
-  tokens (`bg-card`, `text-muted-foreground`).
+- **Tailwind utilities inline**, flat shadcn tokens (`bg-card`, `text-muted-foreground`).
 - **Self-documenting code over comments.** Clear names and small functions first. Keep a
   comment to a few plain lines saying why; anything longer goes in a colocated `NOTES.md`
   or an ADR. No comment essays at the top of files.

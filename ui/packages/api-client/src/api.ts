@@ -128,6 +128,7 @@ export const SystemAction = z.enum([
   "demographic_read",
   "demographic_manage",
   "demographic_default_manage",
+  "conversation_feature",
 ]);
 export type SystemAction = z.infer<typeof SystemAction>;
 export const UserAction = z.union([
@@ -173,6 +174,7 @@ export const LocalizedConversationDto = z
     id: z.string().uuid(),
     imageUrl: z.string(),
     isComplete: z.boolean(),
+    isFeatured: z.boolean(),
     isInviteOnly: z.boolean(),
     isLive: z.boolean(),
     isPublic: z.boolean(),
@@ -224,6 +226,7 @@ export const PermittedConversationDto = z
     id: z.string().uuid(),
     imageUrl: z.string(),
     isComplete: z.boolean(),
+    isFeatured: z.boolean(),
     isInviteOnly: z.boolean(),
     isLive: z.boolean(),
     isPublic: z.boolean(),
@@ -1954,6 +1957,7 @@ export const ConversationDto = z
     id: z.string().uuid(),
     image: z.union([z.string(), z.null()]).optional(),
     isComplete: z.boolean(),
+    isFeatured: z.boolean(),
     isInviteOnly: z.boolean(),
     isLive: z.boolean(),
     isPublic: z.boolean(),
@@ -2012,6 +2016,7 @@ export const ConversationWithTranslations = z
     id: z.string().uuid(),
     image: z.union([z.string(), z.null()]).optional(),
     isComplete: z.boolean(),
+    isFeatured: z.boolean(),
     isInviteOnly: z.boolean(),
     isLive: z.boolean(),
     isPublic: z.boolean(),
@@ -2058,6 +2063,7 @@ export const PartialConversation = z
     faqs: z.union([z.string(), z.null()]),
     image: z.union([z.string(), z.null()]),
     is_complete: z.union([z.boolean(), z.null()]),
+    is_featured: z.union([z.boolean(), z.null()]),
     is_invite_only: z.union([z.boolean(), z.null()]),
     is_live: z.union([z.boolean(), z.null()]),
     is_public: z.union([z.boolean(), z.null()]),
@@ -5054,6 +5060,11 @@ const endpoints = makeApi([
       },
       {
         name: "is_complete",
+        type: "Query",
+        schema: is_complete,
+      },
+      {
+        name: "is_featured",
         type: "Query",
         schema: is_complete,
       },
@@ -9754,6 +9765,11 @@ This struct contains optional fields that can be updated on a TextTranslation re
         schema: is_complete,
       },
       {
+        name: "is_featured",
+        type: "Query",
+        schema: is_complete,
+      },
+      {
         name: "is_invite_only",
         type: "Query",
         schema: is_complete,
@@ -9855,6 +9871,11 @@ This struct contains optional fields that can be updated on a TextTranslation re
       },
       {
         name: "is_complete",
+        type: "Query",
+        schema: is_complete,
+      },
+      {
+        name: "is_featured",
         type: "Query",
         schema: is_complete,
       },

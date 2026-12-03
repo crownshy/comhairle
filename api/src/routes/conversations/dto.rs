@@ -44,6 +44,7 @@ pub struct ConversationDto {
     pub is_live: bool,
     pub is_complete: bool,
     pub is_invite_only: bool,
+    pub is_featured: bool,
     pub slug: Option<String>,
     pub primary_locale: String,
     #[schemars(example = "example_bot_service_id")]
@@ -108,6 +109,7 @@ pub struct LocalizedConversationDto {
     pub is_live: bool,
     pub is_complete: bool,
     pub is_invite_only: bool,
+    pub is_featured: bool,
     pub slug: Option<String>,
     pub primary_locale: String,
     #[schemars(example = "example_bot_service_id")]
@@ -161,6 +163,7 @@ impl From<Conversation> for ConversationDto {
             is_live: c.is_live,
             is_complete: c.is_complete,
             is_invite_only: c.is_invite_only,
+            is_featured: c.is_featured,
             slug: c.slug,
             primary_locale: c.primary_locale,
             knowledge_base_id: c.knowledge_base_id,
@@ -202,6 +205,7 @@ impl FromWithMedia<LocalizedConversation> for LocalizedConversationDto {
             is_live: c.is_live,
             is_complete: c.is_complete,
             is_invite_only: c.is_invite_only,
+            is_featured: c.is_featured,
             slug: c.slug,
             primary_locale: c.primary_locale,
             knowledge_base_id: c.knowledge_base_id,

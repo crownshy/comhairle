@@ -637,5 +637,7 @@
 	"live_event_broadcast_message": "Anfon neges at bawb",
 	"live_event_end_now": "Gorffen nawr",
 	"live_event_end_breakout": "Gorffen y sesiwn grwpiau",
-	"live_event_dismiss": "Cau"
+	"live_event_dismiss": "Cau",
+	"conversation_closes": "Yn cau {when}",
+	"conversation_closed": "Wedi cau {when}"
 }

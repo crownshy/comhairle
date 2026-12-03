@@ -4,6 +4,11 @@
 @plugin '@tailwindcss/typography';
 
 @custom-variant dark (&:is(.dark *));
+/* app.html sets these on <html>; see the script there. */
+@custom-variant scrolled (&:where([data-scrolled] *));
+@custom-variant scroll-fade (&:where([data-scroll-fade] *));
+/* A nav bar marked data-over-hero, and its contents, while the page is at the top. */
+@custom-variant nav-light (&:where(:root:not([data-scrolled]) [data-over-hero], :root:not([data-scrolled]) [data-over-hero] *));
 
 /* Add padding for scrollbar even when scrollbar is hidden, prevents content jumping when the scrollbar pops in and out */
 html {
