@@ -191,3 +191,12 @@ export function roleCounts(roles: string[], recipients: Pick<RoleRecipient, 'rol
 		count: recipients.filter((recipient) => recipient.roles.includes(role)).length
 	}));
 }
+
+/** Splits free text into unique, lower-cased email addresses separated by commas, semicolons or whitespace. */
+export function parseEmails(input: string): string[] {
+	const emails = input
+		.split(/[\s,;]+/)
+		.map((email) => email.trim().toLowerCase())
+		.filter((email) => email.length > 0);
+	return Array.from(new Set(emails));
+}

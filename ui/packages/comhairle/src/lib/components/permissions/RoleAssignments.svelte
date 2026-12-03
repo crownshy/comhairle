@@ -2,7 +2,7 @@
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { apiClient } from '@crownshy/api-client/client';
-	import type { ApiError, Snapshot } from '@crownshy/api-client/api';
+	import type { ApiError, EmailLookup, Snapshot } from '@crownshy/api-client/api';
 	import Building2 from '@lucide/svelte/icons/building-2';
 	import UserRound from '@lucide/svelte/icons/user-round';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -17,6 +17,7 @@
 	import { snakeToStartCase } from '$lib/utils/casingUtils';
 	import { notifications } from '$lib/notifications.svelte';
 	import {
+		parseEmails,
 		roleCounts,
 		roleDescription,
 		roleRecipients,
@@ -26,6 +27,7 @@
 	} from './roleAssignments';
 	import { key } from '$lib/utils/invalidationKey';
 	import RoleAssignmentDialog from './RoleAssignmentDialog.svelte';
+	import InviteUnregisteredDialog from './InviteUnregisteredDialog.svelte';
 
 	type Props = {
 		resourceType: RoleResourceType;
@@ -128,6 +130,8 @@
 	let newKind = $state<'user' | 'organization'>('user');
 	let email = $state('');
 	let organizationId = $state('');
+	let inviteDialogOpen = $state(false);
+	let inviteLookup = $state<EmailLookup | null>(null);
 	const params = $derived({
 		resource_type: resourceType,
 		resource_id: resourceId
@@ -190,31 +194,8 @@
 		selectedRoles.splice(index, 1);
 	}
 
-	async function resolveUserRecipient(): Promise<RoleRecipient> {
-		const existing = roleData?.users.find(
-			(user) => user.email?.toLowerCase() === email.trim().toLowerCase()
-		);
-		let userId = existing?.id;
-		if (!userId) {
-			const grant = await apiClient.GrantPermission(
-				{
-					user_email: email.trim(),
-					role_name: selectedRoles[0],
-					grant_reason: grantReason
-				},
-				{ params }
-			);
-			userId = grant.user_id ?? undefined;
-		}
-		if (!userId) throw new Error('Could not resolve the user');
-		return {
-			id: userId,
-			type: 'user',
-			kind: 'User',
-			name: email.trim(),
-			detail: email.trim(),
-			roles: []
-		};
+	function userRecipient(userId: string): RoleRecipient {
+		return { id: userId, type: 'user', kind: 'User', name: userId, detail: userId, roles: [] };
 	}
 
 	function resolveOrganizationRecipient(): RoleRecipient {
@@ -232,9 +213,8 @@
 		};
 	}
 
-	async function prepareNewRecipient(): Promise<RoleRecipient> {
-		const target =
-			newKind === 'user' ? await resolveUserRecipient() : resolveOrganizationRecipient();
+	async function prepareNewOrganizationRecipient(): Promise<RoleRecipient> {
+		const target = resolveOrganizationRecipient();
 		recipient = target;
 		const current = await loadRecipientAssignments(target);
 		snapshot = current;
@@ -242,27 +222,50 @@
 		return target;
 	}
 
-	async function persistRoleAssignments(): Promise<Snapshot> {
-		const target = recipient ?? (await prepareNewRecipient());
-		const current = snapshot;
-		if (!current || !canAdmin) throw new Error('Cannot save assignments');
+	function saveRecipientRoles(target: RoleRecipient, current: Snapshot, roles: string[]) {
 		return apiClient.SavePermissionAssignments(
-			{
-				roles: selectedRoles,
-				expected_version: current.version,
-				grant_reason: grantReason
-			},
+			{ roles, expected_version: current.version, grant_reason: grantReason },
 			{ params: { ...params, recipient_type: target.type, recipient_id: target.id } }
 		);
 	}
 
-	async function saveRoles() {
-		if (!canAdmin || loading || saving || !hasChanges) return;
-		if (!recipient && selectedRoles.length === 0) return;
+	async function persistRoleAssignments(): Promise<Snapshot> {
+		const target = recipient ?? (await prepareNewOrganizationRecipient());
+		const current = snapshot;
+		if (!current || !canAdmin) throw new Error('Cannot save assignments');
+		return saveRecipientRoles(target, current, selectedRoles);
+	}
+
+	async function assignRolesToUser(userId: string) {
+		const target = userRecipient(userId);
+		const current = await loadRecipientAssignments(target);
+		return saveRecipientRoles(
+			target,
+			current,
+			Array.from(new Set(current.roles.concat(selectedRoles)))
+		);
+	}
+
+	async function assignRolesToEmails(lookup: EmailLookup) {
+		for (const registered of lookup.registered) await assignRolesToUser(registered.user_id);
+		if (lookup.unregistered.length === 0) return;
+		await apiClient.InviteToAssignRoles(
+			{ emails: lookup.unregistered, roles: selectedRoles, grant_reason: grantReason },
+			{ params }
+		);
+	}
+
+	function invitationSentTo(saved: unknown): string | null {
+		const snapshot = saved as Partial<Snapshot> | undefined;
+		return snapshot?.invitation_sent_to ?? null;
+	}
+
+	async function runSave(save: () => Promise<unknown>, message: string) {
 		saving = true;
 		error = '';
-		const result = await tryCatchAsync<Snapshot, ApiError>(persistRoleAssignments);
+		const result = await tryCatchAsync<unknown, ApiError>(save);
 		saving = false;
+		inviteDialogOpen = false;
 		if (result.err !== null) {
 			error =
 				result.err.response?.status === 409
@@ -271,10 +274,51 @@
 			await invalidate(permissionsKey);
 			return;
 		}
-		snapshot = result.ok;
 		open = false;
-		notifications.send({ message: 'Roles updated', priority: 'INFO' });
+		const contactEmail = invitationSentTo(result.ok);
+		notifications.send({
+			message: contactEmail
+				? `Invitation sent to ${contactEmail}. The roles apply once the organization accepts`
+				: message,
+			priority: 'INFO'
+		});
 		await Promise.all([invalidate(permissionsKey), invalidate(detailsKey)]);
+	}
+
+	async function saveNewUsers() {
+		saving = true;
+		error = '';
+		const lookup = await tryCatchAsync<EmailLookup, ApiError>(() =>
+			apiClient.LookupAssignmentEmails({ emails: parseEmails(email) }, { params })
+		);
+		saving = false;
+		if (lookup.err !== null) {
+			error = 'Could not check the email addresses. Try again.';
+			return;
+		}
+		if (lookup.ok.unregistered.length > 0) {
+			inviteLookup = lookup.ok;
+			inviteDialogOpen = true;
+			return;
+		}
+		await runSave(() => assignRolesToEmails(lookup.ok), 'Roles updated');
+	}
+
+	async function confirmInvites() {
+		const lookup = inviteLookup;
+		if (!lookup) return;
+		const count = lookup.unregistered.length;
+		await runSave(
+			() => assignRolesToEmails(lookup),
+			`Roles updated. ${count} ${count === 1 ? 'invitation' : 'invitations'} sent`
+		);
+	}
+
+	async function saveRoles() {
+		if (!canAdmin || loading || saving || !hasChanges) return;
+		if (!recipient && selectedRoles.length === 0) return;
+		if (!recipient && newKind === 'user') return saveNewUsers();
+		await runSave(persistRoleAssignments, 'Roles updated');
 	}
 </script>
 
@@ -516,4 +560,11 @@
 	onToggleRole={toggleRole}
 	onSave={saveRoles}
 	onReload={editRecipient}
+/>
+
+<InviteUnregisteredDialog
+	bind:open={inviteDialogOpen}
+	emails={inviteLookup?.unregistered ?? []}
+	{saving}
+	onConfirm={confirmInvites}
 />

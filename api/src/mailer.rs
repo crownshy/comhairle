@@ -24,7 +24,6 @@ use crate::models::email_template_config::{
 };
 use crate::models::event::{self, LocalizedEvent, ResolveTimeZone};
 use crate::models::media::{FromWithMedia, MediaResolver};
-use crate::models::permissions::ResourcePermission;
 use crate::models::users::{self, User};
 use crate::models::workflow_step::LocalizedWorkflowStep;
 use crate::models::{conversation, organization};
@@ -128,13 +127,6 @@ pub trait ComhairleMailer: Send + Sync {
         html_body: &str,
     ) -> Result<(), ComhairleError>;
 
-    fn send_permission_notification_email(
-        &self,
-        email: &str,
-        permission: &ResourcePermission,
-        action: &str,
-    ) -> Result<(), ComhairleError>;
-
     fn send_moderation_notification_email(
         &self,
         email: &str,
@@ -158,6 +150,7 @@ pub struct Mailer {
 }
 
 #[cfg(test)]
+#[derive(Clone)]
 pub struct SentEmail {
     pub to: String,
     pub subject: String,
@@ -223,9 +216,6 @@ impl MockComhairleMailer {
             .returning(|_, _, _| Ok(()));
         mailer
             .expect_send_moderation_notification_email()
-            .returning(|_, _, _| Ok(()));
-        mailer
-            .expect_send_permission_notification_email()
             .returning(|_, _, _| Ok(()));
         mailer
             .expect_preview_email()
@@ -749,26 +739,6 @@ impl ComhairleMailer for Mailer {
         )
     }
 
-    fn send_permission_notification_email(
-        &self,
-        email: &str,
-        permission: &ResourcePermission,
-        action: &str,
-    ) -> Result<(), ComhairleError> {
-        self.send_email(
-            email,
-            "Your Comhairle permissions have changed",
-            "resource_permission_notification.html",
-            context! {
-                role => permission.role_name,
-                resource_type => permission.resource_type,
-                resource_id => permission.resource_id,
-                action,
-            },
-            None,
-        )
-    }
-
     fn send_moderation_notification_email(
         &self,
         email: &str,
@@ -924,5 +894,58 @@ mod tests {
 
         let template = mailer.template_engine.get_template("email_layout.html");
         assert!(template.is_ok(), "error retrieving layout template");
+    }
+
+    #[test]
+    fn invitation_template_supports_signup_and_organization_acceptance() {
+        let mailer = Mailer::new("test_host", "test_user", "test_password", None);
+        let template = mailer
+            .template_engine
+            .get_template("platform_invitation.html")
+            .unwrap();
+
+        for (organization_name, action_link, action_label) in [
+            (None, "/auth/signup?invite=token", "Create your account"),
+            (
+                Some("Example Organization"),
+                "/organization-invitations/invitation-id",
+                "Accept invitation",
+            ),
+        ] {
+            let rendered = template
+                .render(context! {
+                    subject => "Invitation",
+                    inviter_name => "An administrator",
+                    organization_name,
+                    resource_label => "Example Conversation",
+                    roles => ["observer", "content_editor"],
+                    action_link,
+                    action_label,
+                    expires_in_days => 14,
+                })
+                .unwrap();
+
+            assert!(rendered.contains("Example Conversation"));
+            assert!(rendered.contains("<li>observer</li>"));
+            assert!(rendered.contains("<li>content editor</li>"));
+            let expected_link = mailer
+                .template_engine
+                .render_named_str(
+                    "link.html",
+                    "href=\"{{ action_link }}\"",
+                    context! { action_link },
+                )
+                .unwrap();
+            assert!(rendered.contains(&expected_link));
+            assert!(rendered.contains(action_label));
+            assert!(rendered.contains("expires in 14 days"));
+            if organization_name.is_some() {
+                assert!(rendered.contains("An administrator of Example Organization can accept"));
+                assert!(!rendered.contains("Create your account"));
+            } else {
+                assert!(rendered.contains("Please sign up with this email address"));
+                assert!(!rendered.contains("organization's members"));
+            }
+        }
     }
 }
