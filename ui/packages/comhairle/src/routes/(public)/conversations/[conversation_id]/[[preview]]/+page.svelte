@@ -18,6 +18,7 @@
 	import * as Accordion from '$lib/components/ui/accordion';
 	import ContentRenderer from '$lib/components/RichTextEditor/ContentRenderer/ContentRenderer.svelte';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import { focusOnScreenChange } from '$lib/utils/focusOnScreenChange';
 
 	let { data } = $props();
 	let conversation = $derived(data.conversation);
@@ -33,11 +34,16 @@
 
 	let reportHref = $derived(publicReportUrl(conversation));
 
+	// The sticky bar goes away once the join bar is in view, so focus moves with the scroll
+	// rather than dropping back to the top of the page.
 	function scrollToJoin() {
-		document
-			.getElementById('join')
-			?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+		const join = document.getElementById('join');
+		join?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+		join?.querySelector<HTMLElement>('button, input, a[href]')?.focus({ preventScroll: true });
 	}
+
+	const EMAIL_ERROR_ID = 'join-email-error';
+	const GUEST_ERROR_ID = 'join-guest-error';
 
 	let privacyPolicyOpen = $state(false);
 	let isSubmitting = $state(false);
@@ -360,13 +366,20 @@
 					>
 						<Input
 							type="email"
+							autocomplete="email"
+							aria-label={m.enter_your_email()}
 							placeholder={m.enter_your_email()}
 							bind:value={emailValue}
 							required
 							disabled={isSubmitting}
+							aria-invalid={emailError !== null}
+							aria-describedby={emailError ? EMAIL_ERROR_ID : undefined}
+							{@attach focusOnScreenChange}
 						/>
 						{#if emailError}
-							<p class="text-destructive text-sm">{emailError}</p>
+							<p id={EMAIL_ERROR_ID} class="text-destructive text-sm" role="alert">
+								{emailError}
+							</p>
 						{/if}
 						<Button type="submit" disabled={isSubmitting}>
 							{#if isSubmitting}
@@ -383,21 +396,32 @@
 							submitCode();
 						}}
 					>
-						<h2 class="text-lg font-semibold">{m.check_your_email()}</h2>
+						<h2
+							class="text-lg font-semibold outline-none"
+							tabindex="-1"
+							{@attach focusOnScreenChange}
+						>
+							{m.check_your_email()}
+						</h2>
 						<p class="text-muted-foreground max-w-prose text-base">
 							{m.otp_sent_to_email({ email: emailValue })}
 						</p>
 						<Input
+							aria-label={m.otp_placeholder()}
 							placeholder={m.otp_placeholder()}
 							bind:value={codeValue}
 							autocomplete="one-time-code"
 							required
 							disabled={isSubmitting}
+							aria-invalid={emailError !== null}
+							aria-describedby={emailError ? EMAIL_ERROR_ID : undefined}
 						/>
 						{#if emailError}
-							<p class="text-destructive text-sm">{emailError}</p>
+							<p id={EMAIL_ERROR_ID} class="text-destructive text-sm" role="alert">
+								{emailError}
+							</p>
 						{:else if codeResent}
-							<p class="text-base">{m.otp_resent()}</p>
+							<p class="text-base" role="status">{m.otp_resent()}</p>
 						{/if}
 						<Button type="submit" disabled={isSubmitting}>
 							{#if isSubmitting}
@@ -427,7 +451,11 @@
 					</form>
 				{:else if guestStep === 'choice'}
 					<div class="mt-5 flex w-full flex-col gap-2 md:w-fit">
-						<Button onclick={handleNewGuestJoin} disabled={isSubmitting}>
+						<Button
+							onclick={handleNewGuestJoin}
+							disabled={isSubmitting}
+							{@attach focusOnScreenChange}
+						>
 							{#if isSubmitting}
 								<Spinner class="mr-2 size-4" />
 							{/if}
@@ -450,13 +478,19 @@
 						}}
 					>
 						<Input
+							aria-label={m.anonymous_id()}
 							placeholder={m.anonymous_id()}
 							bind:value={guestCodeValue}
 							required
 							disabled={isSubmitting}
+							aria-invalid={guestError !== null}
+							aria-describedby={guestError ? GUEST_ERROR_ID : undefined}
+							{@attach focusOnScreenChange}
 						/>
 						{#if guestError}
-							<p class="text-destructive text-sm">{guestError}</p>
+							<p id={GUEST_ERROR_ID} class="text-destructive text-sm" role="alert">
+								{guestError}
+							</p>
 						{/if}
 						<Button type="submit" disabled={isSubmitting}>
 							{#if isSubmitting}
