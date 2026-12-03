@@ -25,15 +25,19 @@
 				? 'bg-primary/30'
 				: 'hover:bg-slate-500/30'}"
 			href={resolve(`/(public)/settings/${href}`)}
+			aria-current={active ? 'page' : undefined}
 		>
-			<Icon class="size-8 rounded-full p-2 {active ? 'bg-primary' : 'bg-slate-500'}" />
+			<Icon
+				class="size-8 rounded-full p-2 {active ? 'bg-primary' : 'bg-slate-500'}"
+				aria-hidden="true"
+			/>
 			<span class="text-l font-bold">{label}</span>
 		</a>
 	</li>
 {/snippet}
 
-<section class="my-10 grid grid-cols-[auto_1fr]">
-	<nav class="mr-12" aria-labelledby="settings-nav-title">
+<section class="my-10 grid grid-cols-1 gap-8 md:grid-cols-[auto_1fr] md:gap-12">
+	<nav aria-labelledby="settings-nav-title">
 		<span id="settings-nav-title" class="text-base font-semibold">Settings</span>
 		<ul class="mt-5">
 			{@render MenuItem(UserRound, 'Your profile', 'profile')}

@@ -780,5 +780,7 @@
 	"signing_you_in": "Signing you in",
 	"otp_link_failed_heading": "Unable to verify user",
 	"otp_link_failed_message": "Failed to verify one-time-passcode",
-	"otp_link_resend": "Resend link?"
+	"otp_link_resend": "Resend link?",
+	"your_guest_id": "Your ID: {guestCode}",
+	"unread_notifications_count": "{count} unread notifications"
 }
