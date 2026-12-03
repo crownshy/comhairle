@@ -19,6 +19,7 @@
 	import ContentRenderer from '$lib/components/RichTextEditor/ContentRenderer/ContentRenderer.svelte';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import { focusOnScreenChange } from '$lib/utils/focusOnScreenChange';
+	import ErrorMessage from '$lib/components/ErrorMessage.svelte';
 
 	let { data } = $props();
 	let conversation = $derived(data.conversation);
@@ -377,9 +378,9 @@
 							{@attach focusOnScreenChange}
 						/>
 						{#if emailError}
-							<p id={EMAIL_ERROR_ID} class="text-destructive text-sm" role="alert">
+							<ErrorMessage id={EMAIL_ERROR_ID} size="sm">
 								{emailError}
-							</p>
+							</ErrorMessage>
 						{/if}
 						<Button type="submit" disabled={isSubmitting}>
 							{#if isSubmitting}
@@ -417,9 +418,9 @@
 							aria-describedby={emailError ? EMAIL_ERROR_ID : undefined}
 						/>
 						{#if emailError}
-							<p id={EMAIL_ERROR_ID} class="text-destructive text-sm" role="alert">
+							<ErrorMessage id={EMAIL_ERROR_ID} size="sm">
 								{emailError}
-							</p>
+							</ErrorMessage>
 						{:else if codeResent}
 							<p class="text-base" role="status">{m.otp_resent()}</p>
 						{/if}
@@ -488,9 +489,9 @@
 							{@attach focusOnScreenChange}
 						/>
 						{#if guestError}
-							<p id={GUEST_ERROR_ID} class="text-destructive text-sm" role="alert">
+							<ErrorMessage id={GUEST_ERROR_ID} size="sm">
 								{guestError}
-							</p>
+							</ErrorMessage>
 						{/if}
 						<Button type="submit" disabled={isSubmitting}>
 							{#if isSubmitting}
