@@ -11,11 +11,15 @@
 		SPECIAL_CATEGORY_TAG,
 		type SavedQuestion
 	} from './demographicModel';
+	import Callout from '$lib/components/Callout.svelte';
+	import { Plus } from '@lucide/svelte';
 
 	type Props = {
 		questions: SavedQuestion[];
+		managingDefaults: boolean;
 		canEdit: boolean;
 		canEditDefaults?: boolean;
+		onNew: () => void;
 		onEdit: (questionId: string) => void;
 		onDuplicate: (questionId: string) => void;
 		highlightId?: string | null;
@@ -23,8 +27,10 @@
 
 	let {
 		questions,
+		managingDefaults,
 		canEdit,
 		canEditDefaults = false,
+		onNew,
 		onEdit,
 		onDuplicate,
 		highlightId = null
@@ -63,14 +69,20 @@
 	);
 </script>
 
-<div class="flex flex-col gap-4">
-	<p class="bg-primary/10 rounded-lg px-4 py-3 text-base">
-		Build your demographic questions by adding your own or duplicating existing ones. Use them
-		in any of your demographic forms. {#if !canEditDefaults}Default questions must be duplicated
-			before editing.{/if}
-	</p>
-
-	<div class="flex flex-wrap items-center justify-between gap-3">
+{#if questions.length === 0}
+	{#if canEdit}
+		<Callout
+			variant="muted"
+			class="mx-auto flex flex-col items-center gap-y-3 border-dashed p-8"
+		>
+			No questions exist for this organisation yet
+			<Button icon={Plus} onclick={onNew}>
+				Add a new {managingDefaults ? 'default ' : ''}question
+			</Button>
+		</Callout>
+	{/if}
+{:else}
+	<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
 		<div class="flex flex-wrap gap-2">
 			<button type="button" aria-pressed={filter === null} onclick={() => (filter = null)}>
 				<Badge variant={filter === null ? 'primary' : 'default'} class="px-3 py-1">
@@ -187,4 +199,4 @@
 			</Table.Body>
 		</Table.Root>
 	</div>
-</div>
+{/if}

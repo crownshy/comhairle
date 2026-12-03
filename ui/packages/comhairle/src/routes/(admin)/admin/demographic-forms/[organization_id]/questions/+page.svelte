@@ -144,7 +144,7 @@
 	content={{
 		eyebrow: 'Library',
 		title: `Demographic ${data.managingDefaults ? 'default ' : ''}questions`,
-		description: `Add, edit and archive ${data.managingDefaults ? 'default ' : ''}questions`
+		description: data.organizationName
 	}}
 >
 	{#snippet actions()}
@@ -163,8 +163,10 @@
 <TabContent>
 	<QuestionBankTab
 		questions={data.questions}
+		managingDefaults={data.managingDefaults ?? false}
 		canEdit={data.canEdit}
 		canEditDefaults={data.managingDefaults}
+		onNew={() => newQuestion(false)}
 		onEdit={editQuestion}
 		onDuplicate={duplicateQuestion}
 	/>
