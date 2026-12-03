@@ -143,18 +143,20 @@
 							<div class="truncate">
 								{question.text}
 							</div>
-							<Button
-								variant="ghost"
-								size="icon"
-								class="text-foreground/80 size-8"
-								title="Duplicate question"
-								aria-label={`Duplicate ${question.text}`}
-								onclick={(e) => {
-									e.stopPropagation();
-									onDuplicate(question.id);
-								}}
-								icon={Copy}
-							/>
+							{#if canEdit}
+								<Button
+									variant="ghost"
+									size="icon"
+									class="text-foreground/80 size-8"
+									title="Duplicate question"
+									aria-label={`Duplicate ${question.text}`}
+									onclick={(e) => {
+										e.stopPropagation();
+										onDuplicate(question.id);
+									}}
+									icon={Copy}
+								/>
+							{/if}
 						</div>
 					</Table.Cell>
 					<Table.Cell class="text-muted-foreground text-sm">
