@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as Card from '$lib/components/ui/card';
 	import { cn } from '$lib/utils';
-	import type { StepProgress } from './sampleMonitorData';
+	import type { StepProgress } from './monitorUtils';
 
 	type Props = {
 		steps: StepProgress[];

@@ -4,20 +4,6 @@
  * wish list for the backend (see the notes on each type).
  */
 
-/** Already available today via `WorkflowStepStats` (started/completed); timing is new. */
-export type StepProgress = {
-	id: string;
-	name: string;
-	/** Short label for tight spaces such as the At a glance bar chart. */
-	shortName: string;
-	reached: number;
-	completed: number;
-	/** New: median seconds spent on the step by people who finished it. */
-	medianActiveSeconds: number;
-	/** New: started the step but no activity for 3+ days. */
-	// inactiveThreeDays: number;
-};
-
 /** Running total of signups per day. Derivable from today's `DailySignupStats`. */
 export type SignupPoint = { day: Date; total: number };
 
