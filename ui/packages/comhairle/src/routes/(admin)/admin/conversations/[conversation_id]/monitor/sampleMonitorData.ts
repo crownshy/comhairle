@@ -6,15 +6,16 @@
 
 /** Already available today via `WorkflowStepStats` (started/completed); timing is new. */
 export type StepProgress = {
+	id: string;
 	name: string;
 	/** Short label for tight spaces such as the At a glance bar chart. */
 	shortName: string;
 	reached: number;
-	finished: number;
-	/** New: median minutes spent on the step by people who finished it. */
-	medianMinutes: number;
+	completed: number;
+	/** New: median seconds spent on the step by people who finished it. */
+	medianActiveSeconds: number;
 	/** New: started the step but no activity for 3+ days. */
-	inactiveThreeDays: number;
+	// inactiveThreeDays: number;
 };
 
 /** Running total of signups per day. Derivable from today's `DailySignupStats`. */
@@ -46,49 +47,6 @@ export const SAMPLE_CLOSING_DATE = new Date('2026-10-26');
 export const SAMPLE_PROJECTED_AT_CLOSE = 155;
 export const SAMPLE_ACTIVE_NOW = 3;
 export const USED_THINKING_SPACE = 15;
-
-export const SAMPLE_STEPS: StepProgress[] = [
-	{
-		name: 'Learn: air quality basics',
-		shortName: 'Learn',
-		reached: 86,
-		finished: 80,
-		medianMinutes: 5,
-		inactiveThreeDays: 2
-	},
-	{
-		name: 'Survey',
-		shortName: 'Survey',
-		reached: 80,
-		finished: 74,
-		medianMinutes: 4,
-		inactiveThreeDays: 1
-	},
-	{
-		name: 'Thinking space',
-		shortName: 'Thinking',
-		reached: 74,
-		finished: 52,
-		medianMinutes: 14,
-		inactiveThreeDays: 15
-	},
-	{
-		name: 'Participant-led poll',
-		shortName: 'Poll',
-		reached: 52,
-		finished: 46,
-		medianMinutes: 6,
-		inactiveThreeDays: 3
-	},
-	{
-		name: 'Wrap-up',
-		shortName: 'Wrap-up',
-		reached: 46,
-		finished: 41,
-		medianMinutes: 3,
-		inactiveThreeDays: 2
-	}
-];
 
 const FIRST_DAY = new Date('2026-09-29');
 export const SAMPLE_LAUNCH_DATE = FIRST_DAY;

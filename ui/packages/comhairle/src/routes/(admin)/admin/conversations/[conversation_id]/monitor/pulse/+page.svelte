@@ -8,17 +8,17 @@
 	import { scrollBehavior } from '$lib/utils/reducedMotion';
 
 	// TODO: make util
-	function scrollToCard(id: string) {
-		const card = document.getElementById(id);
-		card?.scrollIntoView({ behavior: scrollBehavior() ? 'auto' : 'smooth', block: 'start' });
-		card?.focus({ preventScroll: true });
-	}
+	// function scrollToCard(id: string) {
+	// 	const card = document.getElementById(id);
+	// 	card?.scrollIntoView({ behavior: scrollBehavior() ? 'auto' : 'smooth', block: 'start' });
+	// 	card?.focus({ preventScroll: true });
+	// }
 
-	let worstStep = $derived(
-		sample.SAMPLE_STEPS.reduce((worst, step) =>
-			step.reached - step.finished > worst.reached - worst.finished ? step : worst
-		)
-	);
+	// let worstStep = $derived(
+	// 	sample.SAMPLE_STEPS.reduce((worst, step) =>
+	// 		step.reached - step.finished > worst.reached - worst.finished ? step : worst
+	// 	)
+	// );
 </script>
 
 <h2>Coming soon</h2>

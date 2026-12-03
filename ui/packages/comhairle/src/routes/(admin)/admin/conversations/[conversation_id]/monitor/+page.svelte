@@ -11,6 +11,7 @@
 	import { type MonitorRoute } from './sub-routes';
 	import type { PageProps } from './$types';
 	import type { WorkflowStats } from '@crownshy/api-client/api';
+	import type { StepProgress } from './sampleMonitorData';
 	// import TargetSparkline from '../TargetSparkline.svelte';
 	// import ReachMini from '../ReachMini.svelte';
 	// import * as sample from '../sampleMonitorData';
@@ -36,10 +37,12 @@
 	);
 
 	let worstStep = $derived(
-		stepsWithStats.reduce(
+		stepsWithStats.reduce<StepProgress | undefined>(
 			(worst, step) =>
-				step.reached - step.completed > worst.reached - worst.completed ? step : worst,
-			0
+				!worst || step.reached - step.completed > worst.reached - worst.completed
+					? step
+					: worst,
+			undefined
 		)
 	);
 
@@ -111,7 +114,7 @@
 	<title>Monitor prototype - Comhairle Admin</title>
 </svelte:head>
 
-{#if workflowStats}
+{#if workflowStats && worstStep}
 	<div class="flex flex-col gap-12">
 		<section aria-label="Overview" class="flex flex-col gap-6">
 			<FirstVisitHint tourHref="/admin/info/tools" />

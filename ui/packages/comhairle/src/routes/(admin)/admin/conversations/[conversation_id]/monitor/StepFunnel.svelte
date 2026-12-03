@@ -32,23 +32,29 @@
 
 	let rows: Row[] = $derived([
 		{ label: 'Reached this step', value: (step) => count(step.reached) },
-		{ label: 'Completed', value: (step) => count(step.finished) },
+		{ label: 'Completed', value: (step) => count(step.completed) },
 		{
 			label: 'Completion rate',
-			value: (step) => `${percentOf(step.finished, step.reached)}%`,
-			bar: (step) => percentOf(step.finished, step.reached)
+			value: (step) => `${percentOf(step.completed, step.reached)}%`,
+			bar: (step) => percentOf(step.completed, step.reached)
 		},
 		{
 			label: 'Stopped here',
-			value: (step) => count(step.reached - step.finished),
+			value: (step) => count(step.reached - step.completed),
 			flagWorst: true
 		},
-		{ label: 'Inactive 3+ days', value: (step) => `${step.inactiveThreeDays}` },
-		{ label: 'Median time', value: (step) => `${step.medianMinutes} min`, flagWorst: true }
+		{
+			label: 'Median time',
+			value: (step) =>
+				step.medianActiveSeconds < 60
+					? `${step.medianActiveSeconds} secs`
+					: `${step.medianActiveSeconds} min`,
+			flagWorst: true
+		}
 	]);
 
 	/**
-	 * Diagonal stripes for "started, not finished", so it doesn't read as a lighter
+	 * Diagonal stripes for "started, not completed", so it doesn't read as a lighter
 	 * "completed". Set as an inline style rather than a Tailwind arbitrary class so the
 	 * pattern doesn't depend on Tailwind picking the class up at build time.
 	 */
@@ -107,7 +113,8 @@
 			<div
 				role="table"
 				aria-label="Progress through each step"
-				class="grid min-w-[860px] grid-cols-[10rem_repeat(5,minmax(9rem,1fr))] tabular-nums"
+				class="grid min-w-215 grid-cols-[10rem_repeat(var(--cols),minmax(9rem,1fr))] tabular-nums"
+				style:--cols={steps.length}
 			>
 				<div role="row" class="contents">
 					<div role="columnheader" class={LABEL_CELL}>
@@ -140,7 +147,7 @@
 							<div
 								class="border-muted-foreground/40 flex h-56 w-full items-end rounded-md border border-dashed"
 								role="img"
-								aria-label="{step.reached} of {joined} reached {step.name}, {step.finished} completed"
+								aria-label="{step.reached} of {joined} reached {step.name}, {step.completed} completed"
 							>
 								<div
 									class="flex w-full items-end overflow-hidden rounded-md"
@@ -149,7 +156,7 @@
 								>
 									<div
 										class="bg-primary w-full rounded-b-md"
-										style:height="{percentOf(step.finished, step.reached)}%"
+										style:height="{percentOf(step.completed, step.reached)}%"
 									></div>
 								</div>
 							</div>
