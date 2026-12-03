@@ -18,11 +18,11 @@
 				<div class="text-muted-foreground mb-4">
 					You are currently signed in as a guest account with ID:
 				</div>
-				<h3 class="my-4 text-center text-2xl font-bold">{user.guestCode}</h3>
+				<p class="my-4 text-center text-2xl font-bold">{user.guestCode}</p>
 			</div>
 
 			<div class=" bg-card p-6">
-				<h4 class="mb-2 font-semibold">Upgrade to a Full Account</h4>
+				<h2 class="mb-2 font-semibold">Upgrade to a Full Account</h2>
 				<p class="text-muted-foreground mb-4 text-sm">
 					Transform your anonymous account to receive email updates and be informed about
 					the results of the conversations you have taken part in. Your current
