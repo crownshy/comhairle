@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LiveRegion from '$lib/components/LiveRegion.svelte';
 	import * as Form from '$lib/components/ui/form';
 	import { Input } from '$lib/components/ui/input';
 	import { sendOtpSchema } from '$lib/profile';
@@ -33,6 +34,7 @@
 		if (result.valid) {
 			let { email } = result.data;
 			await loader.run(async () => {
+				responseMessage = null;
 				try {
 					await apiClient.CreateOtp({
 						email,
@@ -67,7 +69,9 @@
 	</div>
 
 	{#if responseMessage}
-		<p class="text-destructive text-center text-sm">{responseMessage}</p>
+		<LiveRegion kind="alert" class="text-destructive text-center text-sm"
+			>{responseMessage}</LiveRegion
+		>
 	{/if}
 
 	<div class="space-y-6">

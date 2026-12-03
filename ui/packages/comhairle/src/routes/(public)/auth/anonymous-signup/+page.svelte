@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LiveRegion from '$lib/components/LiveRegion.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import type { PageData } from './$types';
 	import { LoadingButton } from '$lib/components/ui/button';
@@ -12,6 +13,7 @@
 	let responseMessage = $state(null);
 
 	async function attemptSignupGuest() {
+		responseMessage = null;
 		try {
 			await apiClient.SignupGuestUser(undefined);
 
@@ -55,7 +57,9 @@
 		</div>
 
 		{#if responseMessage}
-			<p class="text-destructive text-center text-sm">{responseMessage}</p>
+			<LiveRegion kind="alert" class="text-destructive text-center text-sm"
+				>{responseMessage}</LiveRegion
+			>
 		{/if}
 
 		<div class="flex justify-center">

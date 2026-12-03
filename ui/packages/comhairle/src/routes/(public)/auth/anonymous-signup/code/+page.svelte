@@ -39,11 +39,11 @@
 <div class="flex min-h-screen w-full flex-col">
 	<AuthGradient showLogo={false} mode="full">
 		<div class="flex flex-col items-center gap-5">
-			<p
+			<h1
 				class="text-center text-lg leading-6 font-semibold text-white lg:text-2xl lg:leading-7"
 			>
 				{m.this_is_your_anonymous_id()}<br />{m.save_it_youll_need_it_to_log_in()}
-			</p>
+			</h1>
 
 			<Tooltip.Provider delayDuration={0}>
 				<Tooltip.Root open={copied ? true : undefined}>

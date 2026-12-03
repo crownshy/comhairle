@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LiveRegion from '$lib/components/LiveRegion.svelte';
 	import * as Form from '$lib/components/ui/form';
 	import { Input } from '$lib/components/ui/input';
 	import { PasswordInput } from '$lib/components/ui/password-input';
@@ -32,6 +33,7 @@
 		if (result.valid) {
 			let { username, password, email } = result.data;
 			await loader.run(async () => {
+				responseMessage = null;
 				try {
 					const user = await apiClient.SignUp({
 						username,
@@ -69,7 +71,9 @@
 	</div>
 
 	{#if responseMessage}
-		<p class="text-destructive text-center text-sm">{responseMessage}</p>
+		<LiveRegion kind="alert" class="text-destructive text-center text-sm"
+			>{responseMessage}</LiveRegion
+		>
 	{/if}
 
 	<div class="space-y-6">
