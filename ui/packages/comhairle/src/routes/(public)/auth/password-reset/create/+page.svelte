@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LiveRegion from '$lib/components/LiveRegion.svelte';
 	import { resolve } from '$app/paths';
 	import * as Form from '$lib/components/ui/form';
 
@@ -21,7 +22,7 @@
 		taintedMessage: false,
 		onSubmit: passwordResetCreate
 	});
-	const { form: formData, errors, validateForm, enhance } = form;
+	const { form: formData, validateForm, enhance } = form;
 	const loader = useLoading();
 
 	async function passwordResetCreate() {
@@ -29,6 +30,7 @@
 		if (result.valid) {
 			let { email } = result.data;
 			await loader.run(async () => {
+				responseMessage = null;
 				try {
 					await apiClient.PasswordResetCreate({ email });
 					await goto(resolve('/auth/password-reset/sent'), { invalidate: [key('user')] });
@@ -68,9 +70,9 @@
 				</div>
 
 				{#if responseMessage}
-					<p class="text-destructive text-center text-sm">{responseMessage}</p>
-				{:else if $errors.email}
-					<p class="text-destructive text-center text-sm">{$errors.email}</p>
+					<LiveRegion kind="alert" class="text-destructive text-center text-sm"
+						>{responseMessage}</LiveRegion
+					>
 				{/if}
 
 				<Form.Field {form} name="email">
@@ -87,6 +89,7 @@
 							/>
 						{/snippet}
 					</Form.Control>
+					<Form.FieldErrors />
 				</Form.Field>
 
 				<div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
