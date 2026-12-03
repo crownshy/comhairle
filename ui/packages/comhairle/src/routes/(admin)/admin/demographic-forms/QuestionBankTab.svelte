@@ -130,7 +130,7 @@
 			{#each visible as question (question.id)}
 				<Table.Row
 					data-row-id={question.id}
-					{...!question.isDefault || canEditDefaults
+					{...(!question.isDefault && canEdit) || (question.isDefault && canEditDefaults)
 						? {
 								as: 'button',
 								'aria-label': `Edit ${question.text}`,

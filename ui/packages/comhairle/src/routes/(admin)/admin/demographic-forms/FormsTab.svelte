@@ -49,9 +49,13 @@
 			{#each forms as form (form.id)}
 				{@const special = specialCategoryCount(form, questions)}
 				<Table.Row
-					as="button"
-					aria-label="Edit {form.name}"
-					onclick={() => onEdit(form.id)}
+					{...canEdit
+						? {
+								as: 'button',
+								'aria-label': `Edit ${form.name}`,
+								onclick: () => onEdit(form.id)
+							}
+						: { as: undefined }}
 				>
 					<Table.Cell class="text-base font-semibold">
 						<div class="flex w-34 items-center gap-x-2">
