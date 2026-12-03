@@ -132,21 +132,41 @@ pub async fn trigger_recording(
     let recording_id = Uuid::new_v4();
     let s3_key_prefix = format!("events/{event_id}/recordings/{recording_id}");
 
-    audio_recording::create(
-        &state.db,
-        &CreateAudioRecording {
-            id: recording_id,
-            event_id,
-            name: recording_name.to_string(),
-            s3_key_prefix,
-            // jitsi-recorder now records Opus-in-Ogg, not WAV (20-40x smaller
-            // for speech at comparable clarity) - AWS Transcribe already
-            // understands AudioFormat::Ogg as OGG_OPUS, so this is a drop-in
-            // swap, no transcription-side changes needed.
-            file_extension: AudioFormat::Ogg,
-        },
-    )
-    .await?;
+    let create_params = CreateAudioRecording {
+        id: recording_id,
+        event_id,
+        name: recording_name.to_string(),
+        s3_key_prefix,
+        // jitsi-recorder now records Opus-in-Ogg, not WAV (20-40x smaller
+        // for speech at comparable clarity) - AWS Transcribe already
+        // understands AudioFormat::Ogg as OGG_OPUS, so this is a drop-in
+        // swap, no transcription-side changes needed.
+        file_extension: AudioFormat::Ogg,
+    };
+
+    // `recording_name` is only round-qualified for breakout rooms, and even
+    // that doesn't help if a session is ended and restarted without a fresh
+    // `assign_breakout_rooms` call (round never bumps) - the main room's name
+    // is always just "Main room" with no qualifier at all, so a second
+    // recording for the same event after a full hangup-and-rejoin collides
+    // with the first on the `(event_id, name)` unique constraint. Rather than
+    // threading an attempt counter through every caller, retry once here with
+    // a timestamp-disambiguated name so the recording still happens instead
+    // of silently failing before jitsi-recorder is ever called.
+    match audio_recording::create(&state.db, &create_params).await {
+        Ok(_) => {}
+        Err(ComhairleError::DuplicateRecordingName(_)) => {
+            audio_recording::create(
+                &state.db,
+                &CreateAudioRecording {
+                    name: format!("{recording_name} ({})", Utc::now().format("%H:%M:%S")),
+                    ..create_params
+                },
+            )
+            .await?;
+        }
+        Err(e) => return Err(e),
+    }
 
     let (jwt_token, xmpp_username, xmpp_password, focus_jid, xmpp_auth_domain, main_room_jid) =
         if let Some(main_room_jid) = main_room_jid {
