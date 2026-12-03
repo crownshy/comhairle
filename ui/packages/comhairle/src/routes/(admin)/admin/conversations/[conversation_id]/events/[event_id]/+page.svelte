@@ -294,9 +294,9 @@
 			<Form.Field form={eventForm} name="name" class="contents">
 				<Form.Control>
 					{#snippet children({ props })}
-						<Form.Label class="text-sm font-semibold lg:w-50 lg:shrink-0 lg:pt-2"
-							>Name</Form.Label
-						>
+						<Form.Label class="text-sm font-semibold lg:w-50 lg:shrink-0 lg:pt-2">
+							Name
+						</Form.Label>
 						<div class="flex-1">
 							<TranslatableField
 								source={nameSource}
@@ -683,7 +683,7 @@
 {/if}
 
 {#snippet InviteLink(invite: InviteDto, label: string)}
-	<div class="flex flex-row gap-x-2">
-		<CopyButton copyText={inviteUrl(url, invite, conversation, event)}>{label}</CopyButton>
-	</div>
+	<CopyButton copyText={inviteUrl(url, invite, conversation, event)} class="justify-start">
+		{label}
+	</CopyButton>
 {/snippet}
