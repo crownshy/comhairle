@@ -10,7 +10,7 @@
 					truncate: number;
 					title: string;
 			  }
-			| { truncate?: undefined; title?: undefined }
+			| { truncate?: undefined }
 		);
 
 	let {
