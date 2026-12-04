@@ -3,6 +3,7 @@
 	import ConversationCard from '$lib/components/ConversationCard.svelte';
 	import { Pager } from '$lib/pagination';
 	import { page } from '$app/state';
+	import { afterNavigate, disableScrollHandling } from '$app/navigation';
 	import ErrorMessage from '$lib/components/ErrorMessage.svelte';
 	import SearchBar from '$lib/components/SearchBar.svelte';
 	import QueryParams from '$lib/interfaces/QueryParams.svelte';
@@ -32,6 +33,19 @@
 	let isEmpty = $derived(total === 0 && !search);
 	let nothingMatches = $derived(total === 0 && !isEmpty);
 	let hasList = $derived(data.conversations.err === null && !isEmpty);
+
+	let listHeading: HTMLElement | undefined = $state();
+
+	const pageChanged = (from: URL, to: URL) =>
+		from.pathname === to.pathname &&
+		from.searchParams.get('page') !== to.searchParams.get('page');
+
+	// Pager clicks are links; search changes the page too but navigates with goto, so it stays put.
+	afterNavigate(({ type, from, to }) => {
+		if (type !== 'link' || !from || !to || !pageChanged(from.url, to.url)) return;
+		disableScrollHandling();
+		listHeading?.scrollIntoView();
+	});
 
 	function actionLabel(conversation: LocalizedConversationDto) {
 		return conversation.isComplete ? m.conversation_read_report() : m.take_part();
@@ -85,6 +99,7 @@
 					<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
 						<h2
 							id="conversations"
+							bind:this={listHeading}
 							tabindex="-1"
 							class="scroll-mt-28 text-2xl font-bold outline-none sm:text-3xl"
 						>
@@ -194,7 +209,6 @@
 									pageSize={data.CONVERSATION_PAGE_SIZE}
 									count={data.conversations.ok.total}
 									url={page.url}
-									anchor="conversations"
 								/>
 							</div>
 						{/if}
