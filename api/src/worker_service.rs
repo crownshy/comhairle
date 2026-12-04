@@ -80,14 +80,16 @@ pub trait WorkerService: Send + Sync {
         job: SendWikiPollModerationNotifyJob,
     ) -> Result<(), ComhairleError>;
 
-    async fn push_launch_conversation_job(
+    async fn schedule_launch_conversation_job(
         &self,
         job: LaunchConversationJob,
+        on: i64,
     ) -> Result<(), ComhairleError>;
 
-    async fn push_close_conversation_job(
+    async fn schedule_close_conversation_job(
         &self,
         job: CloseConversationJob,
+        on: i64,
     ) -> Result<(), ComhairleError>;
 }
 
@@ -181,12 +183,13 @@ impl WorkerService for ComhairleWorkerService {
     }
 
     #[instrument(err(Debug), skip(self))]
-    async fn push_launch_conversation_job(
+    async fn schedule_launch_conversation_job(
         &self,
         job: LaunchConversationJob,
+        on: i64,
     ) -> Result<(), ComhairleError> {
         let mut lock = self.launch_conversation.lock().await;
-        lock.push(job)
+        lock.schedule(job, on)
             .await
             .map_err(|_| ComhairleError::BackgroundJobFailedToQueue)?;
 
@@ -194,12 +197,13 @@ impl WorkerService for ComhairleWorkerService {
     }
 
     #[instrument(err(Debug), skip(self))]
-    async fn push_close_conversation_job(
+    async fn schedule_close_conversation_job(
         &self,
         job: CloseConversationJob,
+        on: i64,
     ) -> Result<(), ComhairleError> {
         let mut lock = self.close_conversation.lock().await;
-        lock.push(job)
+        lock.schedule(job, on)
             .await
             .map_err(|_| ComhairleError::BackgroundJobFailedToQueue)?;
 
@@ -251,10 +255,16 @@ pub async fn init_worker_service(
         .set_namespace("worker_service_send_wiki_poll_moderation_notify");
     let conversation_schedule_config =
         apalis_redis::Config::default().set_namespace("worker_service_conversation_schedule");
-    let launch_conversation_config =
-        apalis_redis::Config::default().set_namespace("worker_service_launch_conversation");
-    let close_conversation_config =
-        apalis_redis::Config::default().set_namespace("worker_service_close_conversation");
+    let launch_conversation_config = apalis_redis::Config::default()
+        .set_namespace("worker_service_launch_conversation")
+        // Reduce schedule from default 30 seconds so that conversations launched
+        // closer to exact timestamp
+        .set_enqueue_scheduled(std::time::Duration::from_secs(5));
+    let close_conversation_config = apalis_redis::Config::default()
+        .set_namespace("worker_service_close_conversation")
+        // Reduce schedule from default 30 seconds so that conversations closed
+        // closer to exact timestamp
+        .set_enqueue_scheduled(std::time::Duration::from_secs(5));
 
     let documents_storage =
         RedisStorage::new_with_config(redis_connection.clone(), documents_config);
@@ -425,6 +435,7 @@ pub fn init_monitor(
             .build_fn(retrieve_and_enqueue_scheduled_conversations);
 
         let launch_conversation_worker = WorkerBuilder::new("launch_conversation_worker")
+            .concurrency(1)
             .data(state.clone())
             .data(())
             .enable_tracing()

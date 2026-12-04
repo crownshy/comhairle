@@ -1096,7 +1096,10 @@ pub async fn list_for_permitted_user(
 }
 
 #[instrument(err(Debug), skip(db))]
-pub async fn list_due_to_launch(db: &PgPool) -> Result<Vec<Conversation>, ComhairleError> {
+pub async fn list_due_to_launch(
+    db: &PgPool,
+    look_ahead: chrono::Duration,
+) -> Result<Vec<Conversation>, ComhairleError> {
     let (sql, values) = Query::select()
         .columns(DEFAULT_COLUMNS)
         .from(ConversationIden::Table)
@@ -1105,7 +1108,7 @@ pub async fn list_due_to_launch(db: &PgPool) -> Result<Vec<Conversation>, Comhai
                 .add(Expr::col(ConversationIden::CloseDate).is_null())
                 .add(Expr::col(ConversationIden::CloseDate).gt(Expr::current_timestamp())),
         )
-        .and_where(Expr::col(ConversationIden::LaunchDate).lte(Expr::current_timestamp()))
+        .and_where(Expr::col(ConversationIden::LaunchDate).lte(Utc::now() + look_ahead))
         .and_where(Expr::col(ConversationIden::IsLive).not())
         .and_where(Expr::col(ConversationIden::IsComplete).not())
         .build_sqlx(PostgresQueryBuilder);
@@ -1116,11 +1119,14 @@ pub async fn list_due_to_launch(db: &PgPool) -> Result<Vec<Conversation>, Comhai
 }
 
 #[instrument(err(Debug), skip(db))]
-pub async fn list_due_to_close(db: &PgPool) -> Result<Vec<Conversation>, ComhairleError> {
+pub async fn list_due_to_close(
+    db: &PgPool,
+    look_ahead: chrono::Duration,
+) -> Result<Vec<Conversation>, ComhairleError> {
     let (sql, values) = Query::select()
         .columns(DEFAULT_COLUMNS)
         .from(ConversationIden::Table)
-        .and_where(Expr::col(ConversationIden::CloseDate).lte(Expr::current_timestamp()))
+        .and_where(Expr::col(ConversationIden::CloseDate).lte(Utc::now() + look_ahead))
         .and_where(Expr::col(ConversationIden::IsLive).into())
         .and_where(Expr::col(ConversationIden::IsComplete).not())
         .build_sqlx(PostgresQueryBuilder);
@@ -1647,11 +1653,71 @@ mod tests {
             create_scheduled_conversation(&pool, &app, &mut session, schedule).await?;
         }
 
-        let results = list_due_to_launch(&pool).await?;
+        let results = list_due_to_launch(&pool, chrono::Duration::zero()).await?;
 
         assert_eq!(
             ids(&results),
             vec![due],
+            "incorrect conversations due to launch"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_list_conversations_due_to_launch_within_lookahead(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let past = Utc::now() - chrono::Duration::hours(1);
+        let upcoming = Utc::now() - chrono::Duration::minutes(2);
+        let future = Utc::now() + chrono::Duration::hours(1);
+
+        let due = create_scheduled_conversation(
+            &pool,
+            &app,
+            &mut session,
+            Schedule {
+                launch_date: Some(past),
+                close_date: None,
+                is_live: false,
+                is_complete: false,
+            },
+        )
+        .await?;
+        let upcoming_soon = create_scheduled_conversation(
+            &pool,
+            &app,
+            &mut session,
+            Schedule {
+                launch_date: Some(upcoming),
+                close_date: None,
+                is_live: false,
+                is_complete: false,
+            },
+        )
+        .await?;
+        let not_yet_due = Schedule {
+            launch_date: Some(future),
+            close_date: None,
+            is_live: false,
+            is_complete: false,
+        };
+        let already_complete = Schedule {
+            launch_date: Some(past),
+            close_date: None,
+            is_live: false,
+            is_complete: true,
+        };
+        for schedule in [not_yet_due, already_complete] {
+            create_scheduled_conversation(&pool, &app, &mut session, schedule).await?;
+        }
+
+        let results = list_due_to_launch(&pool, chrono::Duration::minutes(5)).await?;
+
+        assert_eq!(
+            ids(&results),
+            vec![due, upcoming_soon],
             "incorrect conversations due to launch"
         );
 
@@ -1706,7 +1772,7 @@ mod tests {
             create_scheduled_conversation(&pool, &app, &mut session, schedule).await?;
         }
 
-        let results = list_due_to_close(&pool).await?;
+        let results = list_due_to_close(&pool, chrono::Duration::zero()).await?;
 
         assert_eq!(
             ids(&results),
