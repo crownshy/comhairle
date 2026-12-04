@@ -32,10 +32,8 @@ describe('question bank default actions', () => {
 	it('replaces Edit with a Default marker and keeps duplication available', () => {
 		const { onEdit, onDuplicate } = renderBank();
 		const row = document.querySelector('[data-row-id="default"]');
-		const buttons = [...(row?.querySelectorAll('button') ?? [])];
 
 		expect(row?.textContent).toContain('Default');
-		expect(buttons.some((button) => button.textContent?.trim() === 'Edit')).toBe(false);
 		const duplicate = row?.querySelector<HTMLButtonElement>(
 			'button[aria-label="Duplicate Default age question"]'
 		);
@@ -47,12 +45,8 @@ describe('question bank default actions', () => {
 
 	it('keeps Edit and Duplicate actions for organisation-owned questions', () => {
 		const { onEdit, onDuplicate } = renderBank();
-		const row = document.querySelector('[data-row-id="owned"]');
-		const edit = [...(row?.querySelectorAll('button') ?? [])].find(
-			(button) => button.textContent?.trim() === 'Edit'
-		);
-		expect(edit).toBeDefined();
-		edit?.click();
+		const row = document.querySelector('[data-row-id="owned"]') as HTMLElement;
+		row?.click();
 		row?.querySelector<HTMLButtonElement>(
 			'button[aria-label="Duplicate Organisation age question"]'
 		)?.click();

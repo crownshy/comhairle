@@ -90,10 +90,6 @@ export const nextVersionNumber = (item: {
 	publishedVersion: number | null;
 }) => item.draftVersion ?? (item.publishedVersion ?? 0) + 1;
 
-/** Short human reference shown alongside a question or form, derived from its id. */
-export const shortId = (prefix: 'F' | 'Q', id: string | null) =>
-	id ? `${prefix}-${id.slice(0, 8).toUpperCase()}` : `${prefix}-NEW`;
-
 export const formsUsingQuestion = (questionId: string, forms: SavedForm[]) =>
 	forms.filter((form) => form.questions.some((q) => q.questionId === questionId));
 
