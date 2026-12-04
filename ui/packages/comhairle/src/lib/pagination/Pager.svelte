@@ -14,14 +14,20 @@
 		count: number;
 		onNext?: () => void;
 		onPrev?: () => void;
+		/** Element id to land on after changing page, instead of the top of the page. */
+		anchor?: string;
 	};
 
-	const { url, pageSize, count, onNext, onPrev }: Props = $props();
+	const { url, pageSize, count, onNext, onPrev, anchor }: Props = $props();
 
 	const pageNumber = $derived(getPage(url));
 	const pageCount = $derived(calcPageCount({ pageSize, total: count }));
 	const items = $derived(pageItems({ current: pageNumber, pageCount }));
-	const hrefFor = (page: number) => setPage(url, page).toString();
+	const hrefFor = (page: number) => {
+		const target = setPage(url, page);
+		if (anchor) target.hash = anchor;
+		return target.toString();
+	};
 
 	const loadingPage = $derived.by(() => {
 		const target = navigating.to?.url;

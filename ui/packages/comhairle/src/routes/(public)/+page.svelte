@@ -194,6 +194,7 @@
 									pageSize={data.CONVERSATION_PAGE_SIZE}
 									count={data.conversations.ok.total}
 									url={page.url}
+									anchor="conversations"
 								/>
 							</div>
 						{/if}
