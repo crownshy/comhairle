@@ -1,17 +1,19 @@
 <script lang="ts">
-	import { Select } from '$lib/components/EasyForm';
+	import { Select, type Option } from '$lib/components/EasyForm';
 	import { IsMobile } from '$lib/hooks/is-mobile.svelte';
 	import QueryParams from '$lib/interfaces/QueryParams.svelte';
+	import type { Snippet } from 'svelte';
 	import Badge from './ui/badge/badge.svelte';
 
 	type Props = {
 		param: string;
 		/** Use an empty value for an "All" badge, which clears the filter. */
-		options: [value: string, label: string][];
+		options: Option[];
 		label: string;
+		children?: Snippet<[label: string, isActive: boolean]>;
 	};
 
-	let { param, options, label }: Props = $props();
+	let { param, options, label, children }: Props = $props();
 
 	const isMobile = new IsMobile();
 </script>
@@ -24,16 +26,22 @@
 				{@const isActive = value === (QueryParams.get(param) ?? '')}
 				<li>
 					<button
+						role="radio"
 						type="button"
+						class="rounded-full"
 						onclick={() =>
 							QueryParams.set(param, isActive ? '' : value)
 								.set('page', '1')
 								.update()}
-						aria-pressed={isActive}
+						aria-checked={isActive}
 					>
-						<Badge variant={isActive ? 'primary' : 'card'} class="h-9 px-3.5 text-base">
-							{badgeLabel}
-						</Badge>
+						{#if children}
+							{@render children(badgeLabel, isActive)}
+						{:else}
+							<Badge variant={isActive ? 'primary' : 'card'} size="sm">
+								{badgeLabel}
+							</Badge>
+						{/if}
 					</button>
 				</li>
 			{/each}

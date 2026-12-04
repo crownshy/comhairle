@@ -12,3 +12,9 @@ export type MediaLibraryParams = {
 	search: string;
 	filter: 'audio' | 'image' | 'video';
 };
+
+export type DemographicFormsParams = {
+	page: number;
+	search: string;
+	filter: string;
+};

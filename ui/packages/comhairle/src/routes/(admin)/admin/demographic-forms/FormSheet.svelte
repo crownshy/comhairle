@@ -4,7 +4,7 @@
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
-	import TagBadge from './TagBadge.svelte';
+	import TagBadge, { SPECIAL_CATEGORY_NAME } from './TagBadge.svelte';
 	import ConsentCheck from './ConsentCheck.svelte';
 	import {
 		emptyAnswer,
@@ -230,10 +230,7 @@
 										{/if}
 									</button>
 									{#if row.question.tags[0]}
-										<TagBadge
-											tag={row.question.tags[0].name}
-											class="shrink-0"
-										/>
+										<TagBadge tag={row.question.tags[0].name} />
 									{/if}
 									<DropdownMenu.Root>
 										<DropdownMenu.Trigger
@@ -296,11 +293,9 @@
 								</div>
 								{#if row.question.specialCategory}
 									<div class="flex items-center gap-2 pr-3 pb-2 pl-11">
-										<TagBadge tag="Special category" />
+										<TagBadge tag={SPECIAL_CATEGORY_NAME} />
 										{#if row.question.isDefault}
-											<Badge variant="secondary" class="text-sm"
-												>Default</Badge
-											>
+											<Badge variant="secondary" size="sm">Default</Badge>
 										{:else}
 											<Button
 												variant="link"
@@ -315,9 +310,7 @@
 							</div>
 						{/snippet}
 					</DraggableList>
-					<Button onclick={() => (addOpen = true)}
-						><Plus class="size-4" />Add question</Button
-					>
+					<Button onclick={() => (addOpen = true)} icon={Plus}>Add question</Button>
 				</div>
 
 				{#if !isNew}
@@ -336,9 +329,9 @@
 							</AlertDialog.Header>
 							<AlertDialog.Footer>
 								<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-								<AlertDialog.Action onclick={onDelete}
-									>Delete form</AlertDialog.Action
-								>
+								<AlertDialog.Action onclick={onDelete}>
+									Delete form
+								</AlertDialog.Action>
 							</AlertDialog.Footer>
 						</AlertDialog.Content>
 					</AlertDialog.Root>
