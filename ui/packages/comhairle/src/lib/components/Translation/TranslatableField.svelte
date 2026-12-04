@@ -20,7 +20,10 @@
 	} from './translationUtils';
 	import { registerAutosaveSource } from './autosaveRegistry.svelte';
 	import type { ComhairleDocument } from '@crownshy/api-client/api';
-	import type { EmbeddableStep } from '$lib/components/RichTextEditor/ReportEmbedControls.svelte';
+	import type {
+		EmbeddableStep,
+		EmbedSurface
+	} from '$lib/components/RichTextEditor/ReportEmbedControls.svelte';
 	import type { Locale } from '$lib/paraglide/runtime';
 
 	export type TranslatableFieldBaseProps = {
@@ -48,6 +51,7 @@
 		conversationId?: string;
 		/** Forwarded to the inline rich editor to enable the "Embed report component" control. */
 		reportEmbedSteps?: EmbeddableStep[];
+		reportEmbedSurface?: EmbedSurface;
 	};
 
 	// `inputProps` is typed against whichever underlying element `inputType` selects, so callers
@@ -77,7 +81,8 @@
 		onRejected,
 		availableDocuments = [],
 		conversationId,
-		reportEmbedSteps = []
+		reportEmbedSteps = [],
+		reportEmbedSurface
 	}: TranslatableFieldBaseProps & TranslatableFieldInputProps = $props();
 
 	let dialogOpen = $state(false);
@@ -159,6 +164,7 @@
 			{availableDocuments}
 			{conversationId}
 			{reportEmbedSteps}
+			{reportEmbedSurface}
 			toolbarActions={hasTranslations ? translateAction : undefined}
 		/>
 	{:else}

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
 	embeddedSectionBlockLabel,
 	embeddedSectionBlocksForStep,
+	embeddableSteps,
 	hasSectionBlocks,
 	publicResultsByStep,
 	sectionBlocksInDocument,
@@ -143,6 +144,30 @@ describe('publicResultsByStep', () => {
 					)
 					.map((block) => ({ ...block, itemCount: 1 }))
 			}
+		]);
+	});
+});
+
+describe('embeddableSteps', () => {
+	const step = (id: string, type: string, live = true) => ({
+		id,
+		name: `Step ${id}`,
+		toolConfig: live ? { type } : null,
+		previewToolConfig: { type }
+	});
+
+	it('offers every report-capable step, before or after the Learn step', () => {
+		const steps = [step('a', 'polis'), step('b', 'learn'), step('c', 'heyform')];
+		expect(embeddableSteps(steps)).toEqual([
+			{ id: 'a', name: 'Step a', toolType: 'polis' },
+			{ id: 'c', name: 'Step c', toolType: 'heyform' }
+		]);
+	});
+
+	it('reads the draft tool before launch', () => {
+		const steps = [step('a', 'prioritization', false), step('b', 'learn', false)];
+		expect(embeddableSteps(steps)).toEqual([
+			{ id: 'a', name: 'Step a', toolType: 'prioritization' }
 		]);
 	});
 });
