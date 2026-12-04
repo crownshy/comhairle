@@ -72,8 +72,7 @@
 				message: 'Notification marked as read',
 				priority: 'SUCCESS'
 			});
-		} catch (error: any) {
-			console.error(error);
+		} catch {
 			notificationService.send({
 				message: 'Failed to mark notification as read',
 				priority: 'ERROR'
@@ -94,8 +93,7 @@
 				message: 'All notifications marked as read',
 				priority: 'SUCCESS'
 			});
-		} catch (error: any) {
-			console.error(error);
+		} catch {
 			notificationService.send({
 				message: 'Failed to mark all notifications as read',
 				priority: 'ERROR'
@@ -125,7 +123,7 @@
 			</div>
 
 			{#if hasUnread}
-				<p class="text-black">
+				<p class="text-foreground">
 					You have {data.unreadCount.count} unread notification{data.unreadCount.count !==
 					1
 						? 's'
@@ -269,13 +267,5 @@
 				</Card>
 			{/each}
 		</div>
-
-		{#if displayNotifications.total > displayNotifications.records.length}
-			<div class="mt-6 text-center">
-				<Button variant="outline">
-					Load More ({displayNotifications.total - displayNotifications.records.length} remaining)
-				</Button>
-			</div>
-		{/if}
 	{/if}
 </div>
