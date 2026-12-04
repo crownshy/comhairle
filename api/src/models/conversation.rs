@@ -1095,6 +1095,47 @@ pub async fn list_for_permitted_user(
     Ok(conversations)
 }
 
+#[instrument(err(Debug), skip(db))]
+pub async fn list_due_to_launch(
+    db: &PgPool,
+    look_ahead: chrono::Duration,
+) -> Result<Vec<Conversation>, ComhairleError> {
+    let (sql, values) = Query::select()
+        .columns(DEFAULT_COLUMNS)
+        .from(ConversationIden::Table)
+        .cond_where(
+            Cond::any()
+                .add(Expr::col(ConversationIden::CloseDate).is_null())
+                .add(Expr::col(ConversationIden::CloseDate).gt(Expr::current_timestamp())),
+        )
+        .and_where(Expr::col(ConversationIden::LaunchDate).lte(Utc::now() + look_ahead))
+        .and_where(Expr::col(ConversationIden::IsLive).not())
+        .and_where(Expr::col(ConversationIden::IsComplete).not())
+        .build_sqlx(PostgresQueryBuilder);
+
+    let conversations = sqlx::query_as_with(&sql, values).fetch_all(db).await?;
+
+    Ok(conversations)
+}
+
+#[instrument(err(Debug), skip(db))]
+pub async fn list_due_to_close(
+    db: &PgPool,
+    look_ahead: chrono::Duration,
+) -> Result<Vec<Conversation>, ComhairleError> {
+    let (sql, values) = Query::select()
+        .columns(DEFAULT_COLUMNS)
+        .from(ConversationIden::Table)
+        .and_where(Expr::col(ConversationIden::CloseDate).lte(Utc::now() + look_ahead))
+        .and_where(Expr::col(ConversationIden::IsLive).into())
+        .and_where(Expr::col(ConversationIden::IsComplete).not())
+        .build_sqlx(PostgresQueryBuilder);
+
+    let conversations = sqlx::query_as_with(&sql, values).fetch_all(db).await?;
+
+    Ok(conversations)
+}
+
 #[cfg(test)]
 mod tests {
     use std::error::Error;
@@ -1523,6 +1564,220 @@ mod tests {
         assert_eq!(
             results_user_a_excluding_own.total, 1,
             "a conversation shared with user_a should stay when excluding user_a's own"
+        );
+
+        Ok(())
+    }
+
+    struct Schedule {
+        launch_date: Option<DateTime<Utc>>,
+        close_date: Option<DateTime<Utc>>,
+        is_live: bool,
+        is_complete: bool,
+    }
+
+    async fn create_scheduled_conversation(
+        pool: &PgPool,
+        app: &crate::App,
+        session: &mut UserSession,
+        schedule: Schedule,
+    ) -> Result<Uuid, Box<dyn Error>> {
+        let (_, value, _) = session.create_random_conversation(app).await?;
+        let conversation: ConversationDto = serde_json::from_value(value)?;
+
+        update(
+            pool,
+            &conversation.id,
+            &PartialConversation {
+                launch_date: Some(schedule.launch_date),
+                close_date: Some(schedule.close_date),
+                is_live: Some(schedule.is_live),
+                is_complete: Some(schedule.is_complete),
+                ..Default::default()
+            },
+        )
+        .await?;
+
+        Ok(conversation.id)
+    }
+
+    fn ids(conversations: &[Conversation]) -> Vec<Uuid> {
+        conversations.iter().map(|c| c.id).collect()
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_list_only_unlaunched_conversations_past_their_launch_date(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let past = Utc::now() - chrono::Duration::hours(1);
+        let future = Utc::now() + chrono::Duration::hours(1);
+
+        let due = create_scheduled_conversation(
+            &pool,
+            &app,
+            &mut session,
+            Schedule {
+                launch_date: Some(past),
+                close_date: None,
+                is_live: false,
+                is_complete: false,
+            },
+        )
+        .await?;
+        let not_yet_due = Schedule {
+            launch_date: Some(future),
+            close_date: None,
+            is_live: false,
+            is_complete: false,
+        };
+        let no_launch_date = Schedule {
+            launch_date: None,
+            close_date: None,
+            is_live: false,
+            is_complete: false,
+        };
+        let already_live = Schedule {
+            launch_date: Some(past),
+            close_date: None,
+            is_live: true,
+            is_complete: false,
+        };
+        let already_complete = Schedule {
+            launch_date: Some(past),
+            close_date: None,
+            is_live: false,
+            is_complete: true,
+        };
+        for schedule in [not_yet_due, no_launch_date, already_live, already_complete] {
+            create_scheduled_conversation(&pool, &app, &mut session, schedule).await?;
+        }
+
+        let results = list_due_to_launch(&pool, chrono::Duration::zero()).await?;
+
+        assert_eq!(
+            ids(&results),
+            vec![due],
+            "incorrect conversations due to launch"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_list_conversations_due_to_launch_within_lookahead(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let past = Utc::now() - chrono::Duration::hours(1);
+        let upcoming = Utc::now() - chrono::Duration::minutes(2);
+        let future = Utc::now() + chrono::Duration::hours(1);
+
+        let due = create_scheduled_conversation(
+            &pool,
+            &app,
+            &mut session,
+            Schedule {
+                launch_date: Some(past),
+                close_date: None,
+                is_live: false,
+                is_complete: false,
+            },
+        )
+        .await?;
+        let upcoming_soon = create_scheduled_conversation(
+            &pool,
+            &app,
+            &mut session,
+            Schedule {
+                launch_date: Some(upcoming),
+                close_date: None,
+                is_live: false,
+                is_complete: false,
+            },
+        )
+        .await?;
+        let not_yet_due = Schedule {
+            launch_date: Some(future),
+            close_date: None,
+            is_live: false,
+            is_complete: false,
+        };
+        let already_complete = Schedule {
+            launch_date: Some(past),
+            close_date: None,
+            is_live: false,
+            is_complete: true,
+        };
+        for schedule in [not_yet_due, already_complete] {
+            create_scheduled_conversation(&pool, &app, &mut session, schedule).await?;
+        }
+
+        let results = list_due_to_launch(&pool, chrono::Duration::minutes(5)).await?;
+
+        assert_eq!(
+            ids(&results),
+            vec![due, upcoming_soon],
+            "incorrect conversations due to launch"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_list_only_live_conversations_past_their_close_date(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let past = Utc::now() - chrono::Duration::hours(1);
+        let future = Utc::now() + chrono::Duration::hours(1);
+
+        let due = create_scheduled_conversation(
+            &pool,
+            &app,
+            &mut session,
+            Schedule {
+                launch_date: None,
+                close_date: Some(past),
+                is_live: true,
+                is_complete: false,
+            },
+        )
+        .await?;
+        let not_yet_due = Schedule {
+            launch_date: None,
+            close_date: Some(future),
+            is_live: true,
+            is_complete: false,
+        };
+        let no_close_date = Schedule {
+            launch_date: None,
+            close_date: None,
+            is_live: true,
+            is_complete: false,
+        };
+        let never_launched = Schedule {
+            launch_date: None,
+            close_date: Some(past),
+            is_live: false,
+            is_complete: false,
+        };
+        let already_complete = Schedule {
+            launch_date: None,
+            close_date: Some(past),
+            is_live: true,
+            is_complete: true,
+        };
+        for schedule in [not_yet_due, no_close_date, never_launched, already_complete] {
+            create_scheduled_conversation(&pool, &app, &mut session, schedule).await?;
+        }
+
+        let results = list_due_to_close(&pool, chrono::Duration::zero()).await?;
+
+        assert_eq!(
+            ids(&results),
+            vec![due],
+            "incorrect conversations due to close"
         );
 
         Ok(())
