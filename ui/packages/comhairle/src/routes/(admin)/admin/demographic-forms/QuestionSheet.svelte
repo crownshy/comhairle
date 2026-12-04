@@ -7,7 +7,7 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import X from '@lucide/svelte/icons/x';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
-	import TagBadge from './TagBadge.svelte';
+	import TagBadge, { SPECIAL_CATEGORY_NAME } from './TagBadge.svelte';
 	import ConsentCheck from './ConsentCheck.svelte';
 	import { emptyAnswer } from './demographicAnswers';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
@@ -25,12 +25,11 @@
 		isChoiceKind,
 		nextVersionNumber,
 		QUESTION_KIND_LABELS,
-		SPECIAL_CATEGORY_TAG,
 		selectionHint,
 		type DemographicQuestion,
-		type QuestionKind,
-		type Tag
+		type QuestionKind
 	} from './demographicModel';
+	import type { Tag } from './types';
 
 	type SaveOptions = { publish: boolean; asNew: boolean };
 
@@ -146,7 +145,7 @@
 </script>
 
 <Sheet.Root open onOpenChange={(open) => !open && onClose()}>
-	<Sheet.Content side="right" class="flex w-full flex-col gap-0 p-0 sm:max-w-none lg:w-[64rem]">
+	<Sheet.Content side="right" class="flex w-full flex-col gap-0 p-0 sm:max-w-none lg:w-5xl">
 		<div class="grid min-h-0 flex-1 gap-6 p-6 lg:grid-cols-[20rem_1fr]">
 			<div class="-mx-2 flex min-h-0 flex-col gap-6 overflow-y-auto px-2">
 				<Sheet.Header class="border-border border-b p-0 pb-4">
@@ -217,7 +216,7 @@
 					<Label class="text-base">Category</Label>
 					<div class="flex flex-wrap gap-2">
 						{#each draft.tags as tag (tag.id)}
-							<TagBadge tag={tag.name} class="gap-1">
+							<TagBadge tag={tag.name}>
 								{tag.name}
 								<button
 									type="button"
@@ -231,7 +230,7 @@
 							</TagBadge>
 						{/each}
 						{#if draft.specialCategory}
-							<TagBadge tag={SPECIAL_CATEGORY_TAG} />
+							<TagBadge tag={SPECIAL_CATEGORY_NAME} />
 						{/if}
 					</div>
 					<div class="flex items-center gap-2">

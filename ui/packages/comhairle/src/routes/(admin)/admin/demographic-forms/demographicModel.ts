@@ -1,4 +1,5 @@
 import type { DatePrecision } from '@crownshy/api-client/api';
+import type { Tag } from './types';
 
 export type QuestionKind = 'single_choice' | 'multiple_choice' | 'number' | 'date' | 'open_text';
 
@@ -40,17 +41,6 @@ export const selectionHint = (kind: QuestionKind, maxSelections: number | null) 
 
 export const defaultPlaceholder = (kind: QuestionKind, datePrecision: DatePrecision) =>
 	kind === 'date' ? DATE_PLACEHOLDERS[datePrecision] : DEFAULT_PLACEHOLDERS[kind];
-
-const TAG_COLOR_CLASSES: Record<string, string> = {
-	Custom: 'bg-slate-100 text-slate-800 outline-slate-300 dark:bg-slate-800 dark:text-slate-100',
-	'Special category': 'bg-red-100 text-red-900 outline-red-300 dark:bg-red-950 dark:text-red-100'
-};
-
-export const SPECIAL_CATEGORY_TAG = 'Special category';
-
-export const tagColorClass = (tag: string) => TAG_COLOR_CLASSES[tag] ?? TAG_COLOR_CLASSES.Custom;
-
-export type Tag = { id: string; name: string };
 
 export type DemographicQuestion = {
 	id: string | null;

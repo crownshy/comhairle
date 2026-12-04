@@ -1,15 +1,11 @@
 <script lang="ts">
 	import Plus from '@lucide/svelte/icons/plus';
-	import TagBadge from './TagBadge.svelte';
+	import TagBadge, { SPECIAL_CATEGORY_NAME } from './TagBadge.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
-	import {
-		QUESTION_KIND_LABELS,
-		SPECIAL_CATEGORY_TAG,
-		type SavedQuestion
-	} from './demographicModel';
+	import { QUESTION_KIND_LABELS, type SavedQuestion } from './demographicModel';
 
 	type Props = {
 		questions: SavedQuestion[];
@@ -74,7 +70,7 @@
 							<TagBadge tag={tag.name} />
 						{/each}
 						{#if question.specialCategory}
-							<TagBadge tag={SPECIAL_CATEGORY_TAG} />
+							<TagBadge tag={SPECIAL_CATEGORY_NAME} />
 						{/if}
 					</span>
 					{#if inForm}
