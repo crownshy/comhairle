@@ -3,20 +3,23 @@
 	import { notifications } from '$lib/notifications.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
+	import LiveRegion from '$lib/components/LiveRegion.svelte';
 
-	let { user, backTo }: { user: any; backTo?: string } = $props();
+	let { user, backTo }: { user: { id: string } | null; backTo?: string } = $props();
 
 	let responseMessage: string | null = $state(null);
 
 	async function resendVerificationEmail() {
+		responseMessage = null;
+		if (!user) {
+			responseMessage = m.verify_error_message() + m.verify_missing_user();
+			return;
+		}
 		try {
 			await apiClient.ResendVerificationEmail({ id: user.id });
 			notifications.send({ message: m.verification_email_sent(), priority: 'SUCCESS' });
 		} catch {
 			responseMessage = m.verify_error_message();
-			if (!user) {
-				responseMessage += m.verify_missing_user();
-			}
 		}
 	}
 </script>
@@ -35,9 +38,12 @@
 		</p>
 
 		{#if responseMessage}
-			<p class="text-destructive text-center text-sm whitespace-break-spaces">
+			<LiveRegion
+				kind="alert"
+				class="text-destructive text-center text-sm whitespace-break-spaces"
+			>
 				{responseMessage}
-			</p>
+			</LiveRegion>
 		{/if}
 
 		<p class="text-muted-foreground text-center text-sm">
