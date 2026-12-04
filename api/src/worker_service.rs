@@ -14,6 +14,7 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use apalis::layers::tracing::TraceLayer;
 use apalis::prelude::*;
 use apalis_cron::{CronStream, Schedule};
 use apalis_redis::{ConnectionManager, RedisStorage};
@@ -27,6 +28,7 @@ use serde::de::DeserializeOwned;
 use sqlx::PgPool;
 use tokio::sync::Mutex;
 use tokio::time::timeout;
+use tower::layer::util::{Identity, Stack};
 use tracing::{info, instrument};
 use uuid::Uuid;
 
@@ -319,141 +321,104 @@ pub fn init_monitor(
     storage: Option<WorkerStorage>,
     state: &Arc<ComhairleState>,
 ) -> Option<impl Future<Output = std::io::Result<()>>> {
-    if let Some(storage) = storage {
-        let mut monitor = Monitor::new();
+    let storage = storage?;
 
-        let process_documents_worker = WorkerBuilder::new("process_document_worker")
-            .data(state.clone())
-            .data(())
-            .enable_tracing()
-            .backend(storage.documents.clone())
-            .build_fn(process_document_handler);
+    let transcription_worker_steps = StepBuilder::new()
+        .step_fn(transcribe_recording)
+        .step_fn(generate_sensemaking_report);
 
-        let transcription_worker_steps = StepBuilder::new()
-            .step_fn(transcribe_recording)
-            .step_fn(generate_sensemaking_report);
+    let scheduled_emails_backend = CronStream::new(cron_schedule("0 */5 * * * *"))
+        .pipe_to_storage(storage.scheduled_emails.clone());
 
-        let process_transcriptions_worker = WorkerBuilder::new("process_transcriptions_worker")
-            .data(state.clone())
-            .data(())
-            .enable_tracing()
-            .backend(storage.transcriptions.clone())
-            .build_stepped(transcription_worker_steps);
+    let wp_mod_notify_backend =
+        CronStream::new_with_timezone(cron_schedule("0 0 12 * * *"), chrono_tz::Europe::London)
+            .pipe_to_storage(storage.wiki_poll_moderation_notify.clone());
 
-        #[allow(
-            clippy::expect_used,
-            reason = "hardcoded cron expression, validated on every startup"
-        )]
-        let scheduled_emails_schedule = Schedule::from_str("0 */5 * * * *")
-            .expect("Unable to create cron schedule for background worker");
-        let scheduled_emails_cron_stream = CronStream::new(scheduled_emails_schedule);
-        let scheduled_emails_backend =
-            scheduled_emails_cron_stream.pipe_to_storage(storage.scheduled_emails.clone());
+    let conversation_schedule_backend = CronStream::new(cron_schedule("0 */5 * * * *"))
+        .pipe_to_storage(storage.conversation_schedule.clone());
 
-        let scheduled_emails_worker = WorkerBuilder::new("scheduled_emails_worker")
-            .data(state.clone())
-            .data(())
-            .enable_tracing()
-            .backend(scheduled_emails_backend)
-            .build_fn(retrieve_and_enqueue_scheduled_emails);
-
-        let send_scheduled_email_worker = WorkerBuilder::new("send_scheduled_email_worker")
-            .data(state.clone())
-            .data(())
-            .enable_tracing()
-            .backend(storage.send_scheduled_email.clone())
-            .build_fn(send_scheduled_email);
-
-        let wiki_poll_summary_worker = WorkerBuilder::new("wiki_poll_summary_worker")
-            .data(state.clone())
-            .data(())
-            .enable_tracing()
-            .backend(storage.wiki_poll_summary.clone())
-            .build_fn(wiki_poll_summary_handler);
-
-        let theme_extraction_worker = WorkerBuilder::new("theme_extraction_worker")
-            .data(state.clone())
-            .data(())
-            .enable_tracing()
-            .backend(storage.theme_extraction.clone())
-            .build_fn(theme_extraction_handler);
-
-        #[allow(
-            clippy::expect_used,
-            reason = "hardcoded cron expression, validated on every startup"
-        )]
-        let wp_mod_notify_schedule = Schedule::from_str("0 0 12 * * *")
-            .expect("Unable to create cron schedule for background worker");
-        let wp_mod_notify_cron_stream =
-            CronStream::new_with_timezone(wp_mod_notify_schedule, chrono_tz::Europe::London);
-        let wp_mod_notify_backend =
-            wp_mod_notify_cron_stream.pipe_to_storage(storage.wiki_poll_moderation_notify.clone());
-
-        let wiki_poll_moderation_notify_worker =
-            WorkerBuilder::new("wiki_poll_moderation_notify_worker")
-                .data(state.clone())
-                .data(())
-                .enable_tracing()
+    let monitor = Monitor::new()
+        .register(
+            base_worker("process_document_worker", state)
+                .backend(storage.documents.clone())
+                .build_fn(process_document_handler),
+        )
+        .register(
+            base_worker("process_transcriptions_worker", state)
+                .backend(storage.transcriptions.clone())
+                .build_stepped(transcription_worker_steps),
+        )
+        .register(
+            base_worker("scheduled_emails_worker", state)
+                .backend(scheduled_emails_backend)
+                .build_fn(retrieve_and_enqueue_scheduled_emails),
+        )
+        .register(
+            base_worker("send_scheduled_email_worker", state)
+                .backend(storage.send_scheduled_email.clone())
+                .build_fn(send_scheduled_email),
+        )
+        .register(
+            base_worker("wiki_poll_summary_worker", state)
+                .backend(storage.wiki_poll_summary.clone())
+                .build_fn(wiki_poll_summary_handler),
+        )
+        .register(
+            base_worker("theme_extraction_worker", state)
+                .backend(storage.theme_extraction.clone())
+                .build_fn(theme_extraction_handler),
+        )
+        .register(
+            base_worker("wiki_poll_moderation_notify_worker", state)
                 .backend(wp_mod_notify_backend)
-                .build_fn(retrieve_and_enqueue_wiki_poll_moderation_notify_jobs);
-
-        let send_wiki_poll_moderation_notify_worker =
-            WorkerBuilder::new("send_wiki_poll_moderation_notify_worker")
-                .data(state.clone())
-                .data(())
-                .enable_tracing()
+                .build_fn(retrieve_and_enqueue_wiki_poll_moderation_notify_jobs),
+        )
+        .register(
+            base_worker("send_wiki_poll_moderation_notify_worker", state)
                 .backend(storage.send_wiki_poll_moderation_notify.clone())
-                .build_fn(send_wiki_poll_moderation_notify_emails);
+                .build_fn(send_wiki_poll_moderation_notify_emails),
+        )
+        .register(
+            base_worker("conversation_schedule_worker", state)
+                .backend(conversation_schedule_backend)
+                .build_fn(retrieve_and_enqueue_scheduled_conversations),
+        )
+        .register(
+            base_worker("launch_conversation_worker", state)
+                .concurrency(1)
+                .backend(storage.launch_conversation.clone())
+                .build_fn(launch_conversation),
+        )
+        .register(
+            base_worker("close_conversation_worker", state)
+                .concurrency(1)
+                .backend(storage.close_conversation.clone())
+                .build_fn(close_conversation),
+        );
 
-        #[allow(
-            clippy::expect_used,
-            reason = "hardcoded cron expression, validated on every startup"
-        )]
-        let conversation_schedule_schedule = Schedule::from_str("0 */5 * * * *")
-            .expect("Unable to create cron schedule for background worker");
-        let conversation_schedule_cron_stream = CronStream::new(conversation_schedule_schedule);
-        let conversation_schedule_backend = conversation_schedule_cron_stream
-            .pipe_to_storage(storage.conversation_schedule.clone());
+    Some(monitor.run())
+}
 
-        let conversation_schedule_worker = WorkerBuilder::new("conversation_schedule_worker")
-            .data(state.clone())
-            .data(())
-            .enable_tracing()
-            .backend(conversation_schedule_backend)
-            .build_fn(retrieve_and_enqueue_scheduled_conversations);
+/// The middleware every worker shares: app state, unit data and tracing.
+type BaseWorkerLayers =
+    Stack<TraceLayer, Stack<Data<()>, Stack<Data<Arc<ComhairleState>>, Identity>>>;
 
-        let launch_conversation_worker = WorkerBuilder::new("launch_conversation_worker")
-            .concurrency(1)
-            .data(state.clone())
-            .data(())
-            .enable_tracing()
-            .backend(storage.launch_conversation.clone())
-            .build_fn(launch_conversation);
+fn base_worker<Service>(
+    name: &str,
+    state: &Arc<ComhairleState>,
+) -> WorkerBuilder<(), (), (), BaseWorkerLayers, Service> {
+    WorkerBuilder::new(name)
+        .data(state.clone())
+        .data(())
+        .enable_tracing()
+}
 
-        let close_conversation_worker = WorkerBuilder::new("close_conversation_worker")
-            .data(state.clone())
-            .data(())
-            .enable_tracing()
-            .backend(storage.close_conversation.clone())
-            .build_fn(close_conversation);
-
-        monitor = monitor
-            .register(process_documents_worker)
-            .register(process_transcriptions_worker)
-            .register(scheduled_emails_worker)
-            .register(send_scheduled_email_worker)
-            .register(wiki_poll_summary_worker)
-            .register(theme_extraction_worker)
-            .register(wiki_poll_moderation_notify_worker)
-            .register(send_wiki_poll_moderation_notify_worker)
-            .register(conversation_schedule_worker)
-            .register(launch_conversation_worker)
-            .register(close_conversation_worker);
-
-        Some(monitor.run())
-    } else {
-        None
-    }
+#[allow(
+    clippy::expect_used,
+    reason = "hardcoded cron expression, validated on every startup"
+)]
+fn cron_schedule(schedule: &str) -> Schedule {
+    Schedule::from_str(schedule).expect("Unable to create cron schedule for background worker")
 }
 
 #[cfg(test)]
