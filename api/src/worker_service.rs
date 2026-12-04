@@ -16,12 +16,14 @@ use std::time::Duration;
 
 use apalis::prelude::*;
 use apalis_cron::{CronStream, Schedule};
-use apalis_redis::RedisStorage;
+use apalis_redis::{ConnectionManager, RedisStorage};
 use async_trait::async_trait;
 use error::{Result as WorkerResult, WorkerServiceError};
 #[cfg(test)]
 use mockall::{automock, predicate::*};
 use sensemakar_jobs::WikiPollSummaryJob;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use sqlx::PgPool;
 use tokio::sync::Mutex;
 use tokio::time::timeout;
@@ -52,6 +54,10 @@ use crate::worker_service::wiki_poll_moderation_notify::{
     SendWikiPollModerationNotifyJob, WikiPollModerationNotifyRequest,
     retrieve_and_enqueue_wiki_poll_moderation_notify_jobs, send_wiki_poll_moderation_notify_emails,
 };
+
+/// How often job queues move due scheduled jobs into the active queue. The
+/// apalis default is 30 seconds, which can run jobs up 30 seconds late.
+const SCHEDULED_JOB_POLL_INTERVAL: Duration = Duration::from_secs(5);
 
 #[async_trait]
 #[cfg_attr(test, automock)]
@@ -97,13 +103,10 @@ pub trait WorkerService: Send + Sync {
 pub struct ComhairleWorkerService {
     pub process_documents: Arc<Mutex<RedisStorage<DocumentJob>>>,
     pub process_transcriptions: Arc<Mutex<RedisStorage<StepRequest<Vec<u8>>>>>,
-    pub scheduled_emails: Arc<Mutex<RedisStorage<ScheduledEmailsRequest>>>,
     pub send_scheduled_email: Arc<Mutex<RedisStorage<SendScheduledEmailJob>>>,
     pub wiki_poll_summary: Arc<Mutex<RedisStorage<WikiPollSummaryJob>>>,
     pub theme_extraction: Arc<Mutex<RedisStorage<ThemeExtractionJob>>>,
-    pub wiki_poll_moderation_notify: Arc<Mutex<RedisStorage<WikiPollModerationNotifyRequest>>>,
     pub send_wiki_poll_moderation_notify: Arc<Mutex<RedisStorage<SendWikiPollModerationNotifyJob>>>,
-    pub conversation_schedule: Arc<Mutex<RedisStorage<ConversationScheduleRequest>>>,
     pub launch_conversation: Arc<Mutex<RedisStorage<LaunchConversationJob>>>,
     pub close_conversation: Arc<Mutex<RedisStorage<CloseConversationJob>>>,
 }
@@ -225,6 +228,13 @@ pub struct WorkerStorage {
     pub close_conversation: RedisStorage<CloseConversationJob>,
 }
 
+/// Connects to Redis and creates a storage for each background job queue.
+///
+/// Returns the [`WorkerService`] the API uses to push jobs, and the [`WorkerStorage`] that
+/// [`init_monitor`] needs to start the workers. Both hold clones of the same storages, so a
+/// job pushed through the service is picked up by its worker.
+///
+/// Fails if Redis can't be reached within 10 seconds.
 pub async fn init_worker_service(
     config: &WorkerConfig,
 ) -> Result<(Arc<dyn WorkerService>, WorkerStorage), ComhairleError> {
@@ -237,96 +247,74 @@ pub async fn init_worker_service(
     .map_err(|_| ComhairleError::RedisError("Timed out conncecting to Redis after 10s".into()))?
     .map_err(|e| ComhairleError::RedisError(e.to_string()))?;
 
-    let documents_config =
-        apalis_redis::Config::default().set_namespace("worker_service_documents");
-    let transcriptions_config =
-        apalis_redis::Config::default().set_namespace("worker_service_transcriptions");
-    let scheduled_emails_config =
-        apalis_redis::Config::default().set_namespace("worker_service_scheduled_emails");
-    let send_scheduled_email_config =
-        apalis_redis::Config::default().set_namespace("worker_service_send_scheduled_email");
-    let wiki_poll_summary_config =
-        apalis_redis::Config::default().set_namespace("worker_service_wiki_poll_summary");
-    let theme_extraction_config =
-        apalis_redis::Config::default().set_namespace("worker_service_theme_extraction");
-    let wiki_poll_moderation_notify_config =
-        apalis_redis::Config::default().set_namespace("worker_service_wiki_poll_moderation_notify");
-    let send_wiki_poll_moderation_notify_config = apalis_redis::Config::default()
-        .set_namespace("worker_service_send_wiki_poll_moderation_notify");
-    let conversation_schedule_config =
-        apalis_redis::Config::default().set_namespace("worker_service_conversation_schedule");
-    let launch_conversation_config = apalis_redis::Config::default()
-        .set_namespace("worker_service_launch_conversation")
-        // Reduce schedule from default 30 seconds so that conversations launched
-        // closer to exact timestamp
-        .set_enqueue_scheduled(std::time::Duration::from_secs(5));
-    let close_conversation_config = apalis_redis::Config::default()
-        .set_namespace("worker_service_close_conversation")
-        // Reduce schedule from default 30 seconds so that conversations closed
-        // closer to exact timestamp
-        .set_enqueue_scheduled(std::time::Duration::from_secs(5));
-
-    let documents_storage =
-        RedisStorage::new_with_config(redis_connection.clone(), documents_config);
-    let transcriptions_storage =
-        RedisStorage::new_with_config(redis_connection.clone(), transcriptions_config);
-    let scheduled_emails_storage =
-        RedisStorage::new_with_config(redis_connection.clone(), scheduled_emails_config);
-    let send_scheduled_email_storage =
-        RedisStorage::new_with_config(redis_connection.clone(), send_scheduled_email_config);
-    let wiki_poll_summary_storage =
-        RedisStorage::new_with_config(redis_connection.clone(), wiki_poll_summary_config);
-    let theme_extraction_storage =
-        RedisStorage::new_with_config(redis_connection.clone(), theme_extraction_config);
-    let wiki_poll_moderation_notify_storage =
-        RedisStorage::new_with_config(redis_connection.clone(), wiki_poll_moderation_notify_config);
-    let send_wiki_poll_moderation_notify_storage = RedisStorage::new_with_config(
-        redis_connection.clone(),
-        send_wiki_poll_moderation_notify_config,
-    );
-    let conversation_schedule_storage =
-        RedisStorage::new_with_config(redis_connection.clone(), conversation_schedule_config);
-    let launch_conversation_storage =
-        RedisStorage::new_with_config(redis_connection.clone(), launch_conversation_config);
-    let close_conversation_storage =
-        RedisStorage::new_with_config(redis_connection.clone(), close_conversation_config);
+    let storage = WorkerStorage {
+        documents: namespaced_storage(&redis_connection, "documents"),
+        transcriptions: namespaced_storage(&redis_connection, "transcriptions"),
+        scheduled_emails: namespaced_storage(&redis_connection, "scheduled_emails"),
+        send_scheduled_email: namespaced_storage(&redis_connection, "send_scheduled_email"),
+        wiki_poll_summary: namespaced_storage(&redis_connection, "wiki_poll_summary"),
+        theme_extraction: namespaced_storage(&redis_connection, "theme_extraction"),
+        wiki_poll_moderation_notify: namespaced_storage(
+            &redis_connection,
+            "wiki_poll_moderation_notify",
+        ),
+        send_wiki_poll_moderation_notify: namespaced_storage(
+            &redis_connection,
+            "send_wiki_poll_moderation_notify",
+        ),
+        conversation_schedule: namespaced_storage(&redis_connection, "conversation_schedule"),
+        launch_conversation: RedisStorage::new_with_config(
+            redis_connection.clone(),
+            namespaced_config("launch_conversation")
+                .set_enqueue_scheduled(SCHEDULED_JOB_POLL_INTERVAL),
+        ),
+        close_conversation: RedisStorage::new_with_config(
+            redis_connection.clone(),
+            namespaced_config("close_conversation")
+                .set_enqueue_scheduled(SCHEDULED_JOB_POLL_INTERVAL),
+        ),
+    };
 
     let worker_service = Arc::new(ComhairleWorkerService {
-        process_documents: Arc::new(Mutex::new(documents_storage.clone())),
-        process_transcriptions: Arc::new(Mutex::new(transcriptions_storage.clone())),
-        scheduled_emails: Arc::new(Mutex::new(scheduled_emails_storage.clone())),
-        send_scheduled_email: Arc::new(Mutex::new(send_scheduled_email_storage.clone())),
-        wiki_poll_summary: Arc::new(Mutex::new(wiki_poll_summary_storage.clone())),
-        theme_extraction: Arc::new(Mutex::new(theme_extraction_storage.clone())),
-        wiki_poll_moderation_notify: Arc::new(Mutex::new(
-            wiki_poll_moderation_notify_storage.clone(),
-        )),
+        process_documents: Arc::new(Mutex::new(storage.documents.clone())),
+        process_transcriptions: Arc::new(Mutex::new(storage.transcriptions.clone())),
+        send_scheduled_email: Arc::new(Mutex::new(storage.send_scheduled_email.clone())),
+        wiki_poll_summary: Arc::new(Mutex::new(storage.wiki_poll_summary.clone())),
+        theme_extraction: Arc::new(Mutex::new(storage.theme_extraction.clone())),
         send_wiki_poll_moderation_notify: Arc::new(Mutex::new(
-            send_wiki_poll_moderation_notify_storage.clone(),
+            storage.send_wiki_poll_moderation_notify.clone(),
         )),
-        conversation_schedule: Arc::new(Mutex::new(conversation_schedule_storage.clone())),
-        launch_conversation: Arc::new(Mutex::new(launch_conversation_storage.clone())),
-        close_conversation: Arc::new(Mutex::new(close_conversation_storage.clone())),
+        launch_conversation: Arc::new(Mutex::new(storage.launch_conversation.clone())),
+        close_conversation: Arc::new(Mutex::new(storage.close_conversation.clone())),
     });
 
-    Ok((
-        worker_service,
-        WorkerStorage {
-            documents: documents_storage,
-            transcriptions: transcriptions_storage,
-            scheduled_emails: scheduled_emails_storage,
-            send_scheduled_email: send_scheduled_email_storage,
-            wiki_poll_summary: wiki_poll_summary_storage,
-            theme_extraction: theme_extraction_storage,
-            wiki_poll_moderation_notify: wiki_poll_moderation_notify_storage,
-            send_wiki_poll_moderation_notify: send_wiki_poll_moderation_notify_storage,
-            conversation_schedule: conversation_schedule_storage,
-            launch_conversation: launch_conversation_storage,
-            close_conversation: close_conversation_storage,
-        },
-    ))
+    Ok((worker_service, storage))
 }
 
+/// The default apalis Redis config, namespaced as `worker_service_{name}`.
+///
+/// The namespace is the queue's Redis key prefix.
+fn namespaced_config(name: &str) -> apalis_redis::Config {
+    apalis_redis::Config::default().set_namespace(&format!("worker_service_{name}"))
+}
+
+/// A Redis storage for job type `T` with the default config from [`namespaced_config`].
+/// For a queue that needs other settings, pass a modified [`namespaced_config`] to
+/// [`RedisStorage::new_with_config`] instead.
+fn namespaced_storage<T: Serialize + DeserializeOwned>(
+    conn: &ConnectionManager,
+    name: &str,
+) -> RedisStorage<T> {
+    RedisStorage::new_with_config(conn.clone(), namespaced_config(name))
+}
+
+/// Builds a worker for each job queue and returns a future that runs them all, to be awaited
+/// alongside the HTTP server.
+///
+/// Returns `None` when `storage` is `None`, meaning no worker service is configured, so the
+/// API can run without background jobs. The cron workers (scheduled emails, wiki poll
+/// moderation notifications and the conversation schedule) are fed by their cron schedules
+/// rather than by pushes through [`WorkerService`].
 pub fn init_monitor(
     storage: Option<WorkerStorage>,
     state: &Arc<ComhairleState>,
@@ -501,6 +489,8 @@ impl MockWorkerService {
     }
 }
 
+/// Logs `message` and marks the job complete. For jobs that finish early without doing
+/// their work, for example a launch job for a conversation that is already live.
 pub async fn log_and_complete(job_id: Uuid, db: &PgPool, message: &str) -> WorkerResult<()> {
     info!(job_id = %job_id, message);
 
