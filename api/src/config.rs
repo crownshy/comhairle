@@ -109,6 +109,7 @@ pub struct ComhairleConfig {
     pub default_conversation_image_url: String,
     pub admin_users: Option<Vec<String>>,
     pub logo_url: Option<String>,
+    pub email_background_color: Option<String>,
     pub mailer: MailerConfig,
     pub domain: String,
     pub translator: Option<TranslatorConfig>,
