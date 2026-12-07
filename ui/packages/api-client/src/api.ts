@@ -3126,6 +3126,40 @@ export const UpdateUserProgress = z
   .partial()
   .passthrough();
 export type UpdateUserProgress = z.infer<typeof UpdateUserProgress>;
+export const EndReason = z.enum([
+  "idle_timeout",
+  "navigation",
+  "finished",
+  "disconnected",
+]);
+export type EndReason = z.infer<typeof EndReason>;
+export const end_reason = z.union([EndReason, z.null()]).optional();
+export type end_reason = z.infer<typeof end_reason>;
+export const Order = z.enum(["asc", "desc"]);
+export type Order = z.infer<typeof Order>;
+export const active_seconds = z.union([Order, z.null()]).optional();
+export type active_seconds = z.infer<typeof active_seconds>;
+export const UserActivityDto = z
+  .object({
+    activeSeconds: z.number().int(),
+    activityChangedAt: z.string().datetime({ offset: true }),
+    endReason: z.union([EndReason, z.null()]).optional(),
+    endedAt: z.union([z.string(), z.null()]).optional(),
+    id: z.string().uuid(),
+    isActive: z.boolean(),
+    sessions: z.number().int(),
+    startedAt: z.string().datetime({ offset: true }),
+    userId: z.string().uuid(),
+    workflowStepId: z.string().uuid(),
+  })
+  .passthrough();
+export type UserActivityDto = z.infer<typeof UserActivityDto>;
+export const PaginatedResults_for_UserActivityDto = z
+  .object({ records: z.array(UserActivityDto), total: z.number().int() })
+  .passthrough();
+export type PaginatedResults_for_UserActivityDto = z.infer<
+  typeof PaginatedResults_for_UserActivityDto
+>;
 export const RecruitmentTargetDto = z
   .object({
     bucket: z.string(),
@@ -3589,10 +3623,6 @@ export const LearnContentResponse = z
   .object({ sections: z.array(LearnContentSection) })
   .passthrough();
 export type LearnContentResponse = z.infer<typeof LearnContentResponse>;
-export const Order = z.enum(["asc", "desc"]);
-export type Order = z.infer<typeof Order>;
-export const created_at = z.union([Order, z.null()]).optional();
-export type created_at = z.infer<typeof created_at>;
 export const CreateEvent = z
   .object({
     agenda: z.union([z.array(EventAgendaItem), z.null()]).optional(),
@@ -4678,6 +4708,12 @@ export const schemas: Record<string, z.ZodType<any>> = {
   UpdateStatement,
   UserProgressDto,
   UpdateUserProgress,
+  EndReason,
+  end_reason,
+  Order,
+  active_seconds,
+  UserActivityDto,
+  PaginatedResults_for_UserActivityDto,
   RecruitmentTargetDto,
   CreateRecruitmentTarget,
   PartialRecruitmentTarget,
@@ -4739,8 +4775,6 @@ export const schemas: Record<string, z.ZodType<any>> = {
   LearnContentPage,
   LearnContentSection,
   LearnContentResponse,
-  Order,
-  created_at,
   CreateEvent,
   EventDto,
   BreakoutSeat,
@@ -5428,17 +5462,17 @@ curl -X POST \
       {
         name: "created_at",
         type: "Query",
-        schema: created_at,
+        schema: active_seconds,
       },
       {
         name: "name",
         type: "Query",
-        schema: created_at,
+        schema: active_seconds,
       },
       {
         name: "start_time",
         type: "Query",
-        schema: created_at,
+        schema: active_seconds,
       },
       {
         name: "capacity_status",
@@ -5547,7 +5581,7 @@ curl -X POST \
       {
         name: "created_at",
         type: "Query",
-        schema: created_at,
+        schema: active_seconds,
       },
       {
         name: "role",
@@ -6344,6 +6378,61 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
     response: WorkflowDto,
   },
   {
+    method: "get",
+    path: "/conversation/:conversation_id/workflow/:workflow_id/activity",
+    alias: "ListUserActivityForWorkflow",
+    description: `List user activity for workflow`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "limit",
+        type: "Query",
+        schema: limit,
+      },
+      {
+        name: "offset",
+        type: "Query",
+        schema: limit,
+      },
+      {
+        name: "activity_changed_after",
+        type: "Query",
+        schema: created_after,
+      },
+      {
+        name: "activity_changed_before",
+        type: "Query",
+        schema: created_after,
+      },
+      {
+        name: "end_reason",
+        type: "Query",
+        schema: end_reason,
+      },
+      {
+        name: "workflow_step_id",
+        type: "Query",
+        schema: created_after,
+      },
+      {
+        name: "active_seconds",
+        type: "Query",
+        schema: active_seconds,
+      },
+      {
+        name: "activity_changed_at",
+        type: "Query",
+        schema: active_seconds,
+      },
+      {
+        name: "started_at",
+        type: "Query",
+        schema: active_seconds,
+      },
+    ],
+    response: PaginatedResults_for_UserActivityDto,
+  },
+  {
     method: "delete",
     path: "/conversation/:conversation_id/workflow/:workflow_id/leave",
     alias: "UnregisterUserForConversationWorkflow",
@@ -6893,12 +6982,12 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
       {
         name: "created_at",
         type: "Query",
-        schema: created_at,
+        schema: active_seconds,
       },
       {
         name: "filename",
         type: "Query",
-        schema: created_at,
+        schema: active_seconds,
       },
       {
         name: "content_type",
@@ -7044,12 +7133,12 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
       {
         name: "created_at",
         type: "Query",
-        schema: created_at,
+        schema: active_seconds,
       },
       {
         name: "name",
         type: "Query",
-        schema: created_at,
+        schema: active_seconds,
       },
       {
         name: "region_id",
@@ -7661,12 +7750,12 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
       {
         name: "created_at",
         type: "Query",
-        schema: created_at,
+        schema: active_seconds,
       },
       {
         name: "name",
         type: "Query",
-        schema: created_at,
+        schema: active_seconds,
       },
       {
         name: "organization_id",
