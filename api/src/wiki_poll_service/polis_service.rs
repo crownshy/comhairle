@@ -320,24 +320,36 @@ impl PolisClient {
         Ok(data)
     }
 
-    pub async fn get_comments(&self, poll_id: &str) -> Result<Vec<PolisComment>, PolisError> {
+    fn moderation_comments_request(
+        &self,
+        poll_id: &str,
+        auth_cookies: &str,
+    ) -> reqwest::RequestBuilder {
         let url = format!(
             "https://{}/api/v3/comments?conversation_id={poll_id}&moderation=true",
             self.base_url
         );
-        let comments: Vec<PolisComment> =
-            self.client
-                .get(url)
-                .send()
-                .await?
-                .json()
-                .await
-                .map_err(|e| {
-                    PolisError::FailedToGetComments(
-                        e.status().unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
-                        e.to_string(),
-                    )
-                })?;
+        self.client.get(url).header(COOKIE, auth_cookies)
+    }
+
+    pub async fn get_comments(
+        &self,
+        poll_id: &str,
+        auth_cookies: &str,
+    ) -> Result<Vec<PolisComment>, PolisError> {
+        let comments: Vec<PolisComment> = self
+            .moderation_comments_request(poll_id, auth_cookies)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await
+            .map_err(|e| {
+                PolisError::FailedToGetComments(
+                    e.status().unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+                    e.to_string(),
+                )
+            })?;
 
         Ok(comments)
     }
@@ -803,17 +815,13 @@ impl WikiPollService for PolisClient {
     async fn get_comments(
         &self,
         poll_id: &str,
+        auth_cookies: &str,
     ) -> Result<Vec<WikiPollComment>, WikiPollServiceError> {
-        let url = format!(
-            "https://{}/api/v3/comments?conversation_id={poll_id}&moderation=true",
-            self.base_url
-        );
-        info!("Attempting to get comments at {url}");
         let comments: Vec<WikiPollComment> = self
-            .client
-            .get(url)
+            .moderation_comments_request(poll_id, auth_cookies)
             .send()
             .await?
+            .error_for_status()?
             .json()
             .await
             .map_err(|e| {
@@ -983,6 +991,22 @@ mod tests {
     use super::*;
     use crate::wiki_poll_service::polis_service::PolisClient;
 
+    #[test]
+    fn moderation_comments_request_includes_admin_session() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let client = PolisClient::new("polis.example.test");
+        let request = client
+            .moderation_comments_request("poll-id", "uid2=4; token2=secret")
+            .build()?;
+
+        assert_eq!(
+            request.url().as_str(),
+            "https://polis.example.test/api/v3/comments?conversation_id=poll-id&moderation=true"
+        );
+        assert_eq!(request.headers()[COOKIE], "uid2=4; token2=secret");
+        Ok(())
+    }
+
     #[tokio::test]
     #[ignore]
     async fn login() -> Result<(), Box<dyn std::error::Error>> {
@@ -1064,7 +1088,7 @@ mod tests {
             .post_seed_comment("test_seed_comment_2", &poll_id, &cookies)
             .await?;
 
-        let _comments = client.get_comments(&poll_id).await?;
+        let _comments = client.get_comments(&poll_id, &cookies).await?;
 
         Ok(())
     }
