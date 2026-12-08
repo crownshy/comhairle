@@ -715,10 +715,7 @@ async fn password_reset_create(
         .custom_claims(claims)
         .duration(chrono::Duration::minutes(15))
         .call()?;
-    let reset_link = format!(
-        "{}/auth/password-reset/update?token={}",
-        state.config.domain, token
-    );
+    let reset_link = format!("{}/update?token={}", state.config.password_reset_url, token);
 
     state
         .mailer
