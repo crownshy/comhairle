@@ -1,11 +1,17 @@
 use std::str::FromStr;
 use std::sync::Arc;
 
-use aide::OperationIo;
+use aide::generate::GenContext;
+use aide::openapi::{
+    self, Operation, Parameter, ParameterData, ParameterSchemaOrContent, QueryStyle,
+};
+use aide::operation::add_parameters;
+use aide::{OperationInput, OperationIo};
 use axum::RequestPartsExt;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use schemars::JsonSchema;
+use schemars::schema::{InstanceType, SchemaObject, StringValidation};
 use sea_query::{Alias, Expr, PostgresQueryBuilder, SelectStatement};
 use sea_query_binder::SqlxBinder;
 use serde::de::DeserializeOwned;
@@ -24,8 +30,61 @@ pub struct Sort {
 /// Custom extractor for getting order parameters
 /// Should be called as OrderParams<T> where T is some
 /// type that has a series of keys and then Option<Order>
-#[derive(OperationIo)]
 pub struct OrderParams<T: DeserializeOwned>(pub T);
+
+impl<T> OperationInput for OrderParams<T>
+where
+    T: DeserializeOwned + JsonSchema,
+{
+    fn operation_input(ctx: &mut GenContext, operation: &mut Operation) {
+        let schema = ctx.schema.subschema_for::<T>().into_object();
+        let fields: Vec<String> = ctx
+            .resolve_schema(&schema)
+            .object
+            .as_ref()
+            .map(|o| o.properties.keys().cloned().collect())
+            .unwrap_or_default();
+
+        let field = fields.join("|");
+        let pair = format!("({field}) (asc|desc)");
+        let sort_schema = SchemaObject {
+            instance_type: Some(InstanceType::String.into()),
+            string: Some(Box::new(StringValidation {
+                pattern: Some(format!("^{pair}(,{pair})*$")),
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+
+        add_parameters(
+            ctx,
+            operation,
+            [Parameter::Query {
+                parameter_data: ParameterData {
+                    name: "sort".into(),
+                    description: Some(format!(
+                        "Comma separated `field asc|desc` pairs. Fields: {}",
+                        fields.join(", ")
+                    )),
+                    required: false,
+                    deprecated: None,
+                    format: ParameterSchemaOrContent::Schema(openapi::SchemaObject {
+                        json_schema: sort_schema.into(),
+                        example: None,
+                        external_docs: None,
+                    }),
+                    example: None,
+                    examples: Default::default(),
+                    explode: None,
+                    extensions: Default::default(),
+                },
+                allow_reserved: false,
+                style: QueryStyle::Form,
+                allow_empty_value: None,
+            }],
+        );
+    }
+}
 
 impl<T> FromRequestParts<Arc<ComhairleState>> for OrderParams<T>
 where
