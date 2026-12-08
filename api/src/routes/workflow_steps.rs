@@ -37,7 +37,7 @@ use crate::routes::workflow_steps::dto::{
     WorkflowStepDto, WorkflowStepWithTranslationsDto,
 };
 use crate::routes::workflows::{SourcePathCtx, WorkflowPathCtx, WorkflowRouterContext};
-use crate::tools::ToolSetup;
+use crate::tools::{ToolImportContext, ToolSetup};
 
 #[derive(Deserialize, JsonSchema, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -424,7 +424,7 @@ async fn export_workflow_step(
     let tool_config = workflow_step
         .tool_config
         .unwrap_or(workflow_step.preview_tool_config);
-    let tool_config_export = tool_config.export_tool().await?;
+    let tool_config_export = tool_config.export_tool(&state).await?;
 
     let content_disposition = HeaderValue::from_str(&format!(
         "attachment; filename=\"workflow-step-{}.json\"",
@@ -432,6 +432,7 @@ async fn export_workflow_step(
     ))?;
 
     let export_step = ExImWorkflowStep {
+        format_version: ExImWorkflowStep::CURRENT_FORMAT_VERSION,
         primary_locale: conversation.primary_locale,
         name: workflow_step.name,
         activation_rule: workflow_step.activation_rule,
@@ -475,11 +476,22 @@ async fn import_workflow_step(
         ));
     }
 
-    let export: ExImWorkflowStep = serde_json::from_slice(&bytes)?;
+    let export = ExImWorkflowStep::parse(&bytes)?;
 
     let conversation = conversation::get_by_id(&state.db, &conversation_id).await?;
     let existing_steps = workflow_step::list(&state.db, &workflow_id).await?;
-    let tool_config = export.preview_tool_config.import_tool(&state).await?;
+    let mut transaction = state.db.begin().await?;
+    let tool_config = {
+        let mut import_context = ToolImportContext {
+            conversation_id,
+            primary_locale: &conversation.primary_locale,
+            db: &mut transaction,
+        };
+        export
+            .preview_tool_config
+            .import_tool(&state, &mut import_context)
+            .await?
+    };
 
     let new_step = CreateWorkflowStep {
         name: export.name,
@@ -494,8 +506,9 @@ async fn import_workflow_step(
         data_protocol: export.data_protocol,
     };
 
-    let workflow_step = workflow_step::create(
+    let workflow_step = workflow_step::create_in_transaction(
         &state,
+        &mut transaction,
         &new_step,
         workflow_id,
         &conversation.primary_locale,
@@ -503,6 +516,7 @@ async fn import_workflow_step(
         conversation.organization_id,
     )
     .await?;
+    transaction.commit().await?;
 
     Ok((StatusCode::CREATED, Json(workflow_step.into())))
 }
