@@ -12,11 +12,10 @@ use tracing::instrument;
 use uuid::Uuid;
 
 use crate::middleware::permissions::{PermissionRequirement, authorize};
-use crate::models::pagination::{PageOptions, PaginatedResults};
+use crate::models::pagination::{OrderParams, PageOptions, PaginatedResults};
 use crate::models::permissions::ConversationResource;
 use crate::models::permissions::conversation::Action;
 use crate::models::user_activity::{self, UserActivityFilterOptions, UserActivityOrderOptions};
-use crate::models::workflow;
 use crate::routes::auth::RequiredUser;
 use crate::{ComhairleError, ComhairleState};
 
@@ -25,16 +24,10 @@ async fn list_user_activity_for_workflow(
     State(state): State<Arc<ComhairleState>>,
     Query(page_options): Query<PageOptions>,
     Query(filter_options): Query<UserActivityFilterOptions>,
-    Query(order_options): Query<UserActivityOrderOptions>,
-    Path((conversation_id, workflow_id)): Path<(Uuid, Uuid)>,
+    OrderParams(order_options): OrderParams<UserActivityOrderOptions>,
+    Path((_, workflow_id)): Path<(Uuid, Uuid)>,
     RequiredUser(_user): RequiredUser,
 ) -> Result<(StatusCode, Json<PaginatedResults<UserActivityDto>>), ComhairleError> {
-    let workflow = workflow::get_by_id(&state.db, &workflow_id).await?;
-
-    if workflow.conversation_id != Some(conversation_id) {
-        return Err(ComhairleError::ResourceNotFound("Workflow".to_string()));
-    }
-
     let results = user_activity::list_for_workflow(
         &state.db,
         workflow_id,
@@ -54,6 +47,7 @@ pub fn router() -> ApiRouter<Arc<ComhairleState>> {
             op.id("ListUserActivityForWorkflow")
                 .summary("List user activity for workflow")
                 .description("List user activity for workflow")
+                .security_requirement("JWT")
                 .response::<200, Json<PaginatedResults<UserActivityDto>>>()
         })
         .route_layer(from_fn_with_state(

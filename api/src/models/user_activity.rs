@@ -362,6 +362,7 @@ pub struct UserActivityOrderOptions {
     pub started_at: Option<Order>,
     pub activity_changed_at: Option<Order>,
     pub active_seconds: Option<Order>,
+    pub user_id: Option<Order>,
 }
 
 impl UserActivityOrderOptions {
@@ -386,6 +387,14 @@ impl UserActivityOrderOptions {
             query = query
                 .order_by(
                     (UserActivityIden::Table, UserActivityIden::ActiveSeconds),
+                    order.into(),
+                )
+                .to_owned();
+        }
+        if let Some(order) = &self.user_id {
+            query = query
+                .order_by(
+                    (UserActivityIden::Table, UserActivityIden::UserId),
                     order.into(),
                 )
                 .to_owned();

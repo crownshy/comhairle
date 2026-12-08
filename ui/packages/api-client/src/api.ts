@@ -3106,6 +3106,7 @@ export const UpdateStatement = z
 export type UpdateStatement = z.infer<typeof UpdateStatement>;
 export const UserProgressDto = z
   .object({
+    createdAt: z.string().datetime({ offset: true }),
     id: z.string().uuid(),
     permissionToShareWithOrganizers: z.boolean(),
     status: ProgressStatus,
@@ -3114,6 +3115,14 @@ export const UserProgressDto = z
   })
   .passthrough();
 export type UserProgressDto = z.infer<typeof UserProgressDto>;
+export const status__2 = z.union([ProgressStatus, z.null()]).optional();
+export type status__2 = z.infer<typeof status__2>;
+export const PaginatedResults_for_UserProgressDto = z
+  .object({ records: z.array(UserProgressDto), total: z.number().int() })
+  .passthrough();
+export type PaginatedResults_for_UserProgressDto = z.infer<
+  typeof PaginatedResults_for_UserProgressDto
+>;
 export const UpdateUserProgress = z
   .object({
     permission_to_share_with_organizers: z.union([z.boolean(), z.null()]),
@@ -3135,10 +3144,6 @@ export const EndReason = z.enum([
 export type EndReason = z.infer<typeof EndReason>;
 export const end_reason = z.union([EndReason, z.null()]).optional();
 export type end_reason = z.infer<typeof end_reason>;
-export const Order = z.enum(["asc", "desc"]);
-export type Order = z.infer<typeof Order>;
-export const active_seconds = z.union([Order, z.null()]).optional();
-export type active_seconds = z.infer<typeof active_seconds>;
 export const UserActivityDto = z
   .object({
     activeSeconds: z.number().int(),
@@ -3623,6 +3628,10 @@ export const LearnContentResponse = z
   .object({ sections: z.array(LearnContentSection) })
   .passthrough();
 export type LearnContentResponse = z.infer<typeof LearnContentResponse>;
+export const Order = z.enum(["asc", "desc"]);
+export type Order = z.infer<typeof Order>;
+export const created_at = z.union([Order, z.null()]).optional();
+export type created_at = z.infer<typeof created_at>;
 export const CreateEvent = z
   .object({
     agenda: z.union([z.array(EventAgendaItem), z.null()]).optional(),
@@ -4707,11 +4716,11 @@ export const schemas: Record<string, z.ZodType<any>> = {
   CreateStatement,
   UpdateStatement,
   UserProgressDto,
+  status__2,
+  PaginatedResults_for_UserProgressDto,
   UpdateUserProgress,
   EndReason,
   end_reason,
-  Order,
-  active_seconds,
   UserActivityDto,
   PaginatedResults_for_UserActivityDto,
   RecruitmentTargetDto,
@@ -4775,6 +4784,8 @@ export const schemas: Record<string, z.ZodType<any>> = {
   LearnContentPage,
   LearnContentSection,
   LearnContentResponse,
+  Order,
+  created_at,
   CreateEvent,
   EventDto,
   BreakoutSeat,
@@ -5462,17 +5473,17 @@ curl -X POST \
       {
         name: "created_at",
         type: "Query",
-        schema: active_seconds,
+        schema: created_at,
       },
       {
         name: "name",
         type: "Query",
-        schema: active_seconds,
+        schema: created_at,
       },
       {
         name: "start_time",
         type: "Query",
-        schema: active_seconds,
+        schema: created_at,
       },
       {
         name: "capacity_status",
@@ -5581,7 +5592,7 @@ curl -X POST \
       {
         name: "created_at",
         type: "Query",
-        schema: active_seconds,
+        schema: created_at,
       },
       {
         name: "role",
@@ -6414,21 +6425,6 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
         type: "Query",
         schema: created_after,
       },
-      {
-        name: "active_seconds",
-        type: "Query",
-        schema: active_seconds,
-      },
-      {
-        name: "activity_changed_at",
-        type: "Query",
-        schema: active_seconds,
-      },
-      {
-        name: "started_at",
-        type: "Query",
-        schema: active_seconds,
-      },
     ],
     response: PaginatedResults_for_UserActivityDto,
   },
@@ -6464,6 +6460,7 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
     method: "get",
     path: "/conversation/:conversation_id/workflow/:workflow_id/progress",
     alias: "GetUserProgress",
+    description: `Get the user&#x27;s progress on this workflow`,
     requestFormat: "json",
     response: z.array(UserProgressDto),
   },
@@ -6480,6 +6477,31 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
       },
     ],
     response: UserProgressDto,
+  },
+  {
+    method: "get",
+    path: "/conversation/:conversation_id/workflow/:workflow_id/progress/participants",
+    alias: "ListUserProgress",
+    description: `List all user_progress on this workflow`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "limit",
+        type: "Query",
+        schema: limit,
+      },
+      {
+        name: "offset",
+        type: "Query",
+        schema: limit,
+      },
+      {
+        name: "status",
+        type: "Query",
+        schema: status__2,
+      },
+    ],
+    response: PaginatedResults_for_UserProgressDto,
   },
   {
     method: "get",
@@ -6982,12 +7004,12 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
       {
         name: "created_at",
         type: "Query",
-        schema: active_seconds,
+        schema: created_at,
       },
       {
         name: "filename",
         type: "Query",
-        schema: active_seconds,
+        schema: created_at,
       },
       {
         name: "content_type",
@@ -7133,12 +7155,12 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
       {
         name: "created_at",
         type: "Query",
-        schema: active_seconds,
+        schema: created_at,
       },
       {
         name: "name",
         type: "Query",
-        schema: active_seconds,
+        schema: created_at,
       },
       {
         name: "region_id",
@@ -7750,12 +7772,12 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
       {
         name: "created_at",
         type: "Query",
-        schema: active_seconds,
+        schema: created_at,
       },
       {
         name: "name",
         type: "Query",
-        schema: active_seconds,
+        schema: created_at,
       },
       {
         name: "organization_id",
