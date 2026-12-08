@@ -2964,7 +2964,19 @@ export const PartialWorkflowStep = z
   .passthrough();
 export type PartialWorkflowStep = z.infer<typeof PartialWorkflowStep>;
 export const ToolExIm = z.union([
-  z.object({ type: z.literal("polis") }).passthrough(),
+  z
+    .object({
+      description: z.union([z.string(), z.null()]).optional(),
+      notify_moderators: z.boolean(),
+      required_votes: z.union([z.number(), z.null()]).optional(),
+      seed_statements: z.array(z.string()),
+      show_onboarding: z.boolean(),
+      show_remaining_statements: z.boolean(),
+      strict_moderation: z.union([z.boolean(), z.null()]).optional(),
+      topic: z.union([z.string(), z.null()]).optional(),
+      type: z.literal("polis"),
+    })
+    .passthrough(),
   z
     .object({
       fields: z.array(FormField),
@@ -2987,6 +2999,7 @@ export const ExImWorkflowStep = z
     can_revisit: z.boolean(),
     data_protocol: z.union([z.string(), z.null()]).optional(),
     description: z.string(),
+    format_version: z.number().int().gte(0),
     is_offline: z.boolean(),
     name: z.string(),
     preview_tool_config: ToolExIm,

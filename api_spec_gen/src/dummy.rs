@@ -260,6 +260,7 @@ impl wiki_poll_service::WikiPollService for DummyWikiPollService {
     async fn get_comments(
         &self,
         _poll_id: &str,
+        _auth_cookies: &str,
     ) -> Result<Vec<WikiPollComment>, WikiPollServiceError> {
         todo!()
     }

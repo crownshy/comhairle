@@ -18,7 +18,7 @@ use crate::models::workflow_step::LocalizedWorkflowStep;
 use crate::models::{permissions, users, workflow, workflow_step};
 use crate::tools::ToolConfig;
 use crate::tools::polis::PolisToolConfig;
-use crate::wiki_poll_service::ModerationStatus;
+use crate::wiki_poll_service::{ModerationStatus, WikiPollLogin};
 
 #[derive(Serialize, Deserialize, Debug, Default)]
 pub struct WikiPollModerationNotifyRequest;
@@ -125,9 +125,19 @@ pub async fn send_wiki_poll_moderation_notify_emails(
         }
 
         let mut pending_count = 0;
+        let auth_cookies = state
+            .wiki_poll_service
+            .login(&WikiPollLogin {
+                email: config.admin_user.clone(),
+                password: config.admin_password.clone(),
+            })
+            .await
+            .map_err(|e| WorkerServiceError::WikiPollServiceError(e.to_string()))
+            .ok_or_record_failure(&req.job_id, &state.db)
+            .await?;
         let comments = state
             .wiki_poll_service
-            .get_comments(&config.poll_id)
+            .get_comments(&config.poll_id, &auth_cookies)
             .await
             .map_err(|e| WorkerServiceError::WikiPollServiceError(e.to_string()))
             .ok_or_record_failure(&req.job_id, &state.db)
@@ -257,4 +267,105 @@ async fn collect_moderator_emails(
     }
 
     Ok(emails)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+
+    use hyper::StatusCode;
+    use serde_json::json;
+
+    use super::*;
+    use crate::models::model_test_helpers::{
+        get_random_workflow_id, setup_app_and_session_with_state,
+    };
+    use crate::test_helpers::{extract, polis_tool_config, test_state};
+    use crate::wiki_poll_service::{
+        MockWikiPollService, WikiPoll, WikiPollComment, WikiPollService,
+    };
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn notifications_fetch_comments_with_poll_admin_session(
+        pool: PgPool,
+    ) -> std::result::Result<(), Box<dyn Error>> {
+        let mut service = MockWikiPollService::new();
+        service.expect_create_random_admin_user().returning(|| {
+            Box::pin(async { Ok(("owner@example.test".to_string(), "password".to_string())) })
+        });
+        service.expect_login().times(2).returning(|login| {
+            assert_eq!(login.email, "owner@example.test");
+            assert_eq!(login.password, "password");
+            Box::pin(async { Ok("poll-cookie".to_string()) })
+        });
+        service
+            .expect_create_poll()
+            .returning(|_| Box::pin(async { Ok("poll-id".to_string()) }));
+        service
+            .expect_update_poll_config()
+            .returning(|_, _, _| Box::pin(async { Ok(WikiPoll::default()) }));
+        service
+            .expect_get_comments()
+            .times(1)
+            .returning(|poll_id, cookie| {
+                assert_eq!(poll_id, "poll-id");
+                assert_eq!(cookie, "poll-cookie");
+                Box::pin(async {
+                    Ok(vec![WikiPollComment {
+                        moderation: 0,
+                        ..Default::default()
+                    }])
+                })
+            });
+
+        let state = Arc::new(
+            test_state()
+                .db(pool.clone())
+                .wiki_poll_service(Arc::new(service) as Arc<dyn WikiPollService>)
+                .call()?,
+        );
+        let (app, mut session) = setup_app_and_session_with_state(state.clone()).await?;
+        let (_, conversation, _) = session.create_random_conversation(&app).await?;
+        let conversation_id = Uuid::parse_str(&extract::<String>("id", &conversation))?;
+        let workflow_id = get_random_workflow_id(&app, &mut session, &conversation_id).await?;
+        let (status, step, _) = session
+            .create_workflow_step(
+                &app,
+                &conversation_id.to_string(),
+                &workflow_id.to_string(),
+                json!({
+                    "name": "Poll step",
+                    "step_order": 1,
+                    "activation_rule": "manual",
+                    "description": "A poll",
+                    "is_offline": false,
+                    "required": true,
+                    "tool_setup": polis_tool_config(),
+                }),
+            )
+            .await?;
+        assert_eq!(status, StatusCode::CREATED, "{step}");
+
+        let conversation = conversation::get_localised_by_id(&pool, &conversation_id, "en").await?;
+        let job = job::create(&pool, CreateJob::default()).await?;
+        send_wiki_poll_moderation_notify_emails(
+            SendWikiPollModerationNotifyJob {
+                job_id: job.id,
+                conversation,
+            },
+            Data::new(state),
+        )
+        .await?;
+
+        let message: String =
+            sqlx::query_scalar("SELECT completion_message FROM job WHERE id = $1")
+                .bind(job.id)
+                .fetch_one(&pool)
+                .await?;
+        assert_eq!(
+            message,
+            "Completed job sending moderation notification emails, exiting."
+        );
+        Ok(())
+    }
 }
