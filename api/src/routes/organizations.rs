@@ -264,7 +264,7 @@ async fn add_member(
             })
             .duration(chrono::Duration::hours(24))
             .call()?;
-        let reset_link = format!("{}/update?token={}", state.config.password_reset_url, token);
+        let reset_link = format!("{}?token={}", state.config.password_reset_url, token);
         emailed = state
             .mailer
             .send_user_account_created_email(

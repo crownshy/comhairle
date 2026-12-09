@@ -49,7 +49,7 @@ pub fn load() -> Result<ComhairleConfig, ComhairleError> {
 
     config_builder = config_builder.set_default(
         "password_reset_url",
-        format!("{}/auth/password-reset", domain),
+        format!("{}/auth/password-reset/update", domain),
     )?;
 
     let built_config = config_builder.build_cloned()?;
