@@ -12,6 +12,25 @@ pub use crate::translation_service::config::TranslatorConfig;
 use crate::websockets::config::WebsocketConfig;
 pub use crate::worker_service::config::WorkerConfig;
 
+fn get_password_reset_url(
+    domain: String,
+    password_reset_url_raw: String,
+) -> Result<Url, ParseError> {
+    let domain_url = Url::parse(&domain)?;
+
+    match Url::options()
+        .base_url(Some(&domain_url))
+        .parse(&password_reset_url_raw)
+    {
+        Ok(url) => Ok(url),
+        Err(ParseError::RelativeUrlWithoutBase) => Ok(Url::parse(&format!(
+            "{}{}",
+            domain, password_reset_url_raw
+        ))?),
+        Err(e) => return Err(e.into()),
+    }
+}
+
 pub fn load() -> Result<ComhairleConfig, ComhairleError> {
     let mut config_builder = Config::builder()
         .add_source(
@@ -26,9 +45,7 @@ pub fn load() -> Result<ComhairleConfig, ComhairleError> {
         .set_default("domain", "http://localhost:5173")?;
 
     let built_config = config_builder.build_cloned()?;
-
     let domain = built_config.get_string("domain")?;
-    let domain_url = Url::parse(&domain)?;
 
     config_builder = config_builder.set_default(
         "password_reset_url",
@@ -36,21 +53,12 @@ pub fn load() -> Result<ComhairleConfig, ComhairleError> {
     )?;
 
     let built_config = config_builder.build_cloned()?;
-
     let password_reset_url_raw = built_config.get_string("password_reset_url")?;
 
-    let url = match Url::options()
-        .base_url(Some(&domain_url))
-        .parse(&password_reset_url_raw)
-    {
-        Ok(url) => url,
-        Err(ParseError::RelativeUrlWithoutBase) => {
-            Url::parse(&format!("{}{}", domain, password_reset_url_raw))?
-        }
-        Err(e) => return Err(e.into()),
-    };
-
-    config_builder = config_builder.set_override("password_reset_url", url.as_str())?;
+    config_builder = config_builder.set_override(
+        "password_reset_url",
+        get_password_reset_url(domain, password_reset_url_raw)?.as_str(),
+    )?;
 
     let config = config_builder
         .set_default(
@@ -157,4 +165,31 @@ pub struct ComhairleConfig {
     pub categorization_service: Option<CategorizationConfig>,
     pub bulk_storage_service: Option<BulkStorageServiceConfig>,
     pub websocket_service: Option<WebsocketConfig>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn should_set_relative_password_reset_url() {
+        let url = get_password_reset_url(
+            String::from("http://localhost:5173"),
+            String::from("/set-password"),
+        )
+        .unwrap();
+
+        assert_eq!(url.as_str(), "http://localhost:5173/set-password");
+    }
+
+    #[test]
+    fn should_set_absolute_password_reset_url() {
+        let url = get_password_reset_url(
+            String::from("http://localhost:5173"),
+            String::from("https://stage.comhairle.com/update-password"),
+        )
+        .unwrap();
+
+        assert_eq!(url.as_str(), "https://stage.comhairle.com/update-password");
+    }
 }
