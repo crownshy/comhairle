@@ -11,12 +11,12 @@ Everything on the page is sample data from `sampleMonitorData.ts`. Links go to t
 
 Four tabs. The active tab is kept in `?tab=` with shallow routing (`replaceState`), so a refresh or shared link opens the same tab without reloading data. "Updated 2 minutes ago" sits beside the tabs on every tab.
 
-| Tab             | Components, top to bottom                                                                                                                                                                                                                         |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **At a glance** | `FirstVisitHint` · `ParticipationFlow` (recruited → joined → completed) · three `QuestionCard`s: Working (completion rate per step, typical time to complete), Recruitment (`TargetSparkline`), Reach (`ReachMini`) · `FollowUpActions` (exports) |
-| **Live pulse**  | `ActionHint` (biggest drop-off) · `MonitorStatsBar` · `TodayJourneys` + `JourneyDetail` · `ActivityHeatmap`                                                                                                                                       |
-| **Journey**     | `ActionHint` (people inactive 3+ days) · `StepFunnel`                                                                                                                                                                                             |
-| **Recruitment** | `RepresentationHint` · `RecruitmentTarget` + `EditTargetDialog` · `RepresentationBars` · `SignupsOverTimeChart` · `RecruitmentChannels`                                                                                                           |
+| Tab             | Components, top to bottom                                                                                                                                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **At a glance** | `FirstVisitHint` · `MonitorStatsBar` (joined → completed) · three `QuestionCard`s: Working (completion rate per step, typical time to complete), Recruitment (`TargetSparkline`), Reach (`ReachMini`) · `FollowUpActions` (exports) |
+| **Live pulse**  | `ActionHint` (biggest drop-off) · `MonitorStatsBar` · `TodayJourneys` + `JourneyDetail` · `ActivityHeatmap`                                                                                                                         |
+| **Journey**     | `ActionHint` (people inactive 3+ days) · `StepFunnel`                                                                                                                                                                               |
+| **Recruitment** | `RepresentationHint` · `RecruitmentTarget` + `EditTargetDialog` · `RepresentationBars` · `SignupsOverTimeChart` · `RecruitmentChannels`                                                                                             |
 
 Shared pieces:
 
