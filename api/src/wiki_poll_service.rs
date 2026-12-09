@@ -80,6 +80,7 @@ pub trait WikiPollService: Send + Sync {
     async fn get_comments(
         &self,
         poll_id: &str,
+        auth_cookies: &str,
     ) -> Result<Vec<WikiPollComment>, WikiPollServiceError>;
 
     async fn get_xids(
@@ -230,7 +231,7 @@ impl MockWikiPollService {
         wiki_poll_service
             .expect_create_poll()
             .returning(|_| Box::pin(async move { Ok("test_poll_id".to_string()) }));
-        wiki_poll_service.expect_get_comments().returning(|_| {
+        wiki_poll_service.expect_get_comments().returning(|_, _| {
             Box::pin(async move {
                 Ok(vec![WikiPollComment {
                     ..Default::default()
