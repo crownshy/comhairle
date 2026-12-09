@@ -27,7 +27,7 @@ fn get_password_reset_url(
             "{}{}",
             domain, password_reset_url_raw
         ))?),
-        Err(e) => return Err(e.into()),
+        Err(e) => Err(e),
     }
 }
 
