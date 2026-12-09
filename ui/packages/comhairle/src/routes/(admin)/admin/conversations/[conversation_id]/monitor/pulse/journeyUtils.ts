@@ -1,5 +1,11 @@
 import { PLATFORM_TIME_ZONE, utcTimeToLocal } from '$lib/utils/date-time';
+<<<<<<<< HEAD:ui/packages/comhairle/src/routes/(admin)/admin/conversations/[conversation_id]/monitor/pulse/journeyUtils.ts
 import type { JourneyStepVisit, ParticipantJourney } from './buildLivePulse';
+|||||||| parent of 05407a44b (2125 refactoring based on PR feedback for monitor live pulse hookup):ui/packages/comhairle/src/routes/(admin)/admin/conversations/[conversation_id]/monitor/journeyStyles.ts
+import type { JourneyStepVisit, ParticipantJourney } from './pulse/buildLivePulse';
+========
+import type { JourneyStepVisit, ParticipantJourney } from './buildLivePulse
+>>>>>>>> 05407a44b (2125 refactoring based on PR feedback for monitor live pulse hookup):ui/packages/comhairle/src/routes/(admin)/admin/conversations/[conversation_id]/monitor/journeyStyles.ts
 
 /** Shared by the journey bars and the selected-journey detail so their colours always match. */
 
