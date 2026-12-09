@@ -253,9 +253,11 @@ impl LocalizedWorkflowStepWithProgress {
 /// into another conversation.
 ///
 /// IDs, credentials and anything recreated on import (such as `step_order`) are left
-/// out. Translatable fields hold the text for `primary_locale` only.
+/// out. Translatable fields hold the text for `primary_locale` only. The format version
+/// is checked before any tool resources are created during import.
 #[derive(Serialize, Deserialize, JsonSchema, Debug)]
 pub struct ExImWorkflowStep {
+    pub format_version: u32,
     pub primary_locale: String,
     #[schemars(example = "example_localized_text")]
     pub name: String,
@@ -268,4 +270,70 @@ pub struct ExImWorkflowStep {
     pub preview_tool_config: ToolExIm,
     pub request_user_share_permission: bool,
     pub data_protocol: Option<String>,
+}
+
+impl ExImWorkflowStep {
+    pub const CURRENT_FORMAT_VERSION: u32 = 1;
+
+    pub fn parse(bytes: &[u8]) -> Result<Self, crate::error::ComhairleError> {
+        let value: serde_json::Value = serde_json::from_slice(bytes)?;
+        let format_version = value
+            .get("format_version")
+            .and_then(serde_json::Value::as_u64);
+
+        if format_version != Some(Self::CURRENT_FORMAT_VERSION.into()) {
+            return Err(crate::error::ComhairleError::BadRequest(format!(
+                "Unsupported workflow step export format version: {}",
+                format_version.map_or_else(
+                    || "missing or invalid".to_string(),
+                    |version| version.to_string()
+                )
+            )));
+        }
+
+        Ok(serde_json::from_value(value)?)
+    }
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::ExImWorkflowStep;
+    use crate::error::ComhairleError;
+
+    #[test]
+    fn workflow_step_export_rejects_missing_or_unsupported_format_version() {
+        for export in [
+            serde_json::json!({}),
+            serde_json::json!({"format_version": 2}),
+            serde_json::json!({"format_version": "1"}),
+        ] {
+            assert!(matches!(
+                ExImWorkflowStep::parse(export.to_string().as_bytes()),
+                Err(ComhairleError::BadRequest(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn workflow_step_export_accepts_current_format_version() {
+        let export = serde_json::json!({
+            "format_version": 1,
+            "primary_locale": "en",
+            "name": "Step",
+            "activation_rule": "manual",
+            "description": "",
+            "is_offline": false,
+            "required": true,
+            "can_revisit": false,
+            "preview_tool_config": {
+                "type": "heyform",
+                "fields": [],
+                "logics": null
+            },
+            "request_user_share_permission": false,
+            "data_protocol": null
+        });
+
+        assert!(ExImWorkflowStep::parse(export.to_string().as_bytes()).is_ok());
+    }
 }

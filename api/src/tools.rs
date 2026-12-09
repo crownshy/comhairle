@@ -113,16 +113,27 @@ pub trait ToolImpl: Send + Sync + 'static {
 
     /// Build the portable form of this tool for export. May read from the remote
     /// service, but must not create anything; new resources are created on import.
-    async fn export_tool(config: &Self::Config) -> Result<Self::ExportImport, ComhairleError>;
+    async fn export_tool(
+        config: &Self::Config,
+        state: &Arc<ComhairleState>,
+    ) -> Result<Self::ExportImport, ComhairleError>;
 
     /// Build new config an associated resources from export form of this tool.
     async fn import_tool(
         config: &Self::ExportImport,
         state: &Arc<ComhairleState>,
+        context: &mut ToolImportContext<'_>,
     ) -> Result<Self::Config, ComhairleError>;
 
     /// Sanitize config by removing sensitive data
     fn sanitize(config: Self::Config) -> Self::Config;
+}
+
+/// Target conversation and transaction for creating imported content.
+pub struct ToolImportContext<'a> {
+    pub conversation_id: Uuid,
+    pub primary_locale: &'a str,
+    pub db: &'a mut sqlx::PgConnection,
 }
 
 /// Trait for sync operations that can be dispatched via enum_dispatch
@@ -286,34 +297,37 @@ impl ToolConfig {
         }
     }
 
-    pub async fn export_tool(&self) -> Result<ToolExIm, ComhairleError> {
+    pub async fn export_tool(
+        &self,
+        state: &Arc<ComhairleState>,
+    ) -> Result<ToolExIm, ComhairleError> {
         match self {
             ToolConfig::Polis(config) => Ok(ToolExIm::Polis(
-                polis::PolisTool::export_tool(config).await?,
+                polis::PolisTool::export_tool(config, state).await?,
             )),
             ToolConfig::Learn(config) => Ok(ToolExIm::Learn(
-                learn::LearnTool::export_tool(config).await?,
+                learn::LearnTool::export_tool(config, state).await?,
             )),
             ToolConfig::HeyForm(config) => Ok(ToolExIm::HeyForm(
-                heyform::HeyFormTool::export_tool(config).await?,
+                heyform::HeyFormTool::export_tool(config, state).await?,
             )),
             ToolConfig::Stories(config) => Ok(ToolExIm::Stories(
-                stories::StoriesTool::export_tool(config).await?,
+                stories::StoriesTool::export_tool(config, state).await?,
             )),
             ToolConfig::ElicitationBot(config) => Ok(ToolExIm::ElicitationBot(
-                elicitation_bot::ElicitationBotTool::export_tool(config).await?,
+                elicitation_bot::ElicitationBotTool::export_tool(config, state).await?,
             )),
             ToolConfig::Prioritization(config) => Ok(ToolExIm::Prioritization(
-                prioritization::PrioritizationTool::export_tool(config).await?,
+                prioritization::PrioritizationTool::export_tool(config, state).await?,
             )),
             ToolConfig::ThinkingSpace(config) => Ok(ToolExIm::ThinkingSpace(
-                thinking_space::ThinkingSpaceTool::export_tool(config).await?,
+                thinking_space::ThinkingSpaceTool::export_tool(config, state).await?,
             )),
             ToolConfig::DemographicQuestion(config) => Ok(ToolExIm::DemographicQuestion(
-                demographics::DemographicQuestionTool::export_tool(config).await?,
+                demographics::DemographicQuestionTool::export_tool(config, state).await?,
             )),
             ToolConfig::DemographicForm(config) => Ok(ToolExIm::DemographicForm(
-                demographics::DemographicFormTool::export_tool(config).await?,
+                demographics::DemographicFormTool::export_tool(config, state).await?,
             )),
         }
     }
@@ -421,42 +435,43 @@ impl ToolExIm {
     pub async fn import_tool(
         &self,
         state: &Arc<ComhairleState>,
+        context: &mut ToolImportContext<'_>,
     ) -> Result<ToolConfig, ComhairleError> {
         match self {
-            ToolExIm::Polis(export) => polis::PolisTool::import_tool(export, state)
+            ToolExIm::Polis(export) => polis::PolisTool::import_tool(export, state, context)
                 .await
                 .map(ToolConfig::Polis),
-            ToolExIm::Learn(export) => learn::LearnTool::import_tool(export, state)
+            ToolExIm::Learn(export) => learn::LearnTool::import_tool(export, state, context)
                 .await
                 .map(ToolConfig::Learn),
-            ToolExIm::HeyForm(export) => heyform::HeyFormTool::import_tool(export, state)
+            ToolExIm::HeyForm(export) => heyform::HeyFormTool::import_tool(export, state, context)
                 .await
                 .map(ToolConfig::HeyForm),
-            ToolExIm::Stories(export) => stories::StoriesTool::import_tool(export, state)
+            ToolExIm::Stories(export) => stories::StoriesTool::import_tool(export, state, context)
                 .await
                 .map(ToolConfig::Stories),
             ToolExIm::ElicitationBot(export) => {
-                elicitation_bot::ElicitationBotTool::import_tool(export, state)
+                elicitation_bot::ElicitationBotTool::import_tool(export, state, context)
                     .await
                     .map(ToolConfig::ElicitationBot)
             }
             ToolExIm::Prioritization(export) => {
-                prioritization::PrioritizationTool::import_tool(export, state)
+                prioritization::PrioritizationTool::import_tool(export, state, context)
                     .await
                     .map(ToolConfig::Prioritization)
             }
             ToolExIm::ThinkingSpace(export) => {
-                thinking_space::ThinkingSpaceTool::import_tool(export, state)
+                thinking_space::ThinkingSpaceTool::import_tool(export, state, context)
                     .await
                     .map(ToolConfig::ThinkingSpace)
             }
             ToolExIm::DemographicQuestion(export) => {
-                demographics::DemographicQuestionTool::import_tool(export, state)
+                demographics::DemographicQuestionTool::import_tool(export, state, context)
                     .await
                     .map(ToolConfig::DemographicQuestion)
             }
             ToolExIm::DemographicForm(export) => {
-                demographics::DemographicFormTool::import_tool(export, state)
+                demographics::DemographicFormTool::import_tool(export, state, context)
                     .await
                     .map(ToolConfig::DemographicForm)
             }
