@@ -5,7 +5,10 @@
 	import Smile from '@lucide/svelte/icons/smile';
 	import JourneyDetail from './JourneyDetail.svelte';
 	import { segmentClass } from './journeyStyles';
-	import type { ParticipantJourney, StepProgress } from './sampleMonitorData';
+	import type { StepProgress } from './monitorUtils';
+	import { durationLabel } from './monitorUtils';
+	import type { ParticipantJourney } from './pulse/buildLivePulse';
+	import { clipUserId } from './pulse/buildLivePulse';
 
 	type Props = {
 		steps: StepProgress[];
@@ -14,24 +17,29 @@
 
 	let { steps, journeys }: Props = $props();
 
+	function lastActive(journey: ParticipantJourney) {
+		return journey.stepVisits.reduce((latest, visit) => {
+			const lastActiveAt = visit.lastActiveAt ?? '';
+			return lastActiveAt > latest ? lastActiveAt : latest;
+		}, '');
+	}
+
+	function compareMostRecent(a: ParticipantJourney, b: ParticipantJourney) {
+		return lastActive(b).localeCompare(lastActive(a));
+	}
+
 	/** Latest journeys first; earlier ones are further down the scrolling list. */
-	let ordered = $derived(
-		[...journeys].sort((a, b) =>
-			(b.visits[0]?.startedAt ?? '').localeCompare(a.visits[0]?.startedAt ?? '')
-		)
-	);
-	let selectedCode = $state(
-		[...journeys].sort((a, b) =>
-			(b.visits[0]?.startedAt ?? '').localeCompare(a.visits[0]?.startedAt ?? '')
-		)[0]?.code ?? ''
+	let ordered = $derived([...journeys].sort((a, b) => compareMostRecent(a, b)));
+	let selectedUserId = $state(
+		[...journeys].sort((a, b) => compareMostRecent(a, b))[0]?.userId ?? ''
 	);
 	let selected = $derived(
-		journeys.find((journey) => journey.code === selectedCode) ?? journeys[0]
+		journeys.find((journey) => journey.userId === selectedUserId) ?? journeys[0]
 	);
 	let selectedIndex = $derived(
 		Math.max(
 			0,
-			ordered.findIndex((journey) => journey.code === selectedCode)
+			ordered.findIndex((journey) => journey.userId === selectedUserId)
 		)
 	);
 
@@ -41,22 +49,22 @@
 	let scrollToSelected = false;
 
 	function stepTo(index: number) {
-		selectedCode = ordered[index].code;
+		selectedUserId = ordered[index].userId;
 		scrollToSelected = true;
 	}
 
 	$effect(() => {
-		const code = selectedCode;
+		const code = selectedUserId;
 		if (!scrollToSelected || !listElement) return;
 		scrollToSelected = false;
-		const row = listElement.querySelector<HTMLElement>(`[data-code="${code}"]`);
+		const row = listElement.querySelector<HTMLElement>(`[data-code="${clipUserId(code)}"]`);
 		if (!row) return;
 		const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		listElement.scrollTo({ top: row.offsetTop, behavior: reduceMotion ? 'auto' : 'smooth' });
 	});
 
-	function totalMinutes(journey: ParticipantJourney): number {
-		return journey.visits.reduce((sum, visit) => sum + visit.minutes, 0);
+	function totalSeconds(journey: ParticipantJourney): number {
+		return journey.stepVisits.reduce((sum, visit) => sum + visit.activeSeconds, 0);
 	}
 
 	/**
@@ -64,18 +72,18 @@
 	 * over), so a longer bar means more time spent today.
 	 */
 	const SCALE_MINUTES = 20;
-	let longest = $derived(Math.max(SCALE_MINUTES, ...journeys.map(totalMinutes)));
+	let longest = $derived(Math.max(SCALE_MINUTES * 60, ...journeys.map(totalSeconds)));
 
 	function outcome(journey: ParticipantJourney): {
 		label: string;
 		tone: string;
 		face: 'happy' | 'sad' | null;
 	} {
-		const visits = journey.visits;
+		const visits = journey.stepVisits;
 		if (visits.some((visit) => visit.status === 'left')) {
 			const leftAt = visits.findIndex((visit) => visit.status === 'left');
 			return {
-				label: `Left at ${steps[leftAt].shortName}`,
+				label: `Left at ${steps[leftAt].name}`,
 				tone: 'text-amber-600 font-semibold',
 				face: 'sad'
 			};
@@ -105,7 +113,7 @@
 				<JourneyDetail
 					journey={selected}
 					{steps}
-					scaleMinutes={longest}
+					scaleSeconds={longest}
 					position={selectedIndex + 1}
 					count={ordered.length}
 					onPrevious={selectedIndex > 0 ? () => stepTo(selectedIndex - 1) : undefined}
@@ -138,31 +146,33 @@
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<ul
 			bind:this={listElement}
-			class="relative -mx-1 flex max-h-[17.5rem] flex-col gap-1 overflow-y-auto px-1"
+			class="relative -mx-1 flex max-h-70 flex-col gap-1 overflow-y-auto px-1"
 			aria-label="Participants today, latest first"
 			tabindex="0"
 		>
-			{#each ordered as journey (journey.code)}
+			{#each ordered as journey (journey.userId)}
 				{@const result = outcome(journey)}
-				{@const isSelected = journey.code === selectedCode}
-				<li data-code={journey.code}>
+				{@const isSelected = journey.userId === selectedUserId}
+				<li data-code={clipUserId(journey.userId)}>
 					<button
 						type="button"
 						aria-pressed={isSelected}
-						onclick={() => (selectedCode = journey.code)}
+						onclick={() => (selectedUserId = journey.userId)}
 						class={cn(
 							'grid w-full grid-cols-[4.5rem_minmax(0,1fr)_12rem] items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-300 motion-reduce:transition-none',
 							isSelected ? 'bg-accent' : 'hover:bg-muted/60'
 						)}
 					>
-						<span class="text-sm font-semibold tabular-nums">{journey.code}</span>
+						<span class="text-sm font-semibold tabular-nums"
+							>{clipUserId(journey.userId)}</span
+						>
 						<span class="flex min-w-0 items-center gap-2">
 							<span
 								class="flex h-4 items-stretch"
-								style:width="{(totalMinutes(journey) / longest) * 100}%"
+								style:width="{(totalSeconds(journey) / longest) * 100}%"
 							>
-								{#each journey.visits as visit, index (index)}
-									{#if visit.minutes > 0}
+								{#each journey.stepVisits as visit, index (index)}
+									{#if visit.activeSeconds > 0}
 										<span
 											class={cn(
 												'border-card min-w-1 border-r-2 first:rounded-l-md last:rounded-r-md last:border-r-0',
@@ -171,8 +181,10 @@
 												visit.status === 'in_progress' &&
 													'animate-pulse motion-reduce:animate-none'
 											)}
-											style:flex-grow={visit.minutes}
-											title="{steps[index].name}: {visit.minutes} min"
+											style:flex-grow={visit.activeSeconds}
+											title="{steps[index].name}: {durationLabel(
+												visit.activeSeconds
+											)}"
 										></span>
 									{/if}
 								{/each}
@@ -183,7 +195,7 @@
 							class="grid grid-cols-[3.25rem_minmax(0,1fr)_1.25rem] items-center gap-2 text-sm"
 						>
 							<span class="text-right font-semibold tabular-nums"
-								>{totalMinutes(journey)} min</span
+								>{durationLabel(totalSeconds(journey))}</span
 							>
 							<span class={cn('leading-tight', result.tone)}>{result.label}</span>
 							{#if result.face === 'happy'}
