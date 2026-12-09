@@ -9,11 +9,12 @@ import {
 	type ParticipantJourney
 } from './buildLivePulse';
 import { step, stepStat, stats } from '../monitorTestData';
+import { Minute } from '$lib/utils/units';
 
 const NOW = new Date('2026-12-09T12:00:00Z');
 const START_OF_TODAY = new Date('2026-12-09T00:00:00Z');
 
-const minutesAgo = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString();
+const minutesAgo = (minutes: number) => new Date(NOW.getTime() - minutes * Minute).toISOString();
 
 /** Live by default: opened a minute ago and still on the step. */
 const activity = (

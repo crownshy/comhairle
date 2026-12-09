@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ActionHint from '../ActionHint.svelte';
 	import MonitorStatsBar from '../MonitorStatsBar.svelte';
-	import TodayJourneys from '../TodayJourneys.svelte';
+	import TodayJourneys from './TodayJourneys.svelte';
 	import ActivityHeatmap from '../ActivityHeatmap.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import ErrorMessage from '$lib/components/ErrorMessage.svelte';

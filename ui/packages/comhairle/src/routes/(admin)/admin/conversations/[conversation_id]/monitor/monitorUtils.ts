@@ -43,7 +43,7 @@ export function findWorstStep(steps: StepProgress[]) {
 }
 
 export function durationLabel(seconds: number): string {
-	if (seconds >= 60) return `${Math.round(seconds / 60)} min`;
+	if (seconds >= 60) return `${Math.floor(seconds / 60)} min`;
 	return `${seconds} sec`;
 }
 

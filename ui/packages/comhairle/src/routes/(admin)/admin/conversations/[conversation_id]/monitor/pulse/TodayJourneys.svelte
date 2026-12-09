@@ -4,11 +4,11 @@
 	import Frown from '@lucide/svelte/icons/frown';
 	import Smile from '@lucide/svelte/icons/smile';
 	import JourneyDetail from './JourneyDetail.svelte';
-	import { segmentClass } from './journeyStyles';
-	import type { StepProgress } from './monitorUtils';
-	import { durationLabel } from './monitorUtils';
-	import type { ParticipantJourney } from './pulse/buildLivePulse';
-	import { clipUserId } from './pulse/buildLivePulse';
+	import { segmentClass } from './journeyUtils';
+	import type { StepProgress } from '../monitorUtils';
+	import { durationLabel } from '../monitorUtils';
+	import type { ParticipantJourney } from './buildLivePulse';
+	import { clipUserId } from './buildLivePulse';
 
 	type Props = {
 		steps: StepProgress[];
@@ -31,7 +31,7 @@
 	/** Latest journeys first; earlier ones are further down the scrolling list. */
 	let ordered = $derived([...journeys].sort((a, b) => compareMostRecent(a, b)));
 	let selectedUserId = $state(
-		[...journeys].sort((a, b) => compareMostRecent(a, b))[0]?.userId ?? ''
+		journeys.toSorted((a, b) => compareMostRecent(a, b))[0]?.userId ?? ''
 	);
 	let selected = $derived(
 		journeys.find((journey) => journey.userId === selectedUserId) ?? journeys[0]
@@ -40,6 +40,14 @@
 		Math.max(
 			0,
 			ordered.findIndex((journey) => journey.userId === selectedUserId)
+		)
+	);
+	let totalSeconds: Record<string, number> = $derived(
+		Object.fromEntries(
+			journeys.map((journey) => [
+				journey.userId,
+				journey.stepVisits.reduce((acc, visit) => visit.activeSeconds + acc, 0)
+			])
 		)
 	);
 
@@ -54,25 +62,26 @@
 	}
 
 	$effect(() => {
-		const code = selectedUserId;
 		if (!scrollToSelected || !listElement) return;
 		scrollToSelected = false;
-		const row = listElement.querySelector<HTMLElement>(`[data-code="${clipUserId(code)}"]`);
+		const row = listElement.querySelector<HTMLElement>(
+			`[data-user-id="${clipUserId(selectedUserId)}"]`
+		);
 		if (!row) return;
 		const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		listElement.scrollTo({ top: row.offsetTop, behavior: reduceMotion ? 'auto' : 'smooth' });
 	});
 
-	function totalSeconds(journey: ParticipantJourney): number {
-		return journey.stepVisits.reduce((sum, visit) => sum + visit.activeSeconds, 0);
-	}
+	// function totalSeconds(journey: ParticipantJourney): number {
+	// 	return journey.stepVisits.reduce((sum, visit) => sum + visit.activeSeconds, 0);
+	// }
 
 	/**
 	 * Every row shares one fixed time scale (0 to 20 minutes, stretched if someone goes
 	 * over), so a longer bar means more time spent today.
 	 */
 	const SCALE_MINUTES = 20;
-	let longest = $derived(Math.max(SCALE_MINUTES * 60, ...journeys.map(totalSeconds)));
+	let longest = $derived(Math.max(SCALE_MINUTES * 60, ...Object.values(totalSeconds)));
 
 	function outcome(journey: ParticipantJourney): {
 		label: string;
@@ -153,7 +162,7 @@
 			{#each ordered as journey (journey.userId)}
 				{@const result = outcome(journey)}
 				{@const isSelected = journey.userId === selectedUserId}
-				<li data-code={clipUserId(journey.userId)}>
+				<li data-user-id={clipUserId(journey.userId)}>
 					<button
 						type="button"
 						aria-pressed={isSelected}
@@ -169,7 +178,7 @@
 						<span class="flex min-w-0 items-center gap-2">
 							<span
 								class="flex h-4 items-stretch"
-								style:width="{(totalSeconds(journey) / longest) * 100}%"
+								style:width="{(totalSeconds[journey.userId] / longest) * 100}%"
 							>
 								{#each journey.stepVisits as visit, index (index)}
 									{#if visit.activeSeconds > 0}
@@ -195,7 +204,7 @@
 							class="grid grid-cols-[3.25rem_minmax(0,1fr)_1.25rem] items-center gap-2 text-sm"
 						>
 							<span class="text-right font-semibold tabular-nums"
-								>{durationLabel(totalSeconds(journey))}</span
+								>{durationLabel(totalSeconds[journey.userId])}</span
 							>
 							<span class={cn('leading-tight', result.tone)}>{result.label}</span>
 							{#if result.face === 'happy'}

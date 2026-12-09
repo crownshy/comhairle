@@ -1,5 +1,5 @@
 import { PLATFORM_TIME_ZONE, utcTimeToLocal } from '$lib/utils/date-time';
-import type { JourneyStepVisit, ParticipantJourney } from './pulse/buildLivePulse';
+import type { JourneyStepVisit, ParticipantJourney } from './buildLivePulse';
 
 /** Shared by the journey bars and the selected-journey detail so their colours always match. */
 

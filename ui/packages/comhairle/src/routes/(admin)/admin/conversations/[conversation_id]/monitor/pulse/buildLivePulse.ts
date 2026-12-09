@@ -1,6 +1,7 @@
 import type { UserActivityDto, UserProgressDto, WorkflowStats } from '@crownshy/api-client/api';
 import type { PartialStep, StepProgress } from '../monitorUtils';
 import { transformStepStats, findWorstStep } from '../monitorUtils';
+import { Minute, Second } from '$lib/utils/units';
 
 type VisitStatus = 'done' | 'in_progress' | 'left' | 'not_reached';
 
@@ -28,18 +29,12 @@ export type LivePulse = {
 
 export const LEFT_AFTER_MINUTES = 20;
 
-const visitKey = (userId: string, stepId: string) => `${userId}:${stepId}`;
-
-function indexBy<T>(rows: T[], key: (row: T) => string): Map<string, T> {
-	return new Map(rows.map((row) => [key(row), row]));
-}
-
 function isLive(activity: UserActivityDto): boolean {
 	return activity.isActive && activity.endedAt == null;
 }
 
 function minutesSince(timestamp: string, now: Date): number {
-	return (now.getTime() - new Date(timestamp).getTime()) / 60_000;
+	return (now.getTime() - new Date(timestamp).getTime()) / Minute;
 }
 
 export function clipUserId(userId: string) {
@@ -48,7 +43,7 @@ export function clipUserId(userId: string) {
 
 function activeSecondsSoFar(activity: UserActivityDto, now: Date): number {
 	if (!isLive(activity)) return activity.activeSeconds;
-	const currentStretch = (now.getTime() - Date.parse(activity.activityChangedAt)) / 1000;
+	const currentStretch = (now.getTime() - Date.parse(activity.activityChangedAt)) / Second;
 	return activity.activeSeconds + Math.max(0, Math.round(currentStretch));
 }
 
@@ -71,15 +66,18 @@ export function buildTodayJourneys(
 	now: Date,
 	startOfToday: Date
 ): ParticipantJourney[] {
-	const activityByVisit = indexBy(activity, (row) => visitKey(row.userId, row.workflowStepId));
-	const progressByVisit = indexBy(progress, (row) => visitKey(row.userId, row.workflowStepId));
-	const userIdsToday = new Set(activity.map((a) => a.userId));
+	const userIdsToday = Array.from(new Set(activity.map((a) => a.userId)));
 
-	return [...userIdsToday].map((userId) => ({
+	return userIdsToday.map((userId) => ({
 		userId,
 		stepVisits: workflowSteps.map((step) => {
-			const stepActivity = activityByVisit.get(visitKey(userId, step.id));
-			const stepProgress = progressByVisit.get(visitKey(userId, step.id));
+			const stepActivity = activity.find(
+				(a) => a.userId === userId && a.workflowStepId === step.id
+			);
+			const stepProgress = progress.find(
+				(a) => a.userId === userId && a.workflowStepId === step.id
+			);
+
 			return {
 				workflowStepId: step.id,
 				stepOrder: step.stepOrder,

@@ -5,11 +5,11 @@
 	import Frown from '@lucide/svelte/icons/frown';
 	import Smile from '@lucide/svelte/icons/smile';
 	import { cn } from '$lib/utils';
-	import { visitEndLabel, visitStartLabel, isFinished, segmentClass } from './journeyStyles';
-	import { clipUserId } from './pulse/buildLivePulse';
-	import type { ParticipantJourney, JourneyStepVisit } from './pulse/buildLivePulse';
-	import type { StepProgress } from './monitorUtils';
-	import { durationLabel } from './monitorUtils';
+	import { visitEndLabel, visitStartLabel, isFinished, segmentClass } from './journeyUtils';
+	import { clipUserId } from './buildLivePulse';
+	import type { ParticipantJourney, JourneyStepVisit } from './buildLivePulse';
+	import type { StepProgress } from '../monitorUtils';
+	import { durationLabel } from '../monitorUtils';
 
 	type Props = {
 		journey: ParticipantJourney;

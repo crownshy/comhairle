@@ -899,14 +899,14 @@ mod tests {
         conn: &mut PgConnection,
         user_id: Uuid,
         workflow_step_id: Uuid,
-        minutes: i32,
+        ago: chrono::Duration,
     ) -> sqlx::Result<DateTime<Utc>> {
         sqlx::query_scalar(
-            "UPDATE user_activity SET activity_changed_at = now() - make_interval(mins => $1)
+            "UPDATE user_activity SET activity_changed_at = now() - $1
                 WHERE user_id = $2 AND workflow_step_id = $3
                 RETURNING activity_changed_at",
         )
-        .bind(minutes)
+        .bind(ago)
         .bind(user_id)
         .bind(workflow_step_id)
         .fetch_one(conn)
@@ -996,8 +996,14 @@ mod tests {
         let old = start(&mut conn, three_days_ago.id, step).await?;
         let middle = start(&mut conn, yesterday.id, step).await?;
         let recent = start(&mut conn, now.id, step).await?;
-        backdate(&mut conn, three_days_ago.id, step, 3 * 24 * 60).await?;
-        backdate(&mut conn, yesterday.id, step, 24 * 60).await?;
+        backdate(
+            &mut conn,
+            three_days_ago.id,
+            step,
+            chrono::Duration::days(3),
+        )
+        .await?;
+        backdate(&mut conn, yesterday.id, step, chrono::Duration::days(1)).await?;
 
         let two_days_ago = Utc::now() - chrono::Duration::days(2);
         let twelve_hours_ago = Utc::now() - chrono::Duration::hours(12);
@@ -1091,7 +1097,13 @@ mod tests {
         for minutes_ago in [30, 10, 20] {
             let user = users::create_guest_user(&pool).await?;
             let activity = start(&mut conn, user.id, step).await?;
-            backdate(&mut conn, user.id, step, minutes_ago).await?;
+            backdate(
+                &mut conn,
+                user.id,
+                step,
+                chrono::Duration::minutes(minutes_ago),
+            )
+            .await?;
             rows.push((minutes_ago, activity.id));
         }
         rows.sort_by_key(|(minutes_ago, _)| *minutes_ago);
