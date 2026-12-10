@@ -174,3 +174,13 @@ and each consumer passes `invalidate(key(...))` for the load that supplies its `
 data, or a store's own reload. Reloading everything reran every load on the page, which the #992
 invalidation audit set out to remove. Making the option required means a new consumer has to name
 what it refreshes.
+
+## Amendment (pessimistic overlay)
+
+"Saved" now means the API acknowledged the latest valid edit. A save with no `TextContent` to
+write to used to resolve as a success, so the field said "Saved" while nothing reached the API.
+It now fails like any other save. Saves from one source run one at a time, each sending that
+locale's latest content, so an older request can't land last. Edits to several locales inside one
+debounce window are all saved. On `sync()`, only overlay entries the API confirmed are dropped.
+An edit that fails a field's `canSave` check marks the source `invalid`, which counts as unsaved
+for the leave guard.

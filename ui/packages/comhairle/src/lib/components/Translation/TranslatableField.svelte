@@ -104,6 +104,7 @@
 		if (disabled) return;
 		rejected = !!canSave && !canSave(content);
 		if (rejected) {
+			if (isAutosaveSource(source)) source.markInvalid();
 			onRejected?.(content);
 			return;
 		}

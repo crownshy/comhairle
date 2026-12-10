@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Translation } from '@crownshy/api-client/api';
 import type { Locale } from '$lib/paraglide/runtime';
 import { createTextContentSource } from './translationSource.svelte';
-import { saveTranslation } from './translationUtils';
+import { hasUnsavedChanges, saveTranslation } from './translationUtils';
 import { notifications } from '$lib/notifications.svelte';
 
 vi.mock('$app/navigation', () => ({ invalidateAll: vi.fn() }));
@@ -108,5 +108,70 @@ describe('createTextContentSource', () => {
 		expect(saveTranslation).toHaveBeenCalledWith('created-1', 'en', 'second', {
 			requiresValidation: false
 		});
+	});
+
+	it('fails loudly instead of reporting saved when there is no text content', async () => {
+		const { source } = createSource({ getTranslation: () => undefined });
+
+		source.saveSource('edited');
+		await source.flush();
+
+		expect(saveTranslation).not.toHaveBeenCalled();
+		expect(source.saveState).toBe('error');
+		expect(source.stale).toBe(false);
+		expect(notifications.send).toHaveBeenCalledWith(
+			expect.objectContaining({ message: expect.stringContaining('Reload the page') })
+		);
+	});
+
+	it('runs saves one at a time and stays saving until the latest edit lands', async () => {
+		let finishFirst!: () => void;
+		vi.mocked(saveTranslation).mockImplementationOnce(
+			() => new Promise<void>((resolve) => (finishFirst = resolve))
+		);
+		const { source } = createSource();
+
+		source.saveSource('first');
+		const firstFlush = source.flush();
+		await vi.waitFor(() => expect(saveTranslation).toHaveBeenCalledTimes(1));
+		source.saveSource('second');
+		const secondFlush = source.flush();
+
+		expect(saveTranslation).toHaveBeenCalledTimes(1);
+		finishFirst();
+		await Promise.all([firstFlush, secondFlush]);
+
+		expect(vi.mocked(saveTranslation).mock.calls.map((call) => call[2])).toEqual([
+			'first',
+			'second'
+		]);
+		expect(source.saveState).toBe('saved');
+	});
+
+	it('saves every translation edited within one debounce window', async () => {
+		const { source } = createSource({
+			getSupportedLanguages: () => ['en', 'fr', 'de'] as Locale[]
+		});
+
+		source.saveTarget('fr', 'bonjour');
+		source.saveTarget('de', 'hallo');
+		await source.flush();
+
+		expect(saveTranslation).toHaveBeenCalledWith('text-1', 'fr', 'bonjour', {
+			requiresValidation: true
+		});
+		expect(saveTranslation).toHaveBeenCalledWith('text-1', 'de', 'hallo', {
+			requiresValidation: true
+		});
+	});
+
+	it('counts an edit that failed validation as unsaved until a valid edit replaces it', () => {
+		const { source } = createSource();
+
+		source.markInvalid();
+		expect(hasUnsavedChanges(source)).toBe(true);
+
+		source.saveSource('valid again');
+		expect(source.invalid).toBe(false);
 	});
 });
