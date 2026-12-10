@@ -240,6 +240,7 @@ pub async fn build_router_and_spec(
                                 ),
                         )
                         .nest("/{workflow_id}/progress", routes::user_progress::router())
+                        .nest("/{workflow_id}/activity", routes::user_activity::router())
                         .nest(
                             "/{workflow_id}/recruitment_targets",
                             routes::recruitment_targets::router(),

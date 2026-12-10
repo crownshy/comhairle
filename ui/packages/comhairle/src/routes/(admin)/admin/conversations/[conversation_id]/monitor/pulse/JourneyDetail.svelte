@@ -5,14 +5,17 @@
 	import Frown from '@lucide/svelte/icons/frown';
 	import Smile from '@lucide/svelte/icons/smile';
 	import { cn } from '$lib/utils';
-	import { addMinutes, isFinished, segmentClass } from './journeyStyles';
-	import type { ParticipantJourney, StepProgress, JourneyStepVisit } from './sampleMonitorData';
+	import { visitEndLabel, visitStartLabel, isFinished, segmentClass } from './journeyUtils';
+	import { clipUserId } from './buildLivePulse';
+	import type { ParticipantJourney, JourneyStepVisit } from './buildLivePulse';
+	import type { StepProgress } from '../monitorUtils';
+	import { durationLabel } from '../monitorUtils';
 
 	type Props = {
 		journey: ParticipantJourney;
 		steps: StepProgress[];
-		/** Minutes that fill the full width, shared with the bars in the list. */
-		scaleMinutes: number;
+		/** Seconds that fill the full width, shared with the bars in the list. */
+		scaleSeconds: number;
 		/** 1-based place of this person in the list, and the list length. */
 		position: number;
 		count: number;
@@ -21,42 +24,42 @@
 		onNext?: () => void;
 	};
 
-	let { journey, steps, scaleMinutes, position, count, onPrevious, onNext }: Props = $props();
+	let { journey, steps, scaleSeconds, position, count, onPrevious, onNext }: Props = $props();
 
-	let total = $derived(journey.visits.reduce((sum, visit) => sum + visit.minutes, 0));
-	let doneCount = $derived(journey.visits.filter((visit) => visit.status === 'done').length);
+	let totalSeconds = $derived(
+		journey.stepVisits.reduce((sum, visit) => sum + visit.activeSeconds, 0)
+	);
+	let doneCount = $derived(journey.stepVisits.filter((visit) => visit.status === 'done').length);
 	let finished = $derived(isFinished(journey));
-	let leftIndex = $derived(journey.visits.findIndex((visit) => visit.status === 'left'));
-	let live = $derived(journey.visits.some((visit) => visit.status === 'in_progress'));
+	let leftIndex = $derived(journey.stepVisits.findIndex((visit) => visit.status === 'left'));
+	let live = $derived(journey.stepVisits.some((visit) => visit.live));
 
 	let timeWindow = $derived.by(() => {
-		const visited = journey.visits.filter((visit) => visit.startedAt);
-		if (visited.length === 0) return '';
-		const first = visited[0].startedAt as string;
-		const last = visited[visited.length - 1];
-		const end = live ? 'now' : addMinutes(last.startedAt as string, last.minutes);
-		return `${first} – ${end}`;
+		const visited = journey.stepVisits.filter((visit) => visit.startedAt);
+		const first = visited.at(0);
+		const last = visited.at(-1);
+		if (!first || !last) return '';
+		return `${visitStartLabel(first)} - ${visitEndLabel(last)}`;
 	});
 
 	function timeRange(visit: JourneyStepVisit): string {
 		if (!visit.startedAt) return '';
-		if (visit.status === 'in_progress') return `${visit.startedAt}–now`;
-		return `${visit.startedAt}–${addMinutes(visit.startedAt, visit.minutes)}`;
+		return `${visitStartLabel(visit)}-${visitEndLabel(visit)}`;
 	}
 
 	let reached = $derived(
-		journey.visits
+		journey.stepVisits
 			.map((visit, index) => ({ visit, index, step: steps[index] }))
-			.filter((entry) => entry.visit.minutes > 0)
+			.filter((entry) => entry.visit.activeSeconds > 0)
 	);
 </script>
 
 <!-- One person's day: their bar from the list, enlarged, with start time and duration per step. -->
-<section aria-label="{journey.code}'s journey" class="flex flex-col gap-4">
+<section aria-label="{journey.userId}'s journey" class="flex flex-col gap-4">
 	<header class="flex flex-wrap items-start justify-between gap-3">
 		<div class="flex flex-col gap-1">
 			<div class="flex flex-wrap items-center gap-3">
-				<h3 class="text-lg font-semibold">{journey.code}'s journey</h3>
+				<h3 class="text-lg font-semibold">{clipUserId(journey.userId)}'s journey</h3>
 				{#if finished}
 					<span
 						class="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-3 py-1 text-sm font-semibold text-green-800"
@@ -67,8 +70,7 @@
 					<span
 						class="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-sm font-semibold text-red-800"
 					>
-						<Frown class="size-4" aria-hidden="true" />Left at {steps[leftIndex]
-							.shortName}
+						<Frown class="size-4" aria-hidden="true" />Left at {steps[leftIndex].name}
 					</span>
 				{:else if live}
 					<span
@@ -86,7 +88,7 @@
 				{/if}
 			</div>
 			<p class="text-muted-foreground text-sm">
-				{timeWindow} ({total} min in total) {doneCount}
+				{timeWindow} ({durationLabel(totalSeconds)} in total) {doneCount}
 				of {steps.length} steps done
 			</p>
 		</div>
@@ -122,12 +124,12 @@
 		<div class="bg-card absolute inset-x-0 top-0 h-8 rounded-lg" aria-hidden="true"></div>
 		<ol
 			class="relative flex min-w-fit gap-0.5"
-			style:width="{Math.min(100, (total / scaleMinutes) * 100)}%"
+			style:width="{Math.min(100, (totalSeconds / scaleSeconds) * 100)}%"
 		>
 			{#each reached as { visit, index, step } (index)}
 				<li
-					class="flex min-w-[5.5rem] flex-col gap-2"
-					style:flex-grow={visit.minutes}
+					class="flex min-w-22 flex-col gap-2"
+					style:flex-grow={visit.activeSeconds}
 					style:flex-basis="0"
 				>
 					<span
@@ -143,10 +145,10 @@
 					></span>
 					<div class="flex flex-col px-0.5">
 						<span class="truncate text-sm font-semibold" title={step.name}
-							>{step.shortName}</span
+							>{step.name}</span
 						>
 						<span class="text-sm leading-tight font-bold tabular-nums"
-							>{visit.minutes} min</span
+							>{durationLabel(visit.activeSeconds)}</span
 						>
 						<span class="text-muted-foreground text-sm whitespace-nowrap tabular-nums"
 							>{timeRange(visit)}</span

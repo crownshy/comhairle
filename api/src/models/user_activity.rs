@@ -1,7 +1,8 @@
 use chrono::{DateTime, Utc};
 use schemars::JsonSchema;
 use sea_query::{
-    Expr, Keyword, OnConflict, PostgresQueryBuilder, Query, SelectStatement, enum_def,
+    Expr, JoinType, Keyword, OnConflict, PostgresQueryBuilder, Query, SelectStatement, SimpleExpr,
+    enum_def,
 };
 use sea_query_binder::SqlxBinder;
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,7 @@ use uuid::Uuid;
 use crate::error::ComhairleError;
 use crate::models::SqlxResultExt;
 use crate::models::pagination::{Order, PageOptions, PaginatedResults};
+use crate::models::workflow_step::WorkflowStepIden;
 
 /// Most inactive seconds a pause can subtract. The browser only reports idle
 /// once idle logic has waited out its timeouts so the idle period should be
@@ -307,18 +309,47 @@ pub async fn get_for_user_step(
 pub struct UserActivityFilterOptions {
     pub workflow_step_id: Option<Uuid>,
     pub end_reason: Option<EndReason>,
+    pub activity_changed_before: Option<DateTime<Utc>>,
+    pub activity_changed_after: Option<DateTime<Utc>>,
 }
 
 impl UserActivityFilterOptions {
     fn apply(&self, mut query: SelectStatement) -> SelectStatement {
         if let Some(value) = self.workflow_step_id {
             query = query
-                .and_where(Expr::col(UserActivityIden::WorkflowStepId).eq(value))
+                .and_where(
+                    Expr::col((UserActivityIden::Table, UserActivityIden::WorkflowStepId))
+                        .eq(value),
+                )
                 .to_owned();
         }
         if let Some(value) = self.end_reason {
             query = query
-                .and_where(Expr::col(UserActivityIden::EndReason).eq(value))
+                .and_where(
+                    Expr::col((UserActivityIden::Table, UserActivityIden::EndReason)).eq(value),
+                )
+                .to_owned();
+        }
+        if let Some(value) = self.activity_changed_before {
+            query = query
+                .and_where(
+                    Expr::col((UserActivityIden::Table, UserActivityIden::ActivityChangedAt)).lte(
+                        SimpleExpr::Value(sea_query::Value::ChronoDateTime(Some(Box::new(
+                            value.naive_utc(),
+                        )))),
+                    ),
+                )
+                .to_owned();
+        }
+        if let Some(value) = self.activity_changed_after {
+            query = query
+                .and_where(
+                    Expr::col((UserActivityIden::Table, UserActivityIden::ActivityChangedAt)).gte(
+                        SimpleExpr::Value(sea_query::Value::ChronoDateTime(Some(Box::new(
+                            value.naive_utc(),
+                        )))),
+                    ),
+                )
                 .to_owned();
         }
 
@@ -331,23 +362,41 @@ pub struct UserActivityOrderOptions {
     pub started_at: Option<Order>,
     pub activity_changed_at: Option<Order>,
     pub active_seconds: Option<Order>,
+    pub user_id: Option<Order>,
 }
 
 impl UserActivityOrderOptions {
     fn apply(&self, mut query: SelectStatement) -> SelectStatement {
         if let Some(order) = &self.started_at {
             query = query
-                .order_by(UserActivityIden::StartedAt, order.into())
+                .order_by(
+                    (UserActivityIden::Table, UserActivityIden::StartedAt),
+                    order.into(),
+                )
                 .to_owned();
         }
         if let Some(order) = &self.activity_changed_at {
             query = query
-                .order_by(UserActivityIden::ActivityChangedAt, order.into())
+                .order_by(
+                    (UserActivityIden::Table, UserActivityIden::ActivityChangedAt),
+                    order.into(),
+                )
                 .to_owned();
         }
         if let Some(order) = &self.active_seconds {
             query = query
-                .order_by(UserActivityIden::ActiveSeconds, order.into())
+                .order_by(
+                    (UserActivityIden::Table, UserActivityIden::ActiveSeconds),
+                    order.into(),
+                )
+                .to_owned();
+        }
+        if let Some(order) = &self.user_id {
+            query = query
+                .order_by(
+                    (UserActivityIden::Table, UserActivityIden::UserId),
+                    order.into(),
+                )
                 .to_owned();
         }
 
@@ -375,6 +424,36 @@ pub async fn list_for_user(
     let activity = page_options.fetch_paginated_results(db, query).await?;
 
     Ok(activity)
+}
+
+#[instrument(err(Debug), skip(db))]
+pub async fn list_for_workflow(
+    db: &PgPool,
+    workflow_id: Uuid,
+    page_options: PageOptions,
+    filter_options: UserActivityFilterOptions,
+    order_options: UserActivityOrderOptions,
+) -> Result<PaginatedResults<UserActivity>, ComhairleError> {
+    let query = Query::select()
+        .columns(DEFAULT_COLUMNS.map(|c| (UserActivityIden::Table, c)))
+        .from(UserActivityIden::Table)
+        .join(
+            JoinType::InnerJoin,
+            WorkflowStepIden::Table,
+            Expr::col((UserActivityIden::Table, UserActivityIden::WorkflowStepId))
+                .equals((WorkflowStepIden::Table, WorkflowStepIden::Id)),
+        )
+        .and_where(
+            Expr::col((WorkflowStepIden::Table, WorkflowStepIden::WorkflowId)).eq(workflow_id),
+        )
+        .to_owned();
+
+    let query = filter_options.apply(query);
+    let query = order_options.apply(query);
+
+    let results = page_options.fetch_paginated_results(db, query).await?;
+
+    Ok(results)
 }
 
 #[instrument(err(Debug), skip(db))]
@@ -406,6 +485,7 @@ mod tests {
     };
     use crate::models::users;
     use crate::routes::workflow_steps::dto::WorkflowStepDto;
+    use crate::test_helpers::UserSession;
 
     struct ActivityFixture {
         conn: PoolConnection<Postgres>,
@@ -781,6 +861,288 @@ mod tests {
         let result = fixture.get().await;
 
         assert!(matches!(result, Err(ComhairleError::ResourceNotFound(_))));
+
+        Ok(())
+    }
+
+    struct TestWorkflow {
+        workflow_id: Uuid,
+        step_ids: Vec<Uuid>,
+    }
+
+    async fn create_workflow_with_steps(
+        app: &crate::App,
+        session: &mut UserSession,
+        step_count: i32,
+    ) -> Result<TestWorkflow, Box<dyn Error>> {
+        let conversation_id = get_random_conversation_id(app, session).await?;
+        let workflow_id = get_random_workflow_id(app, session, &conversation_id).await?;
+        let step_ids = session
+            .create_random_workflow_steps(
+                app,
+                &conversation_id.to_string(),
+                &workflow_id.to_string(),
+                step_count,
+            )
+            .await?
+            .into_iter()
+            .map(|step| serde_json::from_value::<WorkflowStepDto>(step).map(|step| step.id))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok(TestWorkflow {
+            workflow_id,
+            step_ids,
+        })
+    }
+
+    async fn backdate(
+        conn: &mut PgConnection,
+        user_id: Uuid,
+        workflow_step_id: Uuid,
+        ago: chrono::Duration,
+    ) -> sqlx::Result<DateTime<Utc>> {
+        sqlx::query_scalar(
+            "UPDATE user_activity SET activity_changed_at = now() - $1
+                WHERE user_id = $2 AND workflow_step_id = $3
+                RETURNING activity_changed_at",
+        )
+        .bind(ago)
+        .bind(user_id)
+        .bind(workflow_step_id)
+        .fetch_one(conn)
+        .await
+    }
+
+    fn ids_for_paginated_results(results: &PaginatedResults<UserActivity>) -> Vec<Uuid> {
+        results.records.iter().map(|activity| activity.id).collect()
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_list_only_activity_for_the_requested_workflow(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let requested = create_workflow_with_steps(&app, &mut session, 1).await?;
+        let other = create_workflow_with_steps(&app, &mut session, 1).await?;
+        let user = users::create_guest_user(&pool).await?;
+        let mut conn = pool.acquire().await?;
+
+        let expected = start(&mut conn, user.id, requested.step_ids[0]).await?;
+        start(&mut conn, user.id, other.step_ids[0]).await?;
+
+        let results = list_for_workflow(
+            &pool,
+            requested.workflow_id,
+            PageOptions::default(),
+            UserActivityFilterOptions::default(),
+            UserActivityOrderOptions::default(),
+        )
+        .await?;
+
+        assert_eq!(
+            results.total, 1,
+            "should not count the other workflow's activity"
+        );
+        assert_eq!(
+            ids_for_paginated_results(&results),
+            vec![expected.id],
+            "should only return the requested workflow"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_list_activity_across_every_step_and_user(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let workflow = create_workflow_with_steps(&app, &mut session, 2).await?;
+        let first_user = users::create_guest_user(&pool).await?;
+        let second_user = users::create_guest_user(&pool).await?;
+        let mut conn = pool.acquire().await?;
+
+        start(&mut conn, first_user.id, workflow.step_ids[0]).await?;
+        start(&mut conn, first_user.id, workflow.step_ids[1]).await?;
+        start(&mut conn, second_user.id, workflow.step_ids[0]).await?;
+
+        let results = list_for_workflow(
+            &pool,
+            workflow.workflow_id,
+            PageOptions::default(),
+            UserActivityFilterOptions::default(),
+            UserActivityOrderOptions::default(),
+        )
+        .await?;
+
+        assert_eq!(results.total, 3, "should include every step and every user");
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_filter_by_activity_changed_after_and_before(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let workflow = create_workflow_with_steps(&app, &mut session, 1).await?;
+        let step = workflow.step_ids[0];
+        let mut conn = pool.acquire().await?;
+
+        let three_days_ago = users::create_guest_user(&pool).await?;
+        let yesterday = users::create_guest_user(&pool).await?;
+        let now = users::create_guest_user(&pool).await?;
+
+        let old = start(&mut conn, three_days_ago.id, step).await?;
+        let middle = start(&mut conn, yesterday.id, step).await?;
+        let recent = start(&mut conn, now.id, step).await?;
+        backdate(
+            &mut conn,
+            three_days_ago.id,
+            step,
+            chrono::Duration::days(3),
+        )
+        .await?;
+        backdate(&mut conn, yesterday.id, step, chrono::Duration::days(1)).await?;
+
+        let two_days_ago = Utc::now() - chrono::Duration::days(2);
+        let twelve_hours_ago = Utc::now() - chrono::Duration::hours(12);
+
+        let list = |filter: UserActivityFilterOptions| {
+            list_for_workflow(
+                &pool,
+                workflow.workflow_id,
+                PageOptions::default(),
+                filter,
+                UserActivityOrderOptions::default(),
+            )
+        };
+
+        let after = list(UserActivityFilterOptions {
+            activity_changed_after: Some(twelve_hours_ago),
+            ..Default::default()
+        })
+        .await?;
+        assert_eq!(
+            ids_for_paginated_results(&after),
+            vec![recent.id],
+            "after should only keep recent activity"
+        );
+
+        let before = list(UserActivityFilterOptions {
+            activity_changed_before: Some(two_days_ago),
+            ..Default::default()
+        })
+        .await?;
+        assert_eq!(
+            ids_for_paginated_results(&before),
+            vec![old.id],
+            "before should only keep older activity"
+        );
+
+        let window = list(UserActivityFilterOptions {
+            activity_changed_after: Some(two_days_ago),
+            activity_changed_before: Some(twelve_hours_ago),
+            ..Default::default()
+        })
+        .await?;
+        assert_eq!(
+            ids_for_paginated_results(&window),
+            vec![middle.id],
+            "both bounds should form a window"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_combine_the_step_filter_with_the_workflow(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let workflow = create_workflow_with_steps(&app, &mut session, 2).await?;
+        let user = users::create_guest_user(&pool).await?;
+        let mut conn = pool.acquire().await?;
+
+        start(&mut conn, user.id, workflow.step_ids[0]).await?;
+        let second = start(&mut conn, user.id, workflow.step_ids[1]).await?;
+
+        let results = list_for_workflow(
+            &pool,
+            workflow.workflow_id,
+            PageOptions::default(),
+            UserActivityFilterOptions {
+                workflow_step_id: Some(workflow.step_ids[1]),
+                ..Default::default()
+            },
+            UserActivityOrderOptions::default(),
+        )
+        .await?;
+
+        assert_eq!(ids_for_paginated_results(&results), vec![second.id]);
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_order_and_page_by_activity_changed_at(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let workflow = create_workflow_with_steps(&app, &mut session, 1).await?;
+        let step = workflow.step_ids[0];
+        let mut conn = pool.acquire().await?;
+
+        let mut rows = Vec::new();
+        for minutes_ago in [30, 10, 20] {
+            let user = users::create_guest_user(&pool).await?;
+            let activity = start(&mut conn, user.id, step).await?;
+            backdate(
+                &mut conn,
+                user.id,
+                step,
+                chrono::Duration::minutes(minutes_ago),
+            )
+            .await?;
+            rows.push((minutes_ago, activity.id));
+        }
+        rows.sort_by_key(|(minutes_ago, _)| *minutes_ago);
+        let newest_first: Vec<Uuid> = rows.into_iter().map(|(_, id)| id).collect();
+
+        let page = |offset| {
+            list_for_workflow(
+                &pool,
+                workflow.workflow_id,
+                PageOptions {
+                    offset: Some(offset),
+                    limit: Some(2),
+                },
+                UserActivityFilterOptions::default(),
+                UserActivityOrderOptions {
+                    activity_changed_at: Some(Order::Desc),
+                    ..Default::default()
+                },
+            )
+        };
+
+        let first = page(0).await?;
+        let second = page(2).await?;
+
+        assert_eq!(
+            first.total, 3,
+            "total should count the whole workflow, not the page"
+        );
+        assert_eq!(second.total, 3);
+        assert_eq!(
+            ids_for_paginated_results(&first),
+            newest_first[..2],
+            "first page should be the newest two"
+        );
+        assert_eq!(
+            ids_for_paginated_results(&second),
+            newest_first[2..],
+            "second page should be the oldest"
+        );
 
         Ok(())
     }

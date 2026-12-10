@@ -1,7 +1,9 @@
+use chrono::{DateTime, Utc};
 use schemars::JsonSchema;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::models::pagination::PaginatedResults;
 use crate::models::user_progress::{ProgressStatus, UserProgress};
 
 /// Data transfer object (public API representation) for UserProgress
@@ -9,7 +11,6 @@ use crate::models::user_progress::{ProgressStatus, UserProgress};
 /// This DTO is returned by user progress related endpoints and is safe to expose
 /// to clients. It intentionally omits fields such as:
 ///
-/// * `created_at`
 /// * `updated_at`
 ///
 /// Serialized to JSON using camelCase field names for frontend (JavaScript) compatibility.
@@ -21,6 +22,7 @@ pub struct UserProgressDto {
     pub workflow_step_id: Uuid,
     pub status: ProgressStatus,
     pub permission_to_share_with_organizers: bool,
+    pub created_at: DateTime<Utc>,
 }
 
 impl From<UserProgress> for UserProgressDto {
@@ -31,6 +33,16 @@ impl From<UserProgress> for UserProgressDto {
             workflow_step_id: p.workflow_step_id,
             status: p.status,
             permission_to_share_with_organizers: p.permission_to_share_with_organizers,
+            created_at: p.created_at,
+        }
+    }
+}
+
+impl From<PaginatedResults<UserProgress>> for PaginatedResults<UserProgressDto> {
+    fn from(value: PaginatedResults<UserProgress>) -> Self {
+        Self {
+            total: value.total,
+            records: value.records.into_iter().map(Into::into).collect(),
         }
     }
 }

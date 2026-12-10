@@ -1,7 +1,11 @@
 import type { WorkflowStats, WorkflowStepStats } from '@crownshy/api-client/api';
 import type { PartialStep, StepProgress } from './monitorUtils';
 
-export const step = (id: string, name = `Step ${id}`): PartialStep => ({ id, name });
+export const step = (id: string, name = `Step ${id}`, stepOrder = 0): PartialStep => ({
+	id,
+	name,
+	stepOrder
+});
 
 export const stepStat = (
 	id: string,

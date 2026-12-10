@@ -1,3 +1,4 @@
+import { scrollBehavior } from '$lib/utils/reducedMotion';
 import type { WorkflowStats, WorkflowStepsListResponse } from '@crownshy/api-client/api';
 
 export type StepProgress = {
@@ -12,7 +13,7 @@ export type StepProgress = {
 	// inactiveThreeDays: number;
 };
 
-export type PartialStep = Pick<WorkflowStepsListResponse[number], 'id' | 'name'>;
+export type PartialStep = Pick<WorkflowStepsListResponse[number], 'id' | 'name' | 'stepOrder'>;
 
 export function transformStepStats(
 	workflowSteps: PartialStep[],
@@ -39,4 +40,15 @@ export function findWorstStep(steps: StepProgress[]) {
 				: worst,
 		undefined
 	);
+}
+
+export function durationLabel(seconds: number): string {
+	if (seconds >= 60) return `${Math.floor(seconds / 60)} min`;
+	return `${seconds} sec`;
+}
+
+export function scrollToCard(id: string) {
+	const card = document.getElementById(id);
+	card?.scrollIntoView({ behavior: scrollBehavior() ? 'auto' : 'smooth', block: 'start' });
+	card?.focus({ preventScroll: true });
 }
