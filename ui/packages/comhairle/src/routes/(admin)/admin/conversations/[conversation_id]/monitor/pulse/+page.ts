@@ -8,7 +8,7 @@ import { today } from '@internationalized/date';
 export const load: PageLoad = async ({ parent, params, depends }) => {
 	depends(key('admin/conversation/monitor'));
 
-	const { workflowSteps, workflows, api } = await parent();
+	const { workflowSteps, workflows, api, conversation } = await parent();
 	const { conversation_id } = params;
 
 	const workflow = workflows[0];
@@ -19,7 +19,7 @@ export const load: PageLoad = async ({ parent, params, depends }) => {
 		const now = new Date();
 		const startOfToday = today(PLATFORM_TIME_ZONE).toDate(PLATFORM_TIME_ZONE);
 
-		const [stats, userActivity, userProgress] = await Promise.all([
+		const [stats, userActivity, userProgress, startsByHour] = await Promise.all([
 			api.GetConversationWorkflowStats({
 				params: { conversation_id: conversation_id, workflow_id: workflow.id }
 			}),
@@ -29,17 +29,24 @@ export const load: PageLoad = async ({ parent, params, depends }) => {
 			}),
 			api.ListUserProgress({
 				params: { conversation_id: conversation_id, workflow_id: workflow.id }
+			}),
+			api.CountConversationStepStartsByHour({
+				params: { conversation_id: conversation_id, workflow_id: workflow.id },
+				queries: { since: conversation.launchDate }
 			})
 		]);
 
-		return buildLivePulse(
-			workflowSteps,
-			stats,
-			userActivity.records,
-			userProgress.records,
-			now,
-			startOfToday
-		);
+		return {
+			...buildLivePulse(
+				workflowSteps,
+				stats,
+				userActivity.records,
+				userProgress.records,
+				now,
+				startOfToday
+			),
+			startsByHour
+		};
 	});
 
 	return { result };

@@ -153,19 +153,6 @@ export const SAMPLE_REPRESENTATION: RepresentationDimension[] = [
 	}
 ];
 
-export const HEATMAP_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-export const HEATMAP_SLOTS = ['6–9am', '9–12', '12–3pm', '3–6pm', '6–9pm', '9–12pm'];
-/** New: actions taken (step starts, answers, comments) per weekday and time slot. */
-export const SAMPLE_HEATMAP: number[][] = [
-	[2, 6, 9, 5, 14, 4],
-	[1, 5, 8, 7, 31, 9],
-	[3, 7, 6, 6, 27, 8],
-	[2, 4, 10, 5, 12, 3],
-	[1, 6, 7, 4, 6, 2],
-	[0, 9, 12, 8, 5, 1],
-	[0, 5, 14, 9, 7, 2]
-];
-
 export const SAMPLE_MEDIAN_MINUTES_TO_FINISH = 7;
 
 /**
