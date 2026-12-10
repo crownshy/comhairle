@@ -6,6 +6,7 @@ use aide::axum::routing::{get_with, post_with, put_with};
 use async_trait::async_trait;
 use axum::extract::{Json, Path, Query, State};
 use axum::http::StatusCode;
+use axum::middleware::from_fn_with_state;
 use comhairle_macros::TranslatableJson;
 use schemars::JsonSchema;
 use sensemakar::thinking_space::{FollowUpQuestionGenerator, SummaryGenerator};
@@ -16,6 +17,9 @@ use tracing::instrument;
 use uuid::Uuid;
 
 use super::{ToolConfig, ToolConfigSanitize, ToolImpl};
+use crate::middleware::permissions::{PermissionRequirement, authorize as permission_middleware};
+use crate::models::permissions::ConversationResource;
+use crate::models::permissions::conversation::Action;
 use crate::models::thinking_space_answer::{
     self, AnswerStatus, CreateAnswer, ThinkingSpaceAnswer, ThinkingSpaceAnswerFilterOptions,
     UpdateAnswer,
@@ -41,6 +45,9 @@ use crate::{ComhairleError, ComhairleState, sensemakar_service};
 /// drafts are asked to stay under the same budget so they don't immediately
 /// land over that limit.
 const MAX_SUMMARY_WORDS: usize = 300;
+
+/// `(status, headers, body)` for a CSV download response.
+type CsvExportResponse = (StatusCode, [(String, String); 2], String);
 
 mod public_report;
 
@@ -329,6 +336,38 @@ impl ToolImpl for ThinkingSpaceTool {
                         .security_requirement("JWT")
                         .response::<200, Json<ThinkingSpaceInsightsResponse>>()
                 }),
+            )
+            .api_route(
+                "/thinking_space/conversation/{conversation_id}/workflow_step/{step_id}/answers/csv",
+                get_with(answers_csv, |op| {
+                    op.id("ThinkingSpaceExportAnswersCsv")
+                        .tag("Tools")
+                        .summary("Export thinking space follow-up question chains as CSV")
+                        .description(
+                            "Downloads one row per root and follow-up answer. Each row's \
+                             starter_question_id links it back to the root question that \
+                             started its chain.",
+                        )
+                }).route_layer(from_fn_with_state(
+                    PermissionRequirement::<ConversationResource>::new(Action::Export),
+                    permission_middleware::<ConversationResource>,
+                )),
+            )
+            .api_route(
+                "/thinking_space/conversation/{conversation_id}/workflow_step/{step_id}/summaries/csv",
+                get_with(summaries_csv, |op| {
+                    op.id("ThinkingSpaceExportSummariesCsv")
+                        .tag("Tools")
+                        .summary("Export thinking space final summaries as CSV")
+                        .description(
+                            "Downloads one row per participant with their final summary and, \
+                             where it was edited by the participant, the original AI-generated \
+                             summary.",
+                        )
+                }).route_layer(from_fn_with_state(
+                    PermissionRequirement::<ConversationResource>::new(Action::Export),
+                    permission_middleware::<ConversationResource>,
+                )),
             )
     }
 }
@@ -955,12 +994,14 @@ struct ThinkingSpaceInsightsResponse {
     users: Vec<ThinkingSpaceUserInsights>,
 }
 
-#[instrument(err(Debug), skip(state))]
-async fn get_thinking_space_insights(
-    State(state): State<Arc<ComhairleState>>,
-    RequiredAdminUser(user): RequiredAdminUser,
-    Query(ThinkingSpaceQuery { workflow_step_id }): Query<ThinkingSpaceQuery>,
-) -> Result<(StatusCode, Json<ThinkingSpaceInsightsResponse>), ComhairleError> {
+/// Builds the per-user insights payload for a thinking space step: the newest
+/// shared summary per participant plus their root/follow-up answer chains.
+/// Shared by the JSON insights endpoint and the CSV export endpoints so all
+/// three present exactly the same data.
+async fn collect_thinking_space_user_insights(
+    state: &Arc<ComhairleState>,
+    workflow_step_id: Uuid,
+) -> Result<Vec<ThinkingSpaceUserInsights>, ComhairleError> {
     let summaries = thinking_space_summary::list(
         &state.db,
         &workflow_step_id,
@@ -1011,7 +1052,7 @@ async fn get_thinking_space_insights(
         latest_summary_by_user.into_values().collect();
     latest_summaries.sort_by_key(|summary| summary.created_at);
 
-    let user_insights: Vec<ThinkingSpaceUserInsights> = latest_summaries
+    Ok(latest_summaries
         .into_iter()
         .map(|summary| {
             let roots = roots_by_user.remove(&summary.user_id).unwrap_or_default();
@@ -1030,19 +1071,157 @@ async fn get_thinking_space_insights(
                 answers,
             }
         })
-        .collect();
+        .collect())
+}
+
+#[instrument(err(Debug), skip(state))]
+async fn get_thinking_space_insights(
+    State(state): State<Arc<ComhairleState>>,
+    RequiredAdminUser(_user): RequiredAdminUser,
+    Query(ThinkingSpaceQuery { workflow_step_id }): Query<ThinkingSpaceQuery>,
+) -> Result<(StatusCode, Json<ThinkingSpaceInsightsResponse>), ComhairleError> {
+    let users = collect_thinking_space_user_insights(&state, workflow_step_id).await?;
 
     Ok((
         StatusCode::OK,
-        Json(ThinkingSpaceInsightsResponse {
-            users: user_insights,
-        }),
+        Json(ThinkingSpaceInsightsResponse { users }),
+    ))
+}
+
+/// Builds a CSV of the follow-up question chains: one row per root answer and
+/// one row per follow-up, with `starter_question_id` linking a follow-up back
+/// to the root question that started its chain.
+fn build_answers_csv(
+    user_insights: &[ThinkingSpaceUserInsights],
+) -> Result<String, ComhairleError> {
+    let mut csv_output = Vec::new();
+    {
+        let mut writer = csv::Writer::from_writer(&mut csv_output);
+        writer.write_record([
+            "user_id",
+            "starter_question_id",
+            "question_id",
+            "question",
+            "answer",
+        ])?;
+
+        for user in user_insights {
+            for by_root in &user.answers {
+                let starter_question_id = by_root.root.id;
+                writer.write_record([
+                    user.user_id.to_string(),
+                    starter_question_id.to_string(),
+                    by_root.root.id.to_string(),
+                    by_root.root.question.clone(),
+                    by_root.root.answer.clone(),
+                ])?;
+
+                for follow_up in &by_root.follow_ups {
+                    writer.write_record([
+                        user.user_id.to_string(),
+                        starter_question_id.to_string(),
+                        follow_up.id.to_string(),
+                        follow_up.question.clone(),
+                        follow_up.answer.clone(),
+                    ])?;
+                }
+            }
+        }
+
+        writer.flush()?;
+    }
+    Ok(String::from_utf8(csv_output)?)
+}
+
+/// Builds a CSV of each participant's final summary, one row per user.
+fn build_summaries_csv(
+    user_insights: &[ThinkingSpaceUserInsights],
+) -> Result<String, ComhairleError> {
+    let mut csv_output = Vec::new();
+    {
+        let mut writer = csv::Writer::from_writer(&mut csv_output);
+        writer.write_record(["user_id", "summary", "ai_summary"])?;
+
+        for user in user_insights {
+            writer.write_record([
+                user.user_id.to_string(),
+                user.summary.summary.clone(),
+                user.summary
+                    .ai_generated_summary
+                    .clone()
+                    .unwrap_or_default(),
+            ])?;
+        }
+
+        writer.flush()?;
+    }
+    Ok(String::from_utf8(csv_output)?)
+}
+
+/// Returns the thinking space follow-up question chains for a workflow step
+/// as a CSV download: one row per root answer and one row per follow-up.
+#[instrument(err(Debug), skip(state))]
+async fn answers_csv(
+    State(state): State<Arc<ComhairleState>>,
+    Path((_conversation_id, workflow_step_id)): Path<(Uuid, Uuid)>,
+) -> Result<CsvExportResponse, ComhairleError> {
+    let user_insights = collect_thinking_space_user_insights(&state, workflow_step_id).await?;
+    let csv_string = build_answers_csv(&user_insights)?;
+    let filename = format!(
+        "thinking-space-answers-{}.csv",
+        chrono::Utc::now().format("%Y-%m-%d")
+    );
+
+    Ok((
+        StatusCode::OK,
+        [
+            (
+                "Content-Type".to_string(),
+                "text/csv; charset=utf-8".to_string(),
+            ),
+            (
+                "Content-Disposition".to_string(),
+                format!("attachment; filename=\"{}\"", filename),
+            ),
+        ],
+        csv_string,
+    ))
+}
+
+/// Returns the thinking space final summaries for a workflow step as a CSV
+/// download, one row per participant.
+#[instrument(err(Debug), skip(state))]
+async fn summaries_csv(
+    State(state): State<Arc<ComhairleState>>,
+    Path((_conversation_id, workflow_step_id)): Path<(Uuid, Uuid)>,
+) -> Result<CsvExportResponse, ComhairleError> {
+    let user_insights = collect_thinking_space_user_insights(&state, workflow_step_id).await?;
+    let csv_string = build_summaries_csv(&user_insights)?;
+    let filename = format!(
+        "thinking-space-summaries-{}.csv",
+        chrono::Utc::now().format("%Y-%m-%d")
+    );
+
+    Ok((
+        StatusCode::OK,
+        [
+            (
+                "Content-Type".to_string(),
+                "text/csv; charset=utf-8".to_string(),
+            ),
+            (
+                "Content-Disposition".to_string(),
+                format!("attachment; filename=\"{}\"", filename),
+            ),
+        ],
+        csv_string,
     ))
 }
 
 #[cfg(test)]
 mod tests {
     use std::error::Error;
+    use std::sync::Arc;
 
     use serde_json::json;
     use sqlx::PgPool;
@@ -1053,7 +1232,8 @@ mod tests {
     };
     use crate::models::user_progress::{self, ProgressStatus};
     use crate::routes::workflow_steps::dto::WorkflowStepDto;
-    use crate::test_helpers::{UserSession, thinking_space_tool_config};
+    use crate::setup_server;
+    use crate::test_helpers::{UserSession, test_state, thinking_space_tool_config};
 
     async fn setup_thinking_space_workflow_step(
         app: &crate::App,
@@ -1793,6 +1973,193 @@ mod tests {
         assert!(
             follow_ups.is_empty(),
             "attacker should not see the owner's follow-up suggestions, got {follow_ups:?}"
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn build_answers_csv_includes_root_and_follow_up_rows_with_shared_starter_id() {
+        let user_id = Uuid::new_v4();
+        let root_id = Uuid::new_v4();
+        let follow_up_id = Uuid::new_v4();
+
+        let user_insights = vec![ThinkingSpaceUserInsights {
+            user_id,
+            summary: ThinkingSpaceSummaryDto {
+                id: Uuid::new_v4(),
+                workflow_step_id: Uuid::new_v4(),
+                user_id,
+                summary: "A summary".to_string(),
+                is_ai_generated: false,
+                ai_generated_summary: None,
+                areas_of_uncertainty: None,
+            },
+            answers: vec![AnswersByRoot {
+                root: ThinkingSpaceAnswerDto {
+                    id: root_id,
+                    workflow_step_id: Uuid::new_v4(),
+                    root_question_id: None,
+                    is_follow_up: false,
+                    question: "Root question".to_string(),
+                    answer: "Root answer".to_string(),
+                    other_questions: vec![],
+                    status: AnswerStatus::Pending,
+                },
+                follow_ups: vec![ThinkingSpaceAnswerDto {
+                    id: follow_up_id,
+                    workflow_step_id: Uuid::new_v4(),
+                    root_question_id: Some(root_id),
+                    is_follow_up: true,
+                    question: "Follow up question".to_string(),
+                    answer: "Follow up answer".to_string(),
+                    other_questions: vec![],
+                    status: AnswerStatus::Pending,
+                }],
+            }],
+        }];
+
+        let csv = build_answers_csv(&user_insights).expect("csv should build");
+        let mut lines = csv.lines();
+        assert_eq!(
+            lines.next(),
+            Some("user_id,starter_question_id,question_id,question,answer")
+        );
+        assert_eq!(
+            lines.next(),
+            Some(format!("{user_id},{root_id},{root_id},Root question,Root answer").as_str())
+        );
+        assert_eq!(
+            lines.next(),
+            Some(
+                format!("{user_id},{root_id},{follow_up_id},Follow up question,Follow up answer")
+                    .as_str()
+            )
+        );
+        assert_eq!(lines.next(), None);
+    }
+
+    #[test]
+    fn build_summaries_csv_includes_ai_summary_when_edited() {
+        let user_id = Uuid::new_v4();
+        let user_insights = vec![ThinkingSpaceUserInsights {
+            user_id,
+            summary: ThinkingSpaceSummaryDto {
+                id: Uuid::new_v4(),
+                workflow_step_id: Uuid::new_v4(),
+                user_id,
+                summary: "Edited summary".to_string(),
+                is_ai_generated: false,
+                ai_generated_summary: Some("Original AI summary".to_string()),
+                areas_of_uncertainty: None,
+            },
+            answers: vec![],
+        }];
+
+        let csv = build_summaries_csv(&user_insights).expect("csv should build");
+        let mut lines = csv.lines();
+        assert_eq!(lines.next(), Some("user_id,summary,ai_summary"));
+        assert_eq!(
+            lines.next(),
+            Some(format!("{user_id},Edited summary,Original AI summary").as_str())
+        );
+        assert_eq!(lines.next(), None);
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn csv_export_endpoints_enforce_conversation_roles(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        use crate::models::permissions::conversation::Role;
+        use crate::models::permissions::{
+            self, ActorId, GrantRoleRequest, PermissionRole, RevokeRoleRequest,
+        };
+
+        let state = Arc::new(test_state().db(pool.clone()).call()?);
+        let app = setup_server(state.clone()).await?;
+        let mut owner = UserSession::new_admin();
+        owner.signup(&app).await?;
+        let owner_id = owner.id.expect("owner should have an id after signup");
+
+        let conversation_id = get_random_conversation_id(&app, &mut owner).await?;
+        let workflow_id = get_random_workflow_id(&app, &mut owner, &conversation_id).await?;
+        let (_, value, _) = owner
+            .create_workflow_step(
+                &app,
+                &conversation_id.to_string(),
+                &workflow_id.to_string(),
+                json!({
+                    "name": "test_workflow_step",
+                    "step_order": 1,
+                    "activation_rule": "manual",
+                    "description": "A test workflow_step with thinking space",
+                    "is_offline": false,
+                    "required": false,
+                    "tool_setup": thinking_space_tool_config(),
+                }),
+            )
+            .await?;
+        let workflow_step: WorkflowStepDto = serde_json::from_value(value)?;
+
+        let mut caller = UserSession::new_guest();
+        caller.signup_guest(&app).await?;
+        let caller_id = caller.id.unwrap();
+
+        let answers_url = format!(
+            "/tools/thinking_space/conversation/{conversation_id}/workflow_step/{}/answers/csv",
+            workflow_step.id
+        );
+        let summaries_url = format!(
+            "/tools/thinking_space/conversation/{conversation_id}/workflow_step/{}/summaries/csv",
+            workflow_step.id
+        );
+
+        for (role, expected_status) in [
+            (Role::ContentEditor, StatusCode::FORBIDDEN),
+            (Role::Observer, StatusCode::FORBIDDEN),
+            (Role::DataAccess, StatusCode::OK),
+            (Role::Translator, StatusCode::FORBIDDEN),
+            (Role::Moderator, StatusCode::FORBIDDEN),
+            (Role::Admin, StatusCode::OK),
+        ] {
+            permissions::grant_role(
+                &state,
+                GrantRoleRequest {
+                    actor_id: ActorId::User(caller_id),
+                    permission_triplet: role.triplet(&conversation_id)?,
+                    granted_by: &owner_id,
+                    grant_reason: "Thinking space CSV export role boundary",
+                },
+            )
+            .await?;
+
+            let (status, value, _) = caller.get(&app, &answers_url).await?;
+            assert_eq!(
+                status, expected_status,
+                "answers csv role {role:?}: {value}"
+            );
+
+            let (status, value, _) = caller.get(&app, &summaries_url).await?;
+            assert_eq!(
+                status, expected_status,
+                "summaries csv role {role:?}: {value}"
+            );
+
+            permissions::revoke_role(
+                &state,
+                RevokeRoleRequest {
+                    actor_id: ActorId::User(caller_id),
+                    permission_triplet: role.triplet(&conversation_id)?,
+                },
+            )
+            .await?;
+        }
+
+        let (status, _, _) = caller.get(&app, &answers_url).await?;
+        assert_eq!(
+            status,
+            StatusCode::FORBIDDEN,
+            "revoked role should be forbidden"
         );
 
         Ok(())
