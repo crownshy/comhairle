@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { permissions } from '$lib/permissions.svelte';
 	import FirstVisitHint from './FirstVisitHint.svelte';
-	import ParticipationFlow from './ParticipationFlow.svelte';
+	import MonitorStatsBar from './MonitorStatsBar.svelte';
 	import QuestionCard from './QuestionCard.svelte';
 	import FollowUpActions from './FollowUpActions.svelte';
 	import { useTour } from '$lib/tours/useTour.svelte';
@@ -86,12 +86,21 @@
 	<div class="flex flex-col gap-12">
 		<section aria-label="Overview" class="flex flex-col gap-6">
 			<FirstVisitHint tourHref="/admin/info/tools" />
-			<!-- TODO: removed from ParticipationFlow component below as closing date not currently supported -->
-			<!-- caption="Day {sample.SAMPLE_DAY_OF_CONVERSATION} of {sample.SAMPLE_CONVERSATION_LENGTH_DAYS} · closes {closingLabel}" -->
-			<ParticipationFlow
-				recruited={workflowStats.recruitedUsers}
-				joined={workflowStats.totalUsers}
-				completed={workflowStats.finishedUsers}
+			<MonitorStatsBar
+				stats={[
+					{
+						name: 'Joined',
+						amount: workflowStats.totalUsers,
+						unit: null,
+						meaning: `${workflowStats.totalUsers - workflowStats.recruitedUsers} from open links, ${workflowStats.recruitedUsers} from direct invites`
+					},
+					{
+						name: 'Completed',
+						amount: workflowStats.finishedUsers,
+						unit: null,
+						meaning: `Average time ${medianTimeLabel}`
+					}
+				]}
 			/>
 			<div class="flex gap-5">
 				<QuestionCard

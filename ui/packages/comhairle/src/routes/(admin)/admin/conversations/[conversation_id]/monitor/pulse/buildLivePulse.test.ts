@@ -2,11 +2,12 @@ import { describe, it, expect } from 'vitest';
 import type { UserActivityDto, UserProgressDto } from '@crownshy/api-client/api';
 import {
 	LEFT_AFTER_MINUTES,
+	buildOverview,
 	buildLivePulse,
 	buildTodayJourneys,
-	clipUserId,
 	visitStatus,
-	type ParticipantJourney
+	type ParticipantJourney,
+	type JourneyStepVisit
 } from './buildLivePulse';
 import { step, stepStat, stats } from '../monitorTestData';
 import { Minute } from '$lib/utils/units';
@@ -50,14 +51,16 @@ const closedFor = (minutes: number): Partial<UserActivityDto> => ({
 const progress = (
 	userId: string,
 	workflowStepId: string,
-	status: UserProgressDto['status']
+	status: UserProgressDto['status'],
+	overrides: Partial<UserProgressDto> = {}
 ): UserProgressDto => ({
 	id: `${userId}-${workflowStepId}`,
 	userId,
 	workflowStepId,
 	status,
 	permissionToShareWithOrganizers: false,
-	createdAt: minutesAgo(60)
+	createdAt: minutesAgo(60),
+	...overrides
 });
 
 const STEPS = [step('a', 'Learn', 1), step('b', 'Survey', 2), step('c', 'Wrap-up', 3)];
@@ -249,6 +252,138 @@ describe('buildTodayJourneys', () => {
 		});
 	});
 });
+const visit = (overrides: Partial<JourneyStepVisit> = {}): JourneyStepVisit => ({
+	workflowStepId: 'a',
+	stepOrder: 1,
+	activeSeconds: 0,
+	status: 'not_reached',
+	live: false,
+	startedBeforeToday: false,
+	...overrides
+});
+
+const journey = (userId: string, ...stepVisits: JourneyStepVisit[]): ParticipantJourney => ({
+	userId,
+	stepVisits
+});
+
+const liveVisit = visit({ status: 'in_progress', live: true });
+const pausedVisit = visit({ status: 'in_progress', live: false });
+const doneVisit = visit({ status: 'done' });
+const leftVisit = visit({ status: 'left' });
+
+const overviewFor = (journeys: ParticipantJourney[], progressRows: UserProgressDto[] = []) =>
+	buildOverview(journeys, progressRows, START_OF_TODAY);
+
+describe('buildOverview', () => {
+	it('is all zeros with no journeys or progress', () => {
+		expect(overviewFor([])).toEqual({ activeNow: 0, joined: 0, completed: 0 });
+	});
+
+	describe('activeNow', () => {
+		it('counts each person on a step right now once', () => {
+			const journeys = [
+				journey('u1', liveVisit, liveVisit),
+				journey('u2', doneVisit, liveVisit)
+			];
+
+			expect(overviewFor(journeys).activeNow).toBe(2);
+		});
+
+		it('keeps counting after someone who is not active', () => {
+			const journeys = [
+				journey('u1', liveVisit),
+				journey('u2', leftVisit),
+				journey('u3', liveVisit)
+			];
+
+			expect(overviewFor(journeys).activeNow).toBe(2);
+		});
+
+		it('does not count someone who has paused but not left yet', () => {
+			expect(overviewFor([journey('u', doneVisit, pausedVisit)]).activeNow).toBe(0);
+		});
+	});
+
+	describe('completed', () => {
+		it('counts people who have done every step', () => {
+			const journeys = [
+				journey('u1', doneVisit, doneVisit),
+				journey('u2', doneVisit, leftVisit),
+				journey('u3', doneVisit, doneVisit)
+			];
+
+			expect(overviewFor(journeys).completed).toBe(2);
+		});
+
+		it('does not count someone with a step not yet reached', () => {
+			expect(overviewFor([journey('u', doneVisit, visit())]).completed).toBe(0);
+		});
+
+		it('does not count a journey with no steps', () => {
+			expect(overviewFor([journey('u')]).completed).toBe(0);
+		});
+
+		it.todo('only counts people who finished the last step today (needs progress updatedAt)');
+	});
+
+	describe('joined', () => {
+		it('counts someone whose progress rows were all created today', () => {
+			const rows = [
+				progress('u', 'a', 'not_started', { createdAt: minutesAgo(30) }),
+				progress('u', 'b', 'not_started', { createdAt: minutesAgo(30) })
+			];
+
+			expect(overviewFor([], rows).joined).toBe(1);
+		});
+
+		it('counts each person once however many steps they have', () => {
+			const rows = ['a', 'b', 'c'].flatMap((stepId) => [
+				progress('u1', stepId, 'not_started', { createdAt: minutesAgo(10) }),
+				progress('u2', stepId, 'not_started', { createdAt: minutesAgo(20) })
+			]);
+
+			expect(overviewFor([], rows).joined).toBe(2);
+		});
+
+		it('goes by the earliest row, so a step added today does not make someone new', () => {
+			const rows = [
+				progress('u', 'new-step', 'not_started', { createdAt: minutesAgo(5) }),
+				progress('u', 'a', 'done', { createdAt: '2026-12-08T09:00:00Z' })
+			];
+
+			expect(overviewFor([], rows).joined).toBe(0);
+		});
+
+		it('counts someone who registered exactly at midnight', () => {
+			const rows = [
+				progress('u', 'a', 'not_started', { createdAt: START_OF_TODAY.toISOString() })
+			];
+
+			expect(overviewFor([], rows).joined).toBe(1);
+		});
+
+		it('does not count someone who registered just before midnight', () => {
+			const rows = [progress('u', 'a', 'not_started', { createdAt: '2026-12-08T23:59:59Z' })];
+
+			expect(overviewFor([], rows).joined).toBe(0);
+		});
+
+		it('counts people who registered today but have not opened a step', () => {
+			const rows = [progress('u', 'a', 'not_started', { createdAt: minutesAgo(15) })];
+
+			expect(overviewFor([], rows).joined).toBe(1);
+		});
+
+		it('compares instants, not strings, when offsets differ', () => {
+			const rows = [
+				progress('u', 'a', 'not_started', { createdAt: '2026-12-09T00:30:00+01:00' })
+			];
+
+			expect(overviewFor([], rows).joined).toBe(0);
+		});
+	});
+});
 
 describe('buildLivePulse', () => {
 	it('builds the steps, the worst step and today’s journeys together', () => {
@@ -274,5 +409,18 @@ describe('buildLivePulse', () => {
 
 		expect(pulse.worstStep).toBeUndefined();
 		expect(pulse.participantJourneys).toEqual([]);
+	});
+
+	it('includes the overview built from the same journeys and progress', () => {
+		const pulse = buildLivePulse(
+			STEPS,
+			stats([]),
+			[activity('u1', 'a')],
+			[progress('u1', 'a', 'in_progress', { createdAt: minutesAgo(5) })],
+			NOW,
+			START_OF_TODAY
+		);
+
+		expect(pulse.overview).toEqual({ activeNow: 1, joined: 1, completed: 0 });
 	});
 });

@@ -5,6 +5,12 @@ import { Minute, Second } from '$lib/utils/units';
 
 type VisitStatus = 'done' | 'in_progress' | 'left' | 'not_reached';
 
+export type TodayOverviewStats = {
+	activeNow: number;
+	joined: number;
+	completed: number;
+};
+
 export type JourneyStepVisit = {
 	workflowStepId: string;
 	stepOrder: number;
@@ -25,6 +31,7 @@ export type LivePulse = {
 	steps: StepProgress[];
 	worstStep: StepProgress | undefined;
 	participantJourneys: ParticipantJourney[];
+	overview: TodayOverviewStats;
 };
 
 export const LEFT_AFTER_MINUTES = 20;
@@ -96,6 +103,43 @@ export function buildTodayJourneys(
 	}));
 }
 
+function earliestCreatedAtByUser(progress: UserProgressDto[]): Map<string, number> {
+	const earliest = new Map<string, number>();
+	for (const row of progress) {
+		const createdAtTimestamp = Date.parse(row.createdAt);
+		const current = earliest.get(row.userId);
+
+		if (current === undefined || createdAtTimestamp < current)
+			earliest.set(row.userId, createdAtTimestamp);
+	}
+
+	return earliest;
+}
+
+export function buildOverview(
+	journeys: ParticipantJourney[],
+	progress: UserProgressDto[],
+	startOfToday: Date
+): TodayOverviewStats {
+	const activeCount = journeys.filter((journey) =>
+		journey.stepVisits.some((visit) => visit.live)
+	).length;
+	const completedCount = journeys.filter(
+		(journey) =>
+			journey.stepVisits.length > 0 &&
+			journey.stepVisits.every((visit) => visit.status === 'done')
+	).length;
+	const joinedCount = [...earliestCreatedAtByUser(progress).values()].filter(
+		(createdAt) => createdAt >= startOfToday.getTime()
+	).length;
+
+	return {
+		activeNow: activeCount,
+		completed: completedCount,
+		joined: joinedCount
+	};
+}
+
 export function buildLivePulse(
 	workflowSteps: PartialStep[],
 	stats: WorkflowStats,
@@ -112,10 +156,12 @@ export function buildLivePulse(
 		now,
 		startOfToday
 	);
+	const overview = buildOverview(journeys, userProgress, startOfToday);
 
 	return {
 		steps,
 		worstStep: findWorstStep(steps),
-		participantJourneys: journeys
+		participantJourneys: journeys,
+		overview
 	};
 }
