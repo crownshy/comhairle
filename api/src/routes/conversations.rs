@@ -1,3 +1,4 @@
+use std::str::FromStr;
 use std::sync::Arc;
 
 use aide::axum::ApiRouter;
@@ -35,8 +36,8 @@ use crate::models::pagination::{OrderParams, PageOptions, PaginatedResults};
 use crate::models::permissions::conversation::{Action, Role};
 use crate::models::permissions::{
     self, ActorId, ConversationResource, GrantRoleRequest, OrganizationWithPermissionDto,
-    PermissionRole, RevokeRoleRequest, SystemResource, can_perform_action, grant_role,
-    organization as organization_permissions,
+    PermissionRole, RevokeRoleRequest, SystemResource, can_perform_action,
+    get_actor_roles_for_resource, grant_role, organization as organization_permissions,
 };
 use crate::models::user_participation::{self};
 use crate::models::users::{self, User};
@@ -334,11 +335,24 @@ async fn get_conversation(
 
     ensure_can_read(&state, &original_conversation, user.as_ref(), &jar).await?;
 
-    // Check if user is admin and withTranslations is requested
+    // Translation ids are what editors write to, so anyone who can update the conversation gets them.
     let should_return_with_translations = if query.with_translations
         && let Some(user) = &user
     {
         is_user_admin(&state, user).await
+            || get_actor_roles_for_resource(
+                &state,
+                "conversation",
+                &original_conversation.id,
+                ActorId::User(user.id),
+            )
+            .await?
+            .iter()
+            .map(|role| Role::from_str(role))
+            .any(|role| match role {
+                Ok(role) => role.allows(Action::Update) || role.allows(Action::Translate),
+                Err(_) => false,
+            })
     } else {
         false
     };
@@ -2368,6 +2382,84 @@ mod tests {
             }
             _ => panic!("Expected ConversationResponse::WithTranslations"),
         }
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    fn should_return_translations_to_conversation_editors_only(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let state = Arc::new(test_state().db(pool).call()?);
+        let app = setup_server(state.clone()).await?;
+
+        let mut admin = UserSession::new_admin();
+        admin.signup(&app).await?;
+        let (_, conversation, _) = admin.create_random_conversation(&app).await?;
+        let conversation: ConversationDto = serde_json::from_value(conversation)?;
+
+        let mut editor = UserSession::new("editor", TEST_PASSWORD, "editor@example.com");
+        editor.signup(&app).await?;
+        grant_role(
+            &state,
+            GrantRoleRequest {
+                actor_id: ActorId::User(editor.id.unwrap()),
+                permission_triplet: Role::ContentEditor.triplet(&conversation.id)?,
+                granted_by: &admin.id.unwrap(),
+                grant_reason: "Translations test setup",
+            },
+        )
+        .await?;
+
+        let mut translator =
+            UserSession::new("translator", TEST_PASSWORD, "translator@example.com");
+        translator.signup(&app).await?;
+        grant_role(
+            &state,
+            GrantRoleRequest {
+                actor_id: ActorId::User(translator.id.unwrap()),
+                permission_triplet: Role::Translator.triplet(&conversation.id)?,
+                granted_by: &admin.id.unwrap(),
+                grant_reason: "Translations test setup",
+            },
+        )
+        .await?;
+
+        let mut participant =
+            UserSession::new("participant", TEST_PASSWORD, "participant@example.com");
+        participant.signup(&app).await?;
+
+        let url = format!("/conversation/{}?withTranslations=true", conversation.id);
+
+        let (status, value, _) = editor.get(&app, &url).await?;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            matches!(
+                serde_json::from_value(value)?,
+                ConversationResponse::WithTranslations(_)
+            ),
+            "an editor needs translation ids to save title and description"
+        );
+
+        let (status, value, _) = translator.get(&app, &url).await?;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            matches!(
+                serde_json::from_value(value)?,
+                ConversationResponse::WithTranslations(_)
+            ),
+            "a translator needs translation ids to save title and description"
+        );
+
+        let (status, value, _) = participant.get(&app, &url).await?;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            matches!(
+                serde_json::from_value(value)?,
+                ConversationResponse::Localized(_)
+            ),
+            "a participant should only get the localized conversation"
+        );
 
         Ok(())
     }
