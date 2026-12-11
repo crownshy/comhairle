@@ -55,7 +55,14 @@ jobs:
         working-directory: ui/packages/api-client
       -
         name: Publish
-        run: npm publish --access public
+        run: |
+          VERSION=${GITHUB_REF#refs/tags/v}
+          if [[ "$VERSION" == *-* ]]; then
+            TAG=$(echo "${VERSION#*-}" | cut -d. -f1)   # 0.0.84-rc.0 -> rc
+          else
+            TAG=latest
+          fi
+          npm publish --access public --tag "$TAG"
         working-directory: ui/packages/api-client
         env:
           NODE_AUTH_TOKEN: ${{secrets.NPM_TOKEN}}
