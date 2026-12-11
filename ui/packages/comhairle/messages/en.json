@@ -775,5 +775,7 @@
 	"home_welcome_continue_heading": "Pick up where you left off",
 	"home_welcome_continue": "Continue",
 	"home_welcome_step_of": "Step {stepNumber} of {stepCount}",
-	"home_welcome_results_heading": "Results ready"
+	"home_welcome_results_heading": "Results ready",
+	"your_guest_id": "Your ID: {guestCode}",
+	"unread_notifications_count": "{count} unread notifications"
 }
