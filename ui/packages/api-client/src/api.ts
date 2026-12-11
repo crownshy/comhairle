@@ -5098,6 +5098,16 @@ const endpoints = makeApi([
     requestFormat: "json",
     parameters: [
       {
+        name: "sort",
+        type: "Query",
+        schema: z
+          .string()
+          .regex(
+            /^(created_at|title) (asc|desc)(,(created_at|title) (asc|desc))*$/
+          )
+          .optional(),
+      },
+      {
         name: "created_after",
         type: "Query",
         schema: created_after,
@@ -6983,6 +6993,16 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
     requestFormat: "json",
     parameters: [
       {
+        name: "sort",
+        type: "Query",
+        schema: z
+          .string()
+          .regex(
+            /^(created_at|finished_at) (asc|desc)(,(created_at|finished_at) (asc|desc))*$/
+          )
+          .optional(),
+      },
+      {
         name: "completion_message",
         type: "Query",
         schema: created_after,
@@ -7138,6 +7158,16 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
     requestFormat: "json",
     parameters: [
       {
+        name: "sort",
+        type: "Query",
+        schema: z
+          .string()
+          .regex(
+            /^(delivered_at|read_at) (asc|desc)(,(delivered_at|read_at) (asc|desc))*$/
+          )
+          .optional(),
+      },
+      {
         name: "limit",
         type: "Query",
         schema: limit,
@@ -7173,6 +7203,16 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
     description: `Returns a paginated list of unread notification deliveries for the authenticated user`,
     requestFormat: "json",
     parameters: [
+      {
+        name: "sort",
+        type: "Query",
+        schema: z
+          .string()
+          .regex(
+            /^(delivered_at|read_at) (asc|desc)(,(delivered_at|read_at) (asc|desc))*$/
+          )
+          .optional(),
+      },
       {
         name: "limit",
         type: "Query",
@@ -9905,6 +9945,16 @@ This struct contains optional fields that can be updated on a TextTranslation re
     requestFormat: "json",
     parameters: [
       {
+        name: "sort",
+        type: "Query",
+        schema: z
+          .string()
+          .regex(
+            /^(created_at|title) (asc|desc)(,(created_at|title) (asc|desc))*$/
+          )
+          .optional(),
+      },
+      {
         name: "created_after",
         type: "Query",
         schema: created_after,
@@ -9980,6 +10030,16 @@ This struct contains optional fields that can be updated on a TextTranslation re
     requestFormat: "json",
     parameters: [
       {
+        name: "sort",
+        type: "Query",
+        schema: z
+          .string()
+          .regex(
+            /^(created_at|name|start_time) (asc|desc)(,(created_at|name|start_time) (asc|desc))*$/
+          )
+          .optional(),
+      },
+      {
         name: "capacity_status",
         type: "Query",
         schema: capacity_status,
@@ -10014,6 +10074,16 @@ This struct contains optional fields that can be updated on a TextTranslation re
     description: `Gets a list of the conversations a user is permitted access to`,
     requestFormat: "json",
     parameters: [
+      {
+        name: "sort",
+        type: "Query",
+        schema: z
+          .string()
+          .regex(
+            /^(created_at|title) (asc|desc)(,(created_at|title) (asc|desc))*$/
+          )
+          .optional(),
+      },
       {
         name: "created_after",
         type: "Query",
