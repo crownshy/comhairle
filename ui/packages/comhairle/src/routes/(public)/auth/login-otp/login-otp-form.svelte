@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LiveRegion from '$lib/components/LiveRegion.svelte';
 	import { canAccessAdminPortal } from '$lib/utils/permissions';
 	import * as Form from '$lib/components/ui/form';
 	import { Input } from '$lib/components/ui/input';
@@ -46,6 +47,7 @@
 		if (result.valid && email) {
 			let { code } = result.data;
 			await loader.run(async () => {
+				responseMessage = null;
 				try {
 					await apiClient.LoginOtpUser({
 						email,
@@ -60,7 +62,9 @@
 							if (isAdmin) {
 								redirectTo = '/admin';
 							}
-						} catch {}
+						} catch {
+							// Without roles there is no admin redirect, so carry on to the default page.
+						}
 					}
 
 					await goto(resolve(redirectTo), { invalidate: [key('user')] });
@@ -88,6 +92,7 @@
 		if (result.valid && email) {
 			let { email } = result.data;
 			await resendLoader.run(async () => {
+				responseMessage = null;
 				try {
 					await apiClient.CreateOtp({
 						email
@@ -117,7 +122,9 @@
 		</div>
 
 		{#if responseMessage}
-			<p class="text-destructive text-center text-sm">{responseMessage}</p>
+			<LiveRegion kind="alert" class="text-destructive text-center text-sm"
+				>{responseMessage}</LiveRegion
+			>
 		{/if}
 
 		<div class="space-y-6">

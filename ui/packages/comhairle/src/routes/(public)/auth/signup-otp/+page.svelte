@@ -2,12 +2,13 @@
 	import type { PageData } from './$types.js';
 	import SignupOtpForm from './signup-otp-form.svelte';
 	import AuthLayout from '$lib/components/AuthLayout.svelte';
+	import { m } from '$lib/paraglide/messages';
 
 	let { data }: { data: PageData } = $props();
 </script>
 
 <svelte:head>
-	<title>Log in - Comhairle</title>
+	<title>{m.sign_up()} - Comhairle</title>
 </svelte:head>
 
 <AuthLayout>

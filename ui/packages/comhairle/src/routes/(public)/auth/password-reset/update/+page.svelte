@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LiveRegion from '$lib/components/LiveRegion.svelte';
 	import { AuthPage } from '$lib/profile';
 	import type { PageProps } from './$types';
 	import { m } from '$lib/paraglide/messages';
@@ -22,7 +23,7 @@
 		onSubmit: passwordResetUpdate
 	});
 
-	const { form: formData, errors, validateForm, enhance } = form;
+	const { form: formData, validateForm, enhance } = form;
 	let responseMessage: string | null = $state(null);
 	const loader = useLoading();
 
@@ -31,6 +32,7 @@
 		if (result.valid) {
 			let { password, confirmPassword } = result.data;
 			await loader.run(async () => {
+				responseMessage = null;
 				try {
 					await apiClient.PasswordResetUpdate({
 						password,
@@ -57,7 +59,9 @@
 		<form class="space-y-4" use:enhance method="POST">
 			<h1 class="text-xl font-bold">{m.create_new_password_heading()}</h1>
 			{#if responseMessage}
-				<p class="text-destructive text-sm">{responseMessage}</p>
+				<LiveRegion kind="alert" class="text-destructive text-sm"
+					>{responseMessage}</LiveRegion
+				>
 			{/if}
 			<Form.Field {form} name="password">
 				<Form.Control>
@@ -71,10 +75,8 @@
 						/>
 					{/snippet}
 				</Form.Control>
+				<Form.FieldErrors />
 			</Form.Field>
-			{#if $errors.password}
-				<p class="text-destructive text-sm">{$errors.password}</p>
-			{/if}
 			<Form.Field {form} name="confirmPassword">
 				<Form.Control>
 					{#snippet children({ props })}
@@ -87,10 +89,8 @@
 						/>
 					{/snippet}
 				</Form.Control>
+				<Form.FieldErrors />
 			</Form.Field>
-			{#if $errors.confirmPassword}
-				<p class="text-destructive text-sm">{$errors.confirmPassword}</p>
-			{/if}
 			<LoadingButton type="submit" loading={loader.loading}>
 				{m.submit()}
 			</LoadingButton>

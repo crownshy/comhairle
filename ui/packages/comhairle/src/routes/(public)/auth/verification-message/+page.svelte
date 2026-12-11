@@ -3,7 +3,7 @@
 	import AuthGradient from '$lib/components/AuthGradient.svelte';
 	import VerificationMessage from './verification-message.svelte';
 
-	export let data: PageData;
+	let { data }: { data: PageData } = $props();
 </script>
 
 <svelte:head>
