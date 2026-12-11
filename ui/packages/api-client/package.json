@@ -23,6 +23,11 @@
 		"./api": "./src/api.ts",
 		"./client": "./src/client.ts"
 	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/crownshy/comhairle.git",
+		"directory": "ui/packages/api-client"
+	},
 	"publishConfig": {
 		"access": "public"
 	}
