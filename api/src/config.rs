@@ -1,5 +1,6 @@
 use config::{Config, Environment, File};
 use serde::Deserialize;
+use url::{ParseError, Url};
 
 pub use crate::bot_service::config::BotServiceConfig;
 pub use crate::bulk_storage_service::config::BulkStorageServiceConfig;
@@ -11,23 +12,27 @@ pub use crate::translation_service::config::TranslatorConfig;
 use crate::websockets::config::WebsocketConfig;
 pub use crate::worker_service::config::WorkerConfig;
 
+fn get_password_reset_url(
+    domain: String,
+    password_reset_url_raw: String,
+) -> Result<Url, ParseError> {
+    let domain_url = Url::parse(&domain)?;
+
+    match Url::options()
+        .base_url(Some(&domain_url))
+        .parse(&password_reset_url_raw)
+    {
+        Ok(url) => Ok(url),
+        Err(ParseError::RelativeUrlWithoutBase) => Ok(Url::parse(&format!(
+            "{}{}",
+            domain, password_reset_url_raw
+        ))?),
+        Err(e) => Err(e),
+    }
+}
+
 pub fn load() -> Result<ComhairleConfig, ComhairleError> {
-    let config = Config::builder()
-        .set_default(
-            "jwt_secret",
-            "ababa039cc54b5df83e8899c3c5839e096379d507263c732eb54c52477bf8087",
-        )?
-        .set_default("refresh_jwt_secret", "")?
-        .set_default("redis_cache_ttl_secs", 300)?
-        .set_default("domain", "http://localhost:5173")?
-        .set_default("default_conversation_image_url", "https://comhairle-media.s3.amazonaws.com/images/comhairle-conversation-placeholder.png")?
-        .set_default("enable_rate_limiting", true)?
-        .set_default("mailer.host", "")?
-        .set_default("mailer.user", "")?
-        .set_default("mailer.password", "")?
-        .set_default("mailer.from_email", "invites@comhairle.scot")?
-        .set_default("heyform_url", "forms.comhairle.scot")?
-        .set_default("polis_url", "polis.comhairle.scot")?
+    let mut config_builder = Config::builder()
         .add_source(
             Environment::default()
                 .list_separator(",")
@@ -37,6 +42,39 @@ pub fn load() -> Result<ComhairleConfig, ComhairleError> {
                 .try_parsing(true),
         )
         .add_source(File::with_name("config.toml").required(false))
+        .set_default("domain", "http://localhost:5173")?;
+
+    let built_config = config_builder.build_cloned()?;
+    let domain = built_config.get_string("domain")?;
+
+    config_builder = config_builder.set_default(
+        "password_reset_url",
+        format!("{}/auth/password-reset/update", domain),
+    )?;
+
+    let built_config = config_builder.build_cloned()?;
+    let password_reset_url_raw = built_config.get_string("password_reset_url")?;
+
+    config_builder = config_builder.set_override(
+        "password_reset_url",
+        get_password_reset_url(domain, password_reset_url_raw)?.as_str(),
+    )?;
+
+    let config = config_builder
+        .set_default(
+            "jwt_secret",
+            "ababa039cc54b5df83e8899c3c5839e096379d507263c732eb54c52477bf8087",
+        )?
+        .set_default("refresh_jwt_secret", "")?
+        .set_default("redis_cache_ttl_secs", 300)?
+        .set_default("default_conversation_image_url", "https://comhairle-media.s3.amazonaws.com/images/comhairle-conversation-placeholder.png")?
+        .set_default("enable_rate_limiting", true)?
+        .set_default("mailer.host", "")?
+        .set_default("mailer.user", "")?
+        .set_default("mailer.password", "")?
+        .set_default("mailer.from_email", "invites@comhairle.scot")?
+        .set_default("heyform_url", "forms.comhairle.scot")?
+        .set_default("polis_url", "polis.comhairle.scot")?
         .build()?;
 
     let config: ComhairleConfig = config.try_deserialize()?;
@@ -105,6 +143,7 @@ pub struct ComhairleConfig {
     pub redis_cache_ttl_secs: u64,
     pub jwt_secret: String,
     pub refresh_jwt_secret: String,
+    pub password_reset_url: String,
     pub resource_bucket: String,
     pub default_conversation_image_url: String,
     pub admin_users: Option<Vec<String>>,
@@ -126,4 +165,31 @@ pub struct ComhairleConfig {
     pub categorization_service: Option<CategorizationConfig>,
     pub bulk_storage_service: Option<BulkStorageServiceConfig>,
     pub websocket_service: Option<WebsocketConfig>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn should_set_relative_password_reset_url() {
+        let url = get_password_reset_url(
+            String::from("http://localhost:5173"),
+            String::from("/set-password"),
+        )
+        .unwrap();
+
+        assert_eq!(url.as_str(), "http://localhost:5173/set-password");
+    }
+
+    #[test]
+    fn should_set_absolute_password_reset_url() {
+        let url = get_password_reset_url(
+            String::from("http://localhost:5173"),
+            String::from("https://stage.comhairle.com/update-password"),
+        )
+        .unwrap();
+
+        assert_eq!(url.as_str(), "https://stage.comhairle.com/update-password");
+    }
 }
