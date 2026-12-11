@@ -1,15 +1,10 @@
 <script lang="ts">
 	import { Badge } from '$lib/components/ui/badge';
-	import TagBadge from './TagBadge.svelte';
+	import TagBadge, { SPECIAL_CATEGORY_NAME } from './TagBadge.svelte';
 	import Copy from '@lucide/svelte/icons/copy';
 	import { Button } from '$lib/components/ui/button';
 	import * as Table from '$lib/components/ui/table';
-	import {
-		SPECIAL_CATEGORY_TAG,
-		specialCategoryCount,
-		type SavedForm,
-		type SavedQuestion
-	} from './demographicModel';
+	import { specialCategoryCount, type SavedForm, type SavedQuestion } from './demographicModel';
 	import Callout from '$lib/components/Callout.svelte';
 	import { Plus } from '@lucide/svelte';
 
@@ -47,7 +42,7 @@
 		</Table.Header>
 		<Table.Body>
 			{#each forms as form (form.id)}
-				{@const special = specialCategoryCount(form, questions)}
+				{@const specialCount = specialCategoryCount(form, questions)}
 				<Table.Row
 					{...canEdit
 						? {
@@ -85,11 +80,12 @@
 							<span class="text-muted-foreground text-sm font-medium">
 								{form.questions.length} questions
 							</span>
-							{#if special > 0}
-								<TagBadge
-									tag={SPECIAL_CATEGORY_TAG}
-									label="{special} special category"
-								/>
+							{#if specialCount > 0}
+								<TagBadge tag={SPECIAL_CATEGORY_NAME}>
+									{#snippet children(tag)}
+										{specialCount} {tag.toLowerCase()}
+									{/snippet}
+								</TagBadge>
 							{/if}
 						</div>
 					</Table.Cell>
