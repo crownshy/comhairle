@@ -21,7 +21,6 @@
 	import * as Sheet from '$lib/components/ui/sheet';
 	import DraggableList from '$lib/components/DraggableList.svelte';
 	import AddQuestionsDialog from './AddQuestionsDialog.svelte';
-	import PublishDialog from './PublishDialog.svelte';
 	import PhonePreview from './PhonePreview.svelte';
 	import QuestionAnswers from './QuestionAnswers.svelte';
 	import {
@@ -29,6 +28,7 @@
 		type DemographicForm,
 		type SavedQuestion
 	} from './demographicModel';
+	import Dialog from '$lib/components/Dialog.svelte';
 
 	type Props = {
 		form: DemographicForm;
@@ -59,7 +59,6 @@
 	}: Props = $props();
 
 	let addOpen = $state(false);
-	let publishOpen = $state(false);
 	let consents = $state<Record<string, boolean>>({});
 	let answers = $state<Record<string, Answer>>({});
 	let previewId = $state<string | null>(null);
@@ -174,7 +173,7 @@
 </script>
 
 <Sheet.Root open onOpenChange={(open) => !open && onClose()}>
-	<Sheet.Content side="right" class="flex w-full flex-col gap-0 p-0 sm:max-w-none lg:w-[64rem]">
+	<Sheet.Content side="right" class="flex w-full flex-col gap-0 p-0 sm:max-w-none lg:w-5xl">
 		<div class="grid min-h-0 flex-1 gap-6 p-6 lg:grid-cols-[20rem_1fr]">
 			<div class="-mx-2 flex min-h-0 flex-col gap-5 overflow-y-auto px-2">
 				<Sheet.Header class="border-border border-b p-0 pb-4">
@@ -414,23 +413,21 @@
 			<Button variant="outline" disabled={!hasName || !hasChanges} onclick={onSaveDraft}>
 				Save draft
 			</Button>
-			<Button disabled={!canPublish} onclick={() => (publishOpen = true)}>Publish</Button>
+			<Button disabled={!canPublish} command="open-dialog:publish-form">Publish</Button>
 		</Sheet.Footer>
 	</Sheet.Content>
 </Sheet.Root>
 
-{#if publishOpen}
-	<PublishDialog
-		title="Publish {form.name} as {versionLabel}?"
-		description="Publishing creates a new version. Earlier published versions are kept."
-		actionLabel="Publish {versionLabel}"
-		onConfirm={() => {
-			publishOpen = false;
-			onPublish();
-		}}
-		onClose={() => (publishOpen = false)}
-	/>
-{/if}
+<Dialog
+	id="publish-form"
+	title="Publis {form.name} as {versionLabel}?"
+	actions={{
+		primary: { label: `Publish ${versionLabel}`, onclick: onPublish },
+		secondary: { label: 'Cancel' }
+	}}
+>
+	Publishing creates a new version. Earlier published versions are kept.
+</Dialog>
 
 {#if addOpen}
 	<AddQuestionsDialog
