@@ -12,8 +12,21 @@
 
 	/** A report-capable Step offered in stage 1 of the picker. */
 	export type EmbeddableStep = { id: string; name: string; toolType: string };
+	/** Where the embed goes, which decides when its results become public (ADR-0061, ADR-0075). */
+	export type EmbedSurface = 'report' | 'learn';
 
-	let { editor, steps }: { editor: Editor | undefined; steps: EmbeddableStep[] } = $props();
+	type Props = { editor: Editor | undefined; steps: EmbeddableStep[]; surface?: EmbedSurface };
+
+	let { editor, steps, surface = 'report' }: Props = $props();
+
+	const PUBLIC_WHEN: Record<EmbedSurface, string> = {
+		report: 'once the report is published',
+		learn: 'to participants once the conversation is live'
+	};
+	const MAKE_PRIVATE: Record<EmbedSurface, string> = {
+		report: 'Remove the embed or unpublish the report to make them private again.',
+		learn: 'Remove the embed to make them private again, unless the report also shows them.'
+	};
 
 	let open = $state(false);
 	let selectedStep = $state<EmbeddableStep | null>(null);
@@ -94,8 +107,8 @@
 			{#if blockAwaitingConfirm && selectedStep}
 				<Dialog.Description>
 					This makes the "{blockAwaitingConfirm.label}" results from "{selectedStep.name}"
-					public once the report is published. Anyone with the report link can see these
-					totals. Remove the embed or unpublish the report to make them private again.
+					public {PUBLIC_WHEN[surface]}. Anyone with the link can see these totals.
+					{MAKE_PRIVATE[surface]}
 				</Dialog.Description>
 			{:else if selectedStep}
 				<Dialog.Description>
@@ -104,7 +117,8 @@
 				</Dialog.Description>
 			{:else}
 				<Dialog.Description>
-					Embed results from a step in this conversation into the report.
+					Embed results from a step in this conversation. They stay live as people take
+					part.
 				</Dialog.Description>
 			{/if}
 		</Dialog.Header>
@@ -140,7 +154,7 @@
 		{:else}
 			<!-- Stage 2: pick the component -->
 			<p class="text-muted-foreground text-base">
-				Results you embed become public when the report is published.
+				Results you embed become public {PUBLIC_WHEN[surface]}.
 			</p>
 			<div class="flex flex-col gap-2">
 				{#each componentsForStep as meta (meta.type)}

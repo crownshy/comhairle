@@ -5,7 +5,10 @@
 	import EditorToolbar from './EditorToolbar.svelte';
 	import TableInsertControls from './TableInsertControls.svelte';
 	import ImageControls from './ImageControls.svelte';
-	import ReportEmbedControls, { type EmbeddableStep } from './ReportEmbedControls.svelte';
+	import ReportEmbedControls, {
+		type EmbeddableStep,
+		type EmbedSurface
+	} from './ReportEmbedControls.svelte';
 	import {
 		CONTENT_TYPES,
 		type ActiveStates,
@@ -35,6 +38,7 @@
 		 * non-empty list is what turns the control on (used on the conversation report editor).
 		 */
 		reportEmbedSteps?: EmbeddableStep[];
+		reportEmbedSurface?: EmbedSurface;
 		/** Extra controls pinned to the right end of the toolbar, such as the translate button. */
 		toolbarActions?: Snippet;
 		/** `text` for short notes: text formatting, lists and links only. */
@@ -53,6 +57,7 @@
 		availableDocuments = [],
 		conversationId,
 		reportEmbedSteps = [],
+		reportEmbedSurface = 'report',
 		toolbarActions,
 		toolset = 'full'
 	}: Props = $props();
@@ -253,7 +258,11 @@
 			<TableInsertControls {editor} />
 			<ImageControls {editor} />
 			{#if reportEmbedSteps.length > 0}
-				<ReportEmbedControls {editor} steps={reportEmbedSteps} />
+				<ReportEmbedControls
+					{editor}
+					steps={reportEmbedSteps}
+					surface={reportEmbedSurface}
+				/>
 			{/if}
 		</fieldset>
 	{/if}

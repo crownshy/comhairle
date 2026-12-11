@@ -10,6 +10,9 @@ use uuid::Uuid;
 use crate::error::ComhairleError;
 use crate::models::report::Report;
 use crate::models::translations::get_text_translations_by_content_id;
+use crate::models::{workflow, workflow_step};
+use crate::tools::ToolConfig;
+use crate::tools::learn::{LearnPageEntry, LearnToolConfig, PageContent};
 
 /// The TipTap node type the report editor stores for an embed (`reportComponentEmbed.ts`).
 const EMBED_NODE_TYPE: &str = "reportComponentEmbed";
@@ -43,6 +46,49 @@ pub async fn embedded_section_blocks(
     section_blocks.sort();
     section_blocks.dedup();
     Ok(section_blocks)
+}
+
+/// Every section block a launched Learn step in the conversation embeds, in any language
+/// (ADR-0075). Only the live config counts, so editing a draft never makes data public.
+pub async fn learn_embedded_section_blocks(
+    db: &PgPool,
+    conversation_id: Uuid,
+) -> Result<Vec<EmbeddedSectionBlock>, ComhairleError> {
+    let mut section_blocks = vec![];
+    for workflow in workflow::list_for_conversation(db, conversation_id).await? {
+        for step in workflow_step::list(db, &workflow.id).await? {
+            let Some(ToolConfig::Learn(config)) = step.tool_config else {
+                continue;
+            };
+            for document in learn_page_documents(db, &config).await? {
+                section_blocks.extend(section_blocks_in_document(&document));
+            }
+        }
+    }
+    Ok(section_blocks)
+}
+
+async fn learn_page_documents(
+    db: &PgPool,
+    config: &LearnToolConfig,
+) -> Result<Vec<String>, ComhairleError> {
+    let mut documents = vec![];
+    for page in &config.pages {
+        match page {
+            LearnPageEntry::TextContent(page) => documents.extend(
+                get_text_translations_by_content_id(db, &page.text_content_id)
+                    .await?
+                    .into_iter()
+                    .map(|translation| translation.content),
+            ),
+            LearnPageEntry::Legacy(localized_pages) => {
+                documents.extend(localized_pages.iter().map(|page| match &page.content {
+                    PageContent::Markdown(document) => document.clone(),
+                }))
+            }
+        }
+    }
+    Ok(documents)
 }
 
 /// The embeds in one stored TipTap document. Text that isn't TipTap JSON (older plain-text

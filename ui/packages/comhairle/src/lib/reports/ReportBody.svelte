@@ -4,6 +4,7 @@
 	import { embedItem } from '$lib/reports/embeds';
 	import type { ComhairleDocument } from '@crownshy/api-client/api';
 	import { toSlug } from '$lib/utils/casingUtils';
+	import type { Glossary } from '$lib/glossary/types';
 
 	/**
 	 * Renders a report `summary` document with LIVE embedded components (ADR-0012): it walks
@@ -17,13 +18,15 @@
 		content = '',
 		conversationId = '',
 		availableDocuments = [],
-		headingIdPrefix = 'section'
+		headingIdPrefix = 'section',
+		glossary = []
 	}: {
 		content?: string;
 		conversationId?: string;
 		availableDocuments?: ComhairleDocument[];
 		/** Keeps heading ids unique when two documents render on one page. */
 		headingIdPrefix?: string;
+		glossary?: Glossary;
 	} = $props();
 	type SummaryNode = {
 		type?: string;
@@ -114,11 +117,16 @@
 {#each segments as segment, i (i)}
 	{#if segment.kind === 'heading'}
 		<div id={segment.id} class="scroll-mt-24">
-			<ContentRenderer content={segment.json} {conversationId} {availableDocuments} />
+			<ContentRenderer
+				content={segment.json}
+				{conversationId}
+				{availableDocuments}
+				{glossary}
+			/>
 		</div>
 	{:else if segment.kind === 'embed'}
 		{#if segment.toolStepId && segment.componentType}
-			<div class="report-embed my-4 scroll-mt-8">
+			<div class="report-embed not-prose my-4 scroll-mt-8">
 				<ReportEmbedLive
 					toolStepId={segment.toolStepId}
 					componentType={segment.componentType}
@@ -127,6 +135,6 @@
 			</div>
 		{/if}
 	{:else}
-		<ContentRenderer content={segment.json} {conversationId} {availableDocuments} />
+		<ContentRenderer content={segment.json} {conversationId} {availableDocuments} {glossary} />
 	{/if}
 {/each}

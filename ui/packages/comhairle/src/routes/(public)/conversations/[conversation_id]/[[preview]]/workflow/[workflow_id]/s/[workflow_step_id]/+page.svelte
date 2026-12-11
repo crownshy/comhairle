@@ -390,6 +390,7 @@
 							{conversation}
 							{availableDocuments}
 							{hasKnowledgeBaseDocs}
+							previewEmbeds={isPreview && !conversation.isLive}
 						/>
 					{:else if toolConfig?.type === Polis.TOOL_NAME}
 						<Polis.UserUI
