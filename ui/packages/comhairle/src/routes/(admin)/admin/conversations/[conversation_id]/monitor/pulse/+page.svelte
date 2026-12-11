@@ -2,12 +2,12 @@
 	import ActionHint from '../ActionHint.svelte';
 	import MonitorStatsBar from '../MonitorStatsBar.svelte';
 	import TodayJourneys from './TodayJourneys.svelte';
-	import ActivityHeatmap from '../ActivityHeatmap.svelte';
+	import ActivityHeatmap from './ActivityHeatmap.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import ErrorMessage from '$lib/components/ErrorMessage.svelte';
-	import * as sample from '../sampleMonitorData';
 	import type { PageProps } from './$types';
 	import { scrollToCard } from '../monitorUtils';
+	import { WEEKDAYS, HOUR_SLOTS } from './heatmap';
 
 	let { data }: PageProps = $props();
 
@@ -19,7 +19,7 @@
 		<h2>Could not collect statistics for this conversation at this time.</h2>
 	</ErrorMessage>
 {:else}
-	{@const { steps, worstStep, participantJourneys, overview } = result.ok}
+	{@const { steps, worstStep, participantJourneys, overview, startsByHour } = result.ok}
 	<div class="flex flex-col gap-6">
 		{#if worstStep}
 			<ActionHint>
@@ -59,11 +59,6 @@
 			]}
 		/>
 		<TodayJourneys {steps} journeys={participantJourneys} />
-		<!-- TODO: BRING BACK	 -->
-		<!-- <ActivityHeatmap -->
-		<!-- 	days={sample.HEATMAP_DAYS} -->
-		<!-- 	slots={sample.HEATMAP_SLOTS} -->
-		<!-- 	counts={sample.SAMPLE_HEATMAP} -->
-		<!-- /> -->
+		<ActivityHeatmap days={WEEKDAYS} hourSlots={HOUR_SLOTS} counts={startsByHour} />
 	</div>
 {/if}

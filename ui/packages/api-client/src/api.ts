@@ -2207,6 +2207,14 @@ export const PartialWorkflow = z
   .partial()
   .passthrough();
 export type PartialWorkflow = z.infer<typeof PartialWorkflow>;
+export const StepStartsByHour = z
+  .object({
+    count: z.number().int(),
+    hour: z.number().int(),
+    weekday: z.number().int(),
+  })
+  .passthrough();
+export type StepStartsByHour = z.infer<typeof StepStartsByHour>;
 export const ActivationRule = z.literal("manual");
 export type ActivationRule = z.infer<typeof ActivationRule>;
 export const LearnPage = z
@@ -4655,6 +4663,7 @@ export const schemas: Record<string, z.ZodType<any>> = {
   WorkflowDto,
   CreateWorkflow,
   PartialWorkflow,
+  StepStartsByHour,
   ActivationRule,
   LearnPage,
   LocalizedPage,
@@ -5848,6 +5857,26 @@ curl -X POST \
   },
   {
     method: "get",
+    path: "/conversation/:conversation_id/events/:event_id/workflows/:workflow_id/starts_by_hour",
+    alias: "CountEventStepStartsByHour",
+    description: `A count of workflow step starts organised by weekday + hour`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "since",
+        type: "Query",
+        schema: created_after,
+      },
+      {
+        name: "time_zone",
+        type: "Query",
+        schema: created_after,
+      },
+    ],
+    response: z.array(StepStartsByHour),
+  },
+  {
+    method: "get",
     path: "/conversation/:conversation_id/events/:event_id/workflows/:workflow_id/workflow_steps",
     alias: "ListEventWorkflowSteps",
     description: `
@@ -6559,6 +6588,26 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
     alias: "RegisterUserForConversationWorkflow",
     requestFormat: "json",
     response: UserParticipation,
+  },
+  {
+    method: "get",
+    path: "/conversation/:conversation_id/workflow/:workflow_id/starts_by_hour",
+    alias: "CountConversationStepStartsByHour",
+    description: `A count of workflow step starts organised by weekday + hour`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "since",
+        type: "Query",
+        schema: created_after,
+      },
+      {
+        name: "time_zone",
+        type: "Query",
+        schema: created_after,
+      },
+    ],
+    response: z.array(StepStartsByHour),
   },
   {
     method: "get",

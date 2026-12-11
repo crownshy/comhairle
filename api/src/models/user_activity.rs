@@ -456,6 +456,44 @@ pub async fn list_for_workflow(
     Ok(results)
 }
 
+/// Step starts in one hour of one weekday, on the clock of the requested time zone.
+/// `weekday` is ISO: 1 is Monday, 7 is Sunday. Hours with no starts are not returned.
+#[derive(Serialize, Debug, JsonSchema, FromRow, PartialEq)]
+pub struct StepStartsByHour {
+    pub weekday: i32,
+    pub hour: i32,
+    pub count: i32,
+}
+
+#[instrument(err(Debug), skip(db))]
+pub async fn starts_by_hour(
+    db: &PgPool,
+    workflow_id: Uuid,
+    since: Option<DateTime<Utc>>,
+    time_zone: chrono_tz::Tz,
+) -> Result<Vec<StepStartsByHour>, ComhairleError> {
+    let counts = sqlx::query_as::<_, StepStartsByHour>(
+        r#"
+        SELECT EXTRACT(ISODOW FROM ua.started_at AT TIME ZONE $3)::int AS weekday,
+               EXTRACT(HOUR FROM ua.started_at AT TIME ZONE $3)::int AS hour,
+               COUNT(*)::int AS count
+        FROM user_activity ua
+        JOIN workflow_step ws ON ws.id = ua.workflow_step_id
+        WHERE ws.workflow_id = $1
+            AND ua.started_at >= COALESCE($2, '-infinity'::timestamptz)
+        GROUP BY 1, 2
+        ORDER BY 1, 2
+    "#,
+    )
+    .bind(workflow_id)
+    .bind(since)
+    .bind(time_zone.name())
+    .fetch_all(db)
+    .await?;
+
+    Ok(counts)
+}
+
 #[instrument(err(Debug), skip(db))]
 pub async fn delete(db: &mut PgConnection, id: Uuid) -> Result<UserActivity, ComhairleError> {
     let (sql, values) = Query::delete()
@@ -1143,6 +1181,112 @@ mod tests {
             newest_first[2..],
             "second page should be the oldest"
         );
+
+        Ok(())
+    }
+
+    fn at(timestamp: &str) -> DateTime<Utc> {
+        timestamp.parse().expect("test timestamps are valid")
+    }
+
+    /// Opens `workflow_step_id` for a new participant, then backdates the start to `started_at`.
+    async fn start_at(
+        pool: &PgPool,
+        conn: &mut PgConnection,
+        workflow_step_id: Uuid,
+        started_at: DateTime<Utc>,
+    ) -> Result<(), Box<dyn Error>> {
+        let user = users::create_guest_user(pool).await?;
+        let activity = start(conn, user.id, workflow_step_id).await?;
+        sqlx::query("UPDATE user_activity SET started_at = $1 where id = $2")
+            .bind(started_at)
+            .bind(activity.id)
+            .execute(&mut *conn)
+            .await?;
+        Ok(())
+    }
+
+    fn start_cells(rows: &[StepStartsByHour]) -> Vec<(i32, i32, i32)> {
+        rows.iter()
+            .map(|row| (row.weekday, row.hour, row.count))
+            .collect()
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_count_starts_by_london_weekday_and_hour(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let workflow = create_workflow_with_steps(&app, &mut session, 1).await?;
+        let step = workflow.step_ids[0];
+        let mut conn = pool.acquire().await?;
+
+        start_at(&pool, &mut conn, step, at("2026-07-06T18:30:00Z")).await?; // Mon 19:30 BST
+        start_at(&pool, &mut conn, step, at("2026-07-06T18:55:00Z")).await?; // Mon 19:55 BST
+        start_at(&pool, &mut conn, step, at("2026-12-07T18:30:00Z")).await?; // Mon 18:30 BST
+
+        let rows =
+            starts_by_hour(&pool, workflow.workflow_id, None, chrono_tz::Europe::London).await?;
+
+        assert_eq!(
+            start_cells(&rows),
+            vec![(1, 18, 1), (1, 19, 2)],
+            "summer starts shift an hour for BST, winter starts don't"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_bucket_the_same_start_by_the_requested_time_zone(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let workflow = create_workflow_with_steps(&app, &mut session, 1).await?;
+        let step = workflow.step_ids[0];
+        let mut conn = pool.acquire().await?;
+
+        // Sunday 23:30 UTC is Moday 00:30 London BST
+        start_at(&pool, &mut conn, step, at("2026-07-05T23:30:00Z")).await?;
+
+        assert_eq!(
+            start_cells(
+                &starts_by_hour(&pool, workflow.workflow_id, None, chrono_tz::Europe::London)
+                    .await?
+            ),
+            vec![(1, 0, 1)],
+        );
+        assert_eq!(
+            start_cells(&starts_by_hour(&pool, workflow.workflow_id, None, chrono_tz::UTC).await?),
+            vec![(7, 23, 1)],
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_only_count_starts_at_or_after_since(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let workflow = create_workflow_with_steps(&app, &mut session, 1).await?;
+        let step = workflow.step_ids[0];
+        let mut conn = pool.acquire().await?;
+        let launch = at("2026-07-06T09:00:00Z");
+
+        start_at(&pool, &mut conn, step, at("2026-07-01T09:00:00Z")).await?;
+        start_at(&pool, &mut conn, step, launch).await?;
+        start_at(&pool, &mut conn, step, at("2026-07-07T09:00:00Z")).await?;
+
+        let all = starts_by_hour(&pool, workflow.workflow_id, None, chrono_tz::UTC).await?;
+        let since_launch =
+            starts_by_hour(&pool, workflow.workflow_id, Some(launch), chrono_tz::UTC).await?;
+
+        let all_count = all.iter().fold(0, |acc, row| acc + row.count);
+        let since_launch_count = since_launch.iter().fold(0, |acc, row| acc + row.count);
+
+        assert_eq!(all_count, 3);
+        assert_eq!(since_launch_count, 2);
 
         Ok(())
     }

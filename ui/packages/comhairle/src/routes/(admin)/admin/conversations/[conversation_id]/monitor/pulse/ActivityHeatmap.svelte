@@ -1,25 +1,20 @@
 <script lang="ts">
 	import * as Card from '$lib/components/ui/card';
 	import { cn } from '$lib/utils';
+	import type { StepStartsByHour } from '@crownshy/api-client/api';
+	import type { Day, HourRange } from './heatmap';
+	import { busiestSlotLabel, slotCounts } from './heatmap';
 
 	type Props = {
-		days: string[];
-		slots: string[];
-		/** counts[dayIndex][slotIndex] */
-		counts: number[][];
+		days: Day[];
+		hourSlots: HourRange[];
+		counts: StepStartsByHour[];
 	};
 
-	let { days, slots, counts }: Props = $props();
+	let { days, hourSlots, counts }: Props = $props();
 
-	let busiest = $derived.by(() => {
-		let best = { day: 0, slot: 0, count: -1 };
-		counts.forEach((row, day) =>
-			row.forEach((count, slot) => {
-				if (count > best.count) best = { day, slot, count };
-			})
-		);
-		return best;
-	});
+	let grid = $derived(slotCounts(counts, days, hourSlots));
+	let busiestLabel = $derived(busiestSlotLabel(grid, days, hourSlots));
 
 	function shadeClass(count: number): string {
 		if (count >= 25) return 'bg-primary text-primary-foreground';
@@ -30,15 +25,14 @@
 	}
 </script>
 
-<!-- When participants are active, by weekday and time of day, to help time reminders. -->
 <Card.Root>
 	<Card.Header>
 		<Card.Title>When people take part</Card.Title>
-		<Card.Description class="text-base">
-			Busiest: <strong class="text-foreground"
-				>{days[busiest.day]}, {slots[busiest.slot]}</strong
-			>.
-		</Card.Description>
+		{#if busiestLabel}
+			<Card.Description class="text-base">
+				Busiest: <strong class="text-foreground">{busiestLabel}</strong>.
+			</Card.Description>
+		{/if}
 	</Card.Header>
 	<Card.Content class="overflow-x-auto">
 		<!-- Days across the top, times of day down the side. counts stays [day][slot]. -->
@@ -46,17 +40,19 @@
 			<thead>
 				<tr>
 					<th class="w-20"><span class="sr-only">Time of day</span></th>
-					{#each days as day (day)}
-						<th scope="col" class="text-muted-foreground font-normal">{day}</th>
+					{#each days as day (day.dayNo)}
+						<th scope="col" class="text-muted-foreground font-normal">{day.label}</th>
 					{/each}
 				</tr>
 			</thead>
 			<tbody>
-				{#each slots as slot, slotIndex (slot)}
+				{#each hourSlots as slot, slotIndex (slot.label)}
 					<tr>
-						<th scope="row" class="text-left font-normal whitespace-nowrap">{slot}</th>
-						{#each days as day, dayIndex (day)}
-							{@const count = counts[dayIndex][slotIndex]}
+						<th scope="row" class="text-left font-normal whitespace-nowrap"
+							>{slot.label}</th
+						>
+						{#each days as day, dayIndex (day.dayNo)}
+							{@const count = grid[slotIndex][dayIndex]}
 							<td class={cn('h-9 rounded text-center', shadeClass(count))}>{count}</td
 							>
 						{/each}
@@ -66,6 +62,6 @@
 		</table>
 	</Card.Content>
 	<Card.Footer class="text-muted-foreground text-sm">
-		Actions taken (step starts, answers, comments) in each slot since launch.
+		Steps started in each slot since launch.
 	</Card.Footer>
 </Card.Root>

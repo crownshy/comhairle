@@ -6,10 +6,13 @@ use aide::OperationIo;
 use aide::axum::ApiRouter;
 use aide::axum::routing::{delete_with, get_with, post_with, put_with};
 use axum::Json;
-use axum::extract::{FromRequestParts, Path, State};
+use axum::extract::{FromRequestParts, Path, Query, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::middleware::from_fn_with_state;
+use chrono::{DateTime, Utc};
+use schemars::JsonSchema;
+use serde::Deserialize;
 use tracing::instrument;
 use uuid::Uuid;
 
@@ -21,6 +24,7 @@ use crate::models::demographics::types::WorkflowDemographics;
 use crate::models::demographics::{self};
 use crate::models::permissions::ConversationResource;
 use crate::models::permissions::conversation::Action;
+use crate::models::user_activity::{self, StepStartsByHour};
 use crate::models::user_participation::{self, UserParticipation};
 use crate::models::user_progress;
 use crate::models::workflow::{self, CreateWorkflow, PartialWorkflow, WorkflowStats};
@@ -211,6 +215,35 @@ async fn create_workflow(
     }
 }
 
+#[derive(Deserialize, Debug, JsonSchema)]
+struct StartsByHourRequest {
+    since: Option<DateTime<Utc>>,
+    /// IANA time zone name, e.g. "Europe/London".
+    time_zone: Option<String>,
+}
+
+fn parse_time_zone(time_zone: Option<&str>) -> Result<chrono_tz::Tz, ComhairleError> {
+    match time_zone {
+        None => Ok(chrono_tz::Europe::London),
+        Some(time_zone) => time_zone
+            .parse::<chrono_tz::Tz>()
+            .map_err(|_| ComhairleError::BadRequest(format!("Unknown time zone: {time_zone}"))),
+    }
+}
+
+#[instrument(err(Debug), skip(state))]
+async fn step_starts_by_hour(
+    State(state): State<Arc<ComhairleState>>,
+    Query(params): Query<StartsByHourRequest>,
+    WorkflowPathCtx { workflow_id }: WorkflowPathCtx,
+) -> Result<(StatusCode, Json<Vec<StepStartsByHour>>), ComhairleError> {
+    let time_zone = parse_time_zone(params.time_zone.as_deref())?;
+    let starts =
+        user_activity::starts_by_hour(&state.db, workflow_id, params.since, time_zone).await?;
+
+    Ok((StatusCode::OK, Json(starts)))
+}
+
 #[instrument(err(Debug), skip(state))]
 async fn get_workflow_stats(
     State(state): State<Arc<ComhairleState>>,
@@ -356,6 +389,20 @@ pub fn router(ctx: WorkflowRouterContext) -> ApiRouter<Arc<ComhairleState>> {
                 PermissionRequirement::<ConversationResource>::new(Action::Update),
                 permission_middleware::<ConversationResource>,
             )),
+        )
+        .api_route(
+            "/{workflow_id}/starts_by_hour",
+            get_with(step_starts_by_hour, |op| {
+                op.id(&format!("Count{ctx}StepStartsByHour"))
+                    .summary("Step starts by hour")
+                    .description("A count of workflow step starts organised by weekday + hour")
+                    .security_requirement("JWT")
+                    .response::<200, Json<Vec<StepStartsByHour>>>()
+            })
+            .route_layer(from_fn_with_state(
+                PermissionRequirement::<ConversationResource>::new(Action::Read),
+                permission_middleware::<ConversationResource>,
+            )),
         );
 
     match ctx {
@@ -424,7 +471,6 @@ pub fn router(ctx: WorkflowRouterContext) -> ApiRouter<Arc<ComhairleState>> {
 
 #[cfg(test)]
 mod tests {
-
     use std::error::Error;
     use std::sync::Arc;
 
@@ -433,9 +479,11 @@ mod tests {
     use serde_json::json;
     use sqlx::PgPool;
 
+    use super::*;
     use crate::models::model_test_helpers::{
         get_random_conversation_id, setup_default_app_and_session,
     };
+    use crate::models::users;
     use crate::models::workflow::WorkflowStats;
     use crate::routes::events::dto::EventDto;
     use crate::routes::workflows::dto::WorkflowDto;
@@ -915,6 +963,167 @@ mod tests {
                 "should get the correct count for each step"
             );
         }
+
+        Ok(())
+    }
+
+    #[test]
+    fn should_default_time_zone_to_london() {
+        assert_eq!(parse_time_zone(None).unwrap(), chrono_tz::Europe::London);
+    }
+
+    #[test]
+    fn should_parse_an_iana_time_zone() {
+        assert_eq!(
+            parse_time_zone(Some("America/New_York")).unwrap(),
+            chrono_tz::America::New_York
+        );
+    }
+
+    #[test]
+    fn should_reject_unknown_and_posix_time_zones() {
+        for value in ["Not/Zone", "UTC+3", ""] {
+            assert!(
+                matches!(
+                    parse_time_zone(Some(value)),
+                    Err(ComhairleError::BadRequest(_))
+                ),
+                "{value:} should be rejected"
+            );
+        }
+    }
+
+    struct StepStartsSetup {
+        app: crate::App,
+        admin: UserSession,
+        conversation_id: String,
+        workflow_id: String,
+        step_id: uuid::Uuid,
+    }
+
+    async fn step_starts_setup(pool: &PgPool) -> Result<StepStartsSetup, Box<dyn Error>> {
+        let app = setup_server(Arc::new(test_state().db(pool.clone()).call()?)).await?;
+        let mut admin = UserSession::new_admin();
+        admin.signup(&app).await?;
+
+        let (_, conversation, _) = admin.create_random_conversation(&app).await?;
+        let conversation_id: String = extract("id", &conversation);
+        let (_, workflow, _) = admin.create_random_workflow(&app, &conversation_id).await?;
+        let workflow_id: String = extract("id", &workflow);
+        let steps = admin
+            .create_random_workflow_steps(&app, &conversation_id, &workflow_id, 1)
+            .await?;
+        let step_id: uuid::Uuid = extract("id", &steps[0]);
+
+        Ok(StepStartsSetup {
+            app,
+            admin,
+            conversation_id,
+            workflow_id,
+            step_id,
+        })
+    }
+
+    /// Opens the step for a new participant, then backdates to `started_at`.
+    async fn start_at(
+        pool: &PgPool,
+        step_id: uuid::Uuid,
+        started_at: &str,
+    ) -> Result<(), Box<dyn Error>> {
+        let participant = users::create_guest_user(pool).await?;
+        let mut conn = pool.acquire().await?;
+        let activity = user_activity::start(&mut conn, participant.id, step_id).await?;
+        sqlx::query("UPDATE user_activity SET started_at = $1 WHERE id = $2")
+            .bind(started_at.parse::<DateTime<Utc>>()?)
+            .bind(activity.id)
+            .execute(&mut *conn)
+            .await?;
+        Ok(())
+    }
+
+    fn starts_url(setup: &StepStartsSetup, query: &str) -> String {
+        format!(
+            "/conversation/{}/workflow/{}/starts_by_hour{query}",
+            setup.conversation_id, setup.workflow_id
+        )
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_count_step_starts_by_hour_in_london_by_default(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut setup = step_starts_setup(&pool).await?;
+        start_at(&pool, setup.step_id, "2026-07-05T23:30:00Z").await?;
+
+        let (status, body, _) = setup.admin.get(&setup.app, &starts_url(&setup, "")).await?;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, json!([{ "weekday": 1, "hour": 0, "count": 1 }]));
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_count_step_starts_in_the_requested_time_zone(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut setup = step_starts_setup(&pool).await?;
+        start_at(&pool, setup.step_id, "2026-07-05T23:30:00Z").await?;
+
+        let (_, utc, _) = setup
+            .admin
+            .get(&setup.app, &starts_url(&setup, "?time_zone=UTC"))
+            .await?;
+        let (_, new_york, _) = setup
+            .admin
+            .get(
+                &setup.app,
+                &starts_url(&setup, "?time_zone=America%2FNew_York"),
+            )
+            .await?;
+
+        assert_eq!(utc, json!([{ "weekday": 7, "hour": 23, "count": 1 }]));
+        assert_eq!(new_york, json!([{ "weekday": 7, "hour": 19, "count": 1 }]));
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_only_count_step_starts_since_query_time(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut setup = step_starts_setup(&pool).await?;
+        start_at(&pool, setup.step_id, "2026-07-01T09:00:00Z").await?;
+        start_at(&pool, setup.step_id, "2026-07-07T09:00:00Z").await?;
+
+        let (_, body, _) = setup
+            .admin
+            .get(
+                &setup.app,
+                &starts_url(&setup, "?since=2026-07-06T00:00:00Z&time_zone=UTC"),
+            )
+            .await?;
+
+        assert_eq!(body, json!([{ "weekday": 2, "hour": 9, "count": 1 }]));
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_forbid_a_participant_from_counting_step_starts(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let setup = step_starts_setup(&pool).await?;
+        let mut participant = UserSession::new(
+            "participant",
+            crate::test_helpers::TEST_PASSWORD,
+            "participant@example.com",
+        );
+        participant.signup(&setup.app).await?;
+
+        let (status, _, _) = participant.get(&setup.app, &starts_url(&setup, "")).await?;
+
+        assert_eq!(status, StatusCode::FORBIDDEN);
 
         Ok(())
     }
