@@ -146,6 +146,7 @@
 	"conversations_filter_label": "Filter conversations",
 	"conversations_filter_open": "Live now",
 	"conversations_filter_ended": "Results ready",
+	"conversation_closed_no_report": "This conversation is over",
 	"conversations_filter_all": "All",
 	"conversation_status_open": "Open now",
 	"conversation_status_ended": "Ended",

@@ -10,15 +10,21 @@
 
 	type Props = {
 		conversation: LocalizedConversationDto;
+		/** Whether this conversation's report has been published. Only matters once closed. */
+		reportPublished?: boolean;
 		/** The join controls: a button, or the email and guest steps. */
 		children: Snippet;
 		/** The main action again, in a bar along the bottom of phones once the join bar scrolls away. */
 		StickyAction?: Snippet;
 	};
-	let { conversation, children, StickyAction }: Props = $props();
+	let { conversation, reportPublished = false, children, StickyAction }: Props = $props();
 
 	const statusLabel = $derived(
-		conversation.isComplete ? m.conversations_filter_ended() : m.conversations_filter_open()
+		!conversation.isComplete
+			? m.conversations_filter_open()
+			: reportPublished
+				? m.conversations_filter_ended()
+				: m.conversation_closed_no_report()
 	);
 
 	let joinBar = $state<HTMLElement>();
