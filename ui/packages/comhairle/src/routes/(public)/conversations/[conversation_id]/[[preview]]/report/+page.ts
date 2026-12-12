@@ -1,5 +1,5 @@
 import { notifications } from '$lib/notifications.svelte';
-import { redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import type { PageLoad } from './$types';
 import type { FullReportDto } from '@crownshy/api-client/api';
 import { tryCatchAsync } from '$lib/utils/errorHandling';
@@ -18,6 +18,12 @@ export const load: PageLoad = async ({ parent, depends }) => {
 	if (report.err !== null) {
 		notifications.addFlash({ message: 'No such report', priority: 'WARNING' });
 		redirect(302, '/');
+	}
+
+	// The API will hand back a draft report to anyone who asks, so the public page has to
+	// enforce publication itself rather than trusting the response to be visible.
+	if (!report.ok.isPublic) {
+		error(404, 'Report not found');
 	}
 
 	return { conversation, report: report.ok };
