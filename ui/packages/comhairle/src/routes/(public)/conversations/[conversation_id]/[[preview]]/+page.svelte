@@ -27,6 +27,7 @@
 	let participation = $derived(data.participation);
 	let preview = $derived(data.preview);
 	let user = $derived(data.user);
+	let reportPublished = $derived(data.reportPublished);
 	let pageTitle = $derived(conversation?.title ?? 'Conversation');
 
 	// The main action is the biggest thing on the page, so people see straight away how to start.
@@ -325,11 +326,13 @@
 <div class="pb-10">
 	{#if conversation}
 		{#if conversation.isComplete}
-			<ConversationIntro {conversation}>
-				<Button class={MAIN_ACTION_CLASS} href={reportHref}>
-					{m.conversation_read_report()}
-					<ArrowRight class="size-5" />
-				</Button>
+			<ConversationIntro {conversation} {reportPublished}>
+				{#if reportPublished}
+					<Button class={MAIN_ACTION_CLASS} href={reportHref}>
+						{m.conversation_read_report()}
+						<ArrowRight class="size-5" />
+					</Button>
+				{/if}
 			</ConversationIntro>
 		{:else}
 			<ConversationIntro {conversation} {StickyAction}>

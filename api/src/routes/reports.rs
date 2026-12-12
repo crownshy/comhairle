@@ -45,14 +45,15 @@ async fn get_report(
     OptionalUser(user): OptionalUser,
     LocaleExtractor(locale): LocaleExtractor,
 ) -> Result<(StatusCode, Json<FullReportDto>), ComhairleError> {
-    let should_return_with_translations = if let Some(user) = user {
-        query.with_translations && is_user_admin(&state, &user).await
+    let should_return_with_translations = if let Some(user) = user.as_ref() {
+        query.with_translations && is_user_admin(&state, user).await
     } else {
         false
     };
 
     if should_return_with_translations {
         let raw_report = models::report::get_for_conversation(&state.db, conversation_id).await?;
+        ensure_report_visible(&state, conversation_id, raw_report.is_public, user.as_ref()).await?;
         let report_with_translations =
             ReportWithTranslations::from_original(&state.db, raw_report, &locale).await?;
         let full_report = FullReportDto::from_report(
@@ -66,11 +67,41 @@ async fn get_report(
         let report =
             models::report::get_localized_for_conversation(&state.db, conversation_id, &locale)
                 .await?;
+        ensure_report_visible(&state, conversation_id, report.is_public, user.as_ref()).await?;
         let full_report =
             FullReportDto::from_report(&state.db, ReportView::Localized(report.into())).await?;
 
         Ok((StatusCode::OK, Json(full_report)))
     }
+}
+
+// An unpublished report is a draft, so only someone who can read the conversation itself
+// (admin, editor, or any other granted role) should see it. Reports back as 404 rather than
+// 403 so an outsider can't use this to confirm a draft report exists for a given conversation.
+async fn ensure_report_visible(
+    state: &Arc<ComhairleState>,
+    conversation_id: Uuid,
+    is_public: bool,
+    user: Option<&models::users::User>,
+) -> Result<(), ComhairleError> {
+    if is_public {
+        return Ok(());
+    }
+
+    let not_found = || ComhairleError::ResourceNotFound("Report not found".to_string());
+    let user = user.ok_or_else(not_found)?;
+
+    let conversation = models::conversation::get_by_id(&state.db, &conversation_id).await?;
+    let can_view = models::permissions::can_perform_action(
+        state,
+        &conversation_id,
+        Action::Read,
+        &user.id,
+        Some(&conversation.owner_id),
+    )
+    .await?;
+
+    if can_view { Ok(()) } else { Err(not_found()) }
 }
 
 #[instrument(err(Debug), skip(state))]
