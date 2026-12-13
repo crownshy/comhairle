@@ -1015,7 +1015,8 @@ fn format_answer_value(value: &serde_json::Value, choices: &HashMap<String, Stri
 
 /// Builds a CSV with one row per submission and one column per question
 /// (in form order, including flattened `group` subfields), resolving choice
-/// ids to their labels via the form schema.
+/// ids to their labels via the form schema. Includes the `comhairle_user_id`
+/// hidden field so responses can be joined back to the Comhairle user.
 fn build_submissions_csv(
     form: &Form,
     submissions: &[Submission],
@@ -1065,7 +1066,11 @@ fn build_submissions_csv(
     {
         let mut writer = csv::Writer::from_writer(&mut csv_output);
 
-        let mut header = vec!["submission_id".to_string(), "submitted_at".to_string()];
+        let mut header = vec![
+            "submission_id".to_string(),
+            "submitted_at".to_string(),
+            "comhairle_user_id".to_string(),
+        ];
         header.extend(titles);
         writer.write_record(&header)?;
 
@@ -1087,7 +1092,16 @@ fn build_submissions_csv(
                 String::new()
             };
 
-            let mut row = vec![submission.id.clone(), submitted_at];
+            let comhairle_user_id = submission
+                .hidden_fields
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .find(|field| field.name == "comhairle_user_id")
+                .and_then(|field| field.value.clone())
+                .unwrap_or_default();
+
+            let mut row = vec![submission.id.clone(), submitted_at, comhairle_user_id];
             for field in &ordered_fields {
                 let cell = answers_by_id
                     .get(field.id.as_str())
@@ -1971,6 +1985,74 @@ mod tests {
             draft: None,
             status: None,
         }
+    }
+
+    #[test]
+    fn build_submissions_csv_includes_comhairle_user_id_column() {
+        let form = make_form_with_choice_field();
+        let submission = Submission {
+            id: "submission-1".to_string(),
+            category: None,
+            title: None,
+            answers: vec![HashMap::from([
+                ("id".to_string(), json!("q-1")),
+                ("value".to_string(), json!("c-red")),
+            ])],
+            hidden_fields: Some(vec![HiddenFieldAnswer {
+                id: "hidden-1".to_string(),
+                name: "comhairle_user_id".to_string(),
+                value: Some("user-123".to_string()),
+            }]),
+            variables: None,
+            end_at: 1735689600,
+        };
+
+        let csv_string = build_submissions_csv(&form, &[submission]).expect("csv builds");
+        let mut reader = csv::Reader::from_reader(csv_string.as_bytes());
+
+        let headers = reader.headers().expect("headers").clone();
+        assert_eq!(
+            headers.iter().collect::<Vec<_>>(),
+            vec![
+                "submission_id",
+                "submitted_at",
+                "comhairle_user_id",
+                "Favourite colour?"
+            ]
+        );
+
+        let record = reader
+            .records()
+            .next()
+            .expect("one row")
+            .expect("valid row");
+        assert_eq!(record.get(0), Some("submission-1"));
+        assert_eq!(record.get(2), Some("user-123"));
+        assert_eq!(record.get(3), Some("Red"));
+    }
+
+    #[test]
+    fn build_submissions_csv_leaves_comhairle_user_id_blank_when_missing() {
+        let form = make_form_with_choice_field();
+        let submission = Submission {
+            id: "submission-2".to_string(),
+            category: None,
+            title: None,
+            answers: vec![],
+            hidden_fields: None,
+            variables: None,
+            end_at: 0,
+        };
+
+        let csv_string = build_submissions_csv(&form, &[submission]).expect("csv builds");
+        let mut reader = csv::Reader::from_reader(csv_string.as_bytes());
+
+        let record = reader
+            .records()
+            .next()
+            .expect("one row")
+            .expect("valid row");
+        assert_eq!(record.get(2), Some(""));
     }
 
     fn make_report_with_choices() -> FormReport {

@@ -21,20 +21,22 @@
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>
-					<Table.Head class="w-25">Sent to</Table.Head>
-					<Table.Head class="w-25">Link</Table.Head>
-					<Table.Head class="w-25">At</Table.Head>
-					<Table.Head class="w-25">Expires</Table.Head>
-					<Table.Head class="w-25">Status</Table.Head>
+					<Table.Head>Sent to</Table.Head>
+					<Table.Head>Link</Table.Head>
+					<Table.Head>At</Table.Head>
+					<Table.Head>Expires</Table.Head>
+					<Table.Head>Status</Table.Head>
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
 				{#each emailInvites as invite (invite.id)}
+					{@const title =
+						typeof invite.inviteType !== 'string' &&
+						'email' in invite.inviteType &&
+						invite.inviteType.email}
 					<Table.Row>
-						<Table.Cell class="font-medium">
-							{typeof invite.inviteType !== 'string' &&
-								'email' in invite.inviteType &&
-								invite.inviteType.email}
+						<Table.Cell class="font-medium" truncate={25} title={title || ''}>
+							{title}
 						</Table.Cell>
 						<Table.Cell>
 							{@render inviteLink(invite, 'Link')}

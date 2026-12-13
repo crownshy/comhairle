@@ -1,120 +1,126 @@
 <!DOCTYPE html>
 <html>
+
 <head>
-    <meta charset="UTF-8">
-    <title>{{ subject }}</title>
+	<meta charset="UTF-8">
+	<title>{{ subject }}</title>
 	<style>
-	    h1 {
-		font-weight: bold;
-	    }
+		h1 {
+			font-weight: bold;
+		}
 
-	    h2, h3, h4, h5, h6 {
-		margin: 0;
-	    }
+		h2,
+		h3,
+		h4,
+		h5,
+		h6 {
+			margin: 0;
+		}
 
-	    p {
-		margin: 8px 0;
-	    }
+		p {
+			margin: 8px 0;
+		}
 
-	    ul {
-		display: inline-block;
-	    }
+		ul {
+			display: inline-block;
+		}
 
-	    .main {
-		background-color: #F0F9FF;
-		font-size: 16px;
-		font-family: Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif;
-		box-sizing: border-box;
-		padding-bottom: 24px;
-		text-align: center;
-	    }
+		.main {
+			font-size: 16px;
+			font-family: Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+			box-sizing: border-box;
+			padding-bottom: 24px;
+			text-align: center;
+		}
 
-	    .logo {
-		padding: 24px 0;
-		width: auto;
-		height: 60px;
-		margin: 24px auto;
-	    }
+		.logo {
+			padding: 24px 0;
+			width: auto;
+			height: 60px;
+			margin: 24px auto;
+		}
 
-	    .button {
-		display: inline-block;
-		border-radius: 1000px;
-		padding: 12px 16px;
-		color: white;
-		background-color: #2978D0;
-		text-decoration: none;
-		font-size: 14px;
-	    }
+		.button {
+			display: inline-block;
+			border-radius: 1000px;
+			padding: 12px 16px;
+			color: white;
+			background-color: #2978D0;
+			text-decoration: none;
+			font-size: 14px;
+		}
 
-	    .outer-page {
-		max-width: 700px;
-		margin: 0 auto;
-	    }
-		
-	    .page {
-		background: white;
-		text-align: center;
-		padding: 12px 24px;
-		font-weight: 500;
-	    }
+		.outer-page {
+			max-width: 700px;
+			margin: 0 auto;
+		}
 
-	    .br-top {
-		border-top-left-radius: 20px;
-		border-top-right-radius: 20px;
-	    }
+		.page {
+			background: white;
+			text-align: center;
+			padding: 12px 24px;
+			font-weight: 500;
+		}
 
-	    .br-bottom {
-		border-bottom-left-radius: 20px;
-		border-bottom-right-radius: 20px;
-	    }
+		.br-top {
+			border-top-left-radius: 20px;
+			border-top-right-radius: 20px;
+		}
 
-	    .card {
-		padding: 24px;
-		margin: 16px auto;
-		gap: 24px;
-		text-align: center;
-		border-radius: 24px;
-		border: solid 1px #E5E7EB;
-		width: 50%;
-		box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
-	    }
+		.br-bottom {
+			border-bottom-left-radius: 20px;
+			border-bottom-right-radius: 20px;
+		}
 
-	    .link {
-		text-decoration: underline;
-		color: #0066BD;
-		font-weight: 600;
-	    }
+		.card {
+			padding: 24px;
+			margin: 16px auto;
+			gap: 24px;
+			text-align: center;
+			border-radius: 24px;
+			border: solid 1px #E5E7EB;
+			width: 50%;
+			box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
+		}
 
-	    .footer {
-		margin: 50px auto;
-		color: #6B7280;
-	    }
+		.link {
+			text-decoration: underline;
+			color: #0066BD;
+			font-weight: 600;
+		}
+
+		.footer {
+			margin: 50px auto;
+			color: #6B7280;
+		}
 	</style>
 </head>
+
 <body>
-    <header>
-	  <h1>{{subject}}</h1>
-    </header>
+	<header>
+		<h1>{{subject}}</h1>
+	</header>
 
-    <div class="main">
-	<img class="logo" src="{{ header_logo_url }}" />
-	<div class="outer-page">
-	    {% if banner_image %}
-		<img class="br-top" src="{{banner_image}}" style="height: auto; width: 100%; display: block;" />
-	    {% endif %}
-	    <div class="page br-bottom{%if not banner_image %} br-top{% endif %}">
-		{% block content %}{% endblock %}
-	    </div>
-	</div>
+	<div class="main" style="background-color: {{ email_background_color }}">
+		<img class="logo" src="{{ header_logo_url }}" />
+		<div class="outer-page">
+			{% if banner_image %}
+			<img class="br-top" src="{{banner_image}}" style="height: auto; width: 100%; display: block;" />
+			{% endif %}
+			<div class="page br-bottom{%if not banner_image %} br-top{% endif %}">
+				{% block content %}{% endblock %}
+			</div>
+		</div>
 
-	<div class="footer">
-	    <p>This email is sent by</p>
-	    <img class="logo" src="{{ footer_logo_url }}" style="margin: 20px 0;" />
-	    {% if organization_name %}
-		<p>on behalf of {{ organization_name }}</p>
-	    {% endif %}
-	    <p>Copyright {{year}} &copy; Crown Shy</p>
+		<div class="footer">
+			<p>This email is sent by</p>
+			<img class="logo" src="{{ footer_logo_url }}" style="margin: 20px 0;" />
+			{% if organization_name %}
+			<p>on behalf of {{ organization_name }}</p>
+			{% endif %}
+			<p>Copyright {{year}} &copy; Crown Shy</p>
+		</div>
 	</div>
-    </div>
 </body>
+
 </html>

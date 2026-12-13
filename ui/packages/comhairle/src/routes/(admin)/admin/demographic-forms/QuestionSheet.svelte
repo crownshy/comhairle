@@ -27,7 +27,6 @@
 		QUESTION_KIND_LABELS,
 		SPECIAL_CATEGORY_TAG,
 		selectionHint,
-		shortId,
 		type DemographicQuestion,
 		type QuestionKind,
 		type Tag
@@ -151,7 +150,6 @@
 		<div class="grid min-h-0 flex-1 gap-6 p-6 lg:grid-cols-[20rem_1fr]">
 			<div class="-mx-2 flex min-h-0 flex-col gap-6 overflow-y-auto px-2">
 				<Sheet.Header class="border-border border-b p-0 pb-4">
-					<span class="text-muted-foreground text-sm">{shortId('Q', draft.id)}</span>
 					<Sheet.Title class="text-2xl font-semibold">{title}</Sheet.Title>
 					<Sheet.Description>
 						{isNew
@@ -495,9 +493,6 @@
 					<li
 						class="bg-primary/10 text-primary flex items-center gap-2 rounded-md px-2 py-1 text-base font-semibold"
 					>
-						<span class="text-sm font-medium opacity-80"
-							>{shortId('F', usedForm.id)}</span
-						>
 						{usedForm.name}
 					</li>
 				{/each}

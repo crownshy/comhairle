@@ -13,7 +13,6 @@
 
 	import * as Table from '$lib/components/ui/table/index.js';
 	import CopyButton from '$lib/components/CopyButton.svelte';
-	import OpenInviteStatsBarChart from '$lib/components/OpenInviteStatsBarChart.svelte';
 	import EmailInvitesList from '$lib/components/ui/email-invites/EmailInvitesList.svelte';
 	import { inviteUrl, embedInviteUrl } from '$lib/utils/invites.js';
 	import { permissions } from '$lib/permissions.svelte';
@@ -30,7 +29,7 @@
 	let { data } = $props();
 	let invites = $derived(data.invites);
 
-	let { conversation } = data;
+	let { conversation } = $derived(data);
 	const canEdit = $derived(
 		permissions.can('conversation', 'conversation_update', conversation.id)
 	);
@@ -75,9 +74,9 @@
 </svelte:head>
 
 {#snippet InviteLink(invite: InviteDto, label: string)}
-	<div class="flex flex-row gap-x-2">
-		<CopyButton copyText={inviteUrl(url, invite, conversation)}>{label}</CopyButton>
-	</div>
+	<CopyButton copyText={inviteUrl(url, invite, conversation)} class="justify-start">
+		{label}
+	</CopyButton>
 {/snippet}
 
 {#if !conversation.isComplete}
@@ -125,19 +124,22 @@
 					<Table.Root>
 						<Table.Header>
 							<Table.Row>
-								<Table.Head class="min-w-[160px]">Label</Table.Head>
-								<Table.Head class="w-[72px]">Link</Table.Head>
-								<Table.Head class="w-[130px]">Created</Table.Head>
-								<Table.Head class="w-[130px]">Expires</Table.Head>
-								<Table.Head class="w-[90px] text-center">Accepted</Table.Head>
-								<Table.Head class="w-[150px] text-center">QR code</Table.Head>
-								<Table.Head class="w-[150px] text-center">Embed QR code</Table.Head>
+								<Table.Head>Label</Table.Head>
+								<Table.Head>Link</Table.Head>
+								<Table.Head>Created</Table.Head>
+								<Table.Head>Expires</Table.Head>
+								<Table.Head>Accepted</Table.Head>
+								<Table.Head>QR code</Table.Head>
+								<Table.Head>Embed QR code</Table.Head>
 							</Table.Row>
 						</Table.Header>
 						<Table.Body>
 							{#each openInvites as invite (invite.id)}
 								<Table.Row>
-									<Table.Cell class="font-medium">
+									<Table.Cell
+										class="w-40 truncate font-medium"
+										title={invite.label}
+									>
 										{#if canEdit}
 											<Button
 												variant="ghost"
@@ -168,7 +170,7 @@
 											: 'Never'}
 									</Table.Cell>
 
-									<Table.Cell class="text-center font-medium tabular-nums">
+									<Table.Cell class="font-medium tabular-nums">
 										{invite.acceptCount}
 									</Table.Cell>
 

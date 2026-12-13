@@ -3,69 +3,35 @@
 	import { resolve } from '$app/paths';
 	import { permissions } from '$lib/permissions.svelte';
 	import FirstVisitHint from './FirstVisitHint.svelte';
-	import ParticipationFlow from './ParticipationFlow.svelte';
+	import MonitorStatsBar from './MonitorStatsBar.svelte';
 	import QuestionCard from './QuestionCard.svelte';
 	import FollowUpActions from './FollowUpActions.svelte';
 	import { useTour } from '$lib/tours/useTour.svelte';
 	import { monitorTour } from './tour';
 	import { type MonitorRoute } from './sub-routes';
 	import type { PageProps } from './$types';
-	import type { WorkflowStats } from '@crownshy/api-client/api';
+	import ErrorMessage from '$lib/components/ErrorMessage.svelte';
 	// import TargetSparkline from '../TargetSparkline.svelte';
 	// import ReachMini from '../ReachMini.svelte';
 	// import * as sample from '../sampleMonitorData';
 
 	useTour(() => monitorTour);
 
-	let { data }: PageProps = $props();
+	let { data, params }: PageProps = $props();
 
-	let workflowStats: WorkflowStats | null = $derived(data.workflowStats);
-
-	let stepsWithStats = $derived(
-		data.workflowSteps?.map((step) => {
-			const matchingStats = workflowStats?.stepStats.find((stat) => stat.id === step.id);
-			const completed = matchingStats?.completed ?? 0;
-			const reached = completed + (matchingStats?.inProgress ?? 0);
-			return {
-				id: step.id,
-				name: step.name,
-				reached,
-				completed
-			};
-		}) ?? []
-	);
-
-	let worstStep = $derived(
-		stepsWithStats.reduce(
-			(worst, step) =>
-				step.reached - step.completed > worst.reached - worst.completed ? step : worst,
-			0
-		)
-	);
-
-	let medianActiveSecs = $derived(
-		workflowStats?.stepStats.reduce((acc, step) => acc + (step.medianActiveSeconds ?? 0), 0) ??
-			0
-	);
-	let medianTimeLabel = $derived.by(() => {
-		if (medianActiveSecs < 60) {
-			return `${medianActiveSecs} sec`;
-		} else {
-			return `${Math.round(medianActiveSecs / 60)}`;
-		}
-	});
+	let overview = $derived(data.result);
 
 	async function showTab(route: MonitorRoute) {
 		await goto(
 			resolve(route, {
-				conversation_id: data.conversationId
+				conversation_id: params.conversation_id
 			})
 		);
 	}
 
-	let base = $derived(`/admin/conversations/${data.conversation.id}`);
+	let base = $derived(`/admin/conversations/${params.conversation_id}`);
 	let canExport = $derived(
-		permissions.can('conversation', 'conversation_export', data.conversation.id)
+		permissions.can('conversation', 'conversation_export', params.conversation_id)
 	);
 
 	// The Recruitment hint opens Demographic analysis on the demographic it names.
@@ -111,16 +77,30 @@
 	<title>Monitor prototype - Comhairle Admin</title>
 </svelte:head>
 
-{#if workflowStats}
+{#if overview.err !== null}
+	<ErrorMessage>
+		<h2>Could not collect statistics for this conversation at this time.</h2>
+	</ErrorMessage>
+{:else}
+	{@const { workflowStats, steps, medianTimeLabel, worstStep } = overview.ok}
 	<div class="flex flex-col gap-12">
 		<section aria-label="Overview" class="flex flex-col gap-6">
 			<FirstVisitHint tourHref="/admin/info/tools" />
-			<!-- TODO: removed from ParticipationFlow component below as closing date not currently supported -->
-			<!-- caption="Day {sample.SAMPLE_DAY_OF_CONVERSATION} of {sample.SAMPLE_CONVERSATION_LENGTH_DAYS} · closes {closingLabel}" -->
-			<ParticipationFlow
-				recruited={workflowStats.recruitedUsers}
-				joined={workflowStats.totalUsers}
-				completed={workflowStats.finishedUsers}
+			<MonitorStatsBar
+				stats={[
+					{
+						name: 'Joined',
+						amount: workflowStats.totalUsers,
+						unit: null,
+						meaning: `${workflowStats.totalUsers - workflowStats.recruitedUsers} from open links, ${workflowStats.recruitedUsers} from direct invites`
+					},
+					{
+						name: 'Completed',
+						amount: workflowStats.finishedUsers,
+						unit: null,
+						meaning: `Average time ${medianTimeLabel}`
+					}
+				]}
 			/>
 			<div class="flex gap-5">
 				<QuestionCard
@@ -135,7 +115,7 @@
 					extraValue={workflowStats.totalUsers > 0 ? medianTimeLabel : ''}
 					extraUnit="typical time to complete"
 					trendLabel="Completion rate per step"
-					bars={stepsWithStats.map((step) => ({
+					bars={steps.map((step) => ({
 						id: step.id,
 						label: step.name,
 						fullLabel: step.name,
@@ -143,9 +123,9 @@
 							step.reached === 0
 								? 0
 								: Math.round((step.completed / step.reached) * 100),
-						flagged: step.name === worstStep.name
+						flagged: step.name === worstStep?.name
 					}))}
-					actionLabel="Review {worstStep.name}"
+					actionLabel="Review {worstStep?.name ?? ''}"
 					actionHref="{base}/design"
 					onShowDetails={() =>
 						showTab('/(admin)/admin/conversations/[conversation_id]/monitor/journey')}
@@ -225,6 +205,4 @@
 			]}
 		/>
 	</div>
-{:else}
-	<h2>Could not collect statistics for this conversation at this time.</h2>
 {/if}

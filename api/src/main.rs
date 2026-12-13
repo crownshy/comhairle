@@ -77,7 +77,9 @@ async fn run() -> Result<(), Box<dyn Error>> {
         &config.mailer.host,
         &config.mailer.user,
         &config.mailer.password,
-        config.logo_url.as_deref(),
+        config.logo_url.clone().as_deref(),
+        config.logo_url.clone().as_deref(),
+        config.email_background_color.as_deref(),
     ));
 
     // Setup Websocket service

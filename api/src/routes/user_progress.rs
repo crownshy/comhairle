@@ -3,16 +3,23 @@ use std::sync::Arc;
 use aide::axum::ApiRouter;
 use aide::axum::routing::{get_with, put_with};
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use axum::middleware::from_fn_with_state;
 use tracing::{info, instrument};
 use uuid::Uuid;
 
 use super::auth::RequiredUser;
 use crate::ComhairleState;
 use crate::error::ComhairleError;
+use crate::middleware::permissions::{PermissionRequirement, authorize};
+use crate::models::pagination::{OrderParams, PageOptions, PaginatedResults};
+use crate::models::permissions::ConversationResource;
+use crate::models::permissions::conversation::Action;
 use crate::models::user_activity::EndReason;
-use crate::models::user_progress::{self, ProgressStatus, UpdateUserProgress};
+use crate::models::user_progress::{
+    self, ProgressStatus, UpdateUserProgress, UserProgressFilterOptions, UserProgressOrderOptions,
+};
 use crate::models::{user_activity, workflow_step};
 use crate::routes::user_progress::dto::UserProgressDto;
 
@@ -34,6 +41,27 @@ async fn get_user_progress_for_workflow(
 
     let user_progress: Vec<UserProgressDto> = user_progress.into_iter().map(Into::into).collect();
     Ok((StatusCode::OK, Json(user_progress)))
+}
+
+#[instrument(err(Debug), skip(state))]
+async fn list_user_progress_for_workflow(
+    State(state): State<Arc<ComhairleState>>,
+    OrderParams(order_options): OrderParams<UserProgressOrderOptions>,
+    Query(page_options): Query<PageOptions>,
+    Query(filter_options): Query<UserProgressFilterOptions>,
+    Path((_, workflow_id)): Path<(Uuid, Uuid)>,
+    RequiredUser(_user): RequiredUser,
+) -> Result<(StatusCode, Json<PaginatedResults<UserProgressDto>>), ComhairleError> {
+    let results = user_progress::list_for_workflow(
+        &state.db,
+        workflow_id,
+        page_options,
+        filter_options,
+        order_options,
+    )
+    .await?;
+
+    Ok((StatusCode::OK, Json(results.into())))
 }
 
 /// Set the progress for the current user on a workflow step
@@ -90,15 +118,32 @@ pub fn router() -> ApiRouter<Arc<ComhairleState>> {
             "/",
             get_with(get_user_progress_for_workflow, |op| {
                 op.id("GetUserProgress")
-                    .summary("Get the users progress on this workflow")
+                    .summary("Get the user's progress on this workflow")
+                    .description("Get the user's progress on this workflow")
+                    .security_requirement("JWT")
                     .response::<200, Json<Vec<UserProgressDto>>>()
             }),
+        )
+        .api_route(
+            "/participants",
+            get_with(list_user_progress_for_workflow, |op| {
+                op.id("ListUserProgress")
+                    .summary("List all user_progress on this workflow")
+                    .description("List all user_progress on this workflow")
+                    .security_requirement("JWT")
+                    .response::<200, Json<PaginatedResults<UserProgressDto>>>()
+            })
+            .route_layer(from_fn_with_state(
+                PermissionRequirement::<ConversationResource>::new(Action::Read),
+                authorize::<ConversationResource>,
+            )),
         )
         .api_route(
             "/{workflow_step_id}",
             put_with(update_user_progress, |op| {
                 op.id("SetUserProgress")
                     .summary("Set the user progress for a given workflow step")
+                    .security_requirement("JWT")
                     .response::<200, Json<UserProgressDto>>()
             }),
         )
@@ -229,6 +274,180 @@ mod tests {
             StatusCode::BAD_REQUEST,
             "a step from another workflow must be refused"
         );
+
+        Ok(())
+    }
+
+    struct ListSetup {
+        app: crate::App,
+        owner: UserSession,
+        conversation_id: String,
+        workflow_id: String,
+        step_ids: Vec<String>,
+    }
+
+    async fn list_setup(pool: PgPool, step_count: i32) -> Result<ListSetup, Box<dyn Error>> {
+        let app = setup_server(Arc::new(test_state().db(pool).call()?)).await?;
+        let mut owner = UserSession::new_admin();
+        owner.signup(&app).await?;
+
+        let (_, conversation, _) = owner.create_random_conversation(&app).await?;
+        let conversation_id: String = extract("id", &conversation);
+        let (_, workflow, _) = owner.create_random_workflow(&app, &conversation_id).await?;
+        let workflow_id: String = extract("id", &workflow);
+        let step_ids = owner
+            .create_random_workflow_steps(&app, &conversation_id, &workflow_id, step_count)
+            .await?
+            .iter()
+            .map(|step| extract::<String>("id", step))
+            .collect();
+
+        Ok(ListSetup {
+            app,
+            owner,
+            conversation_id,
+            workflow_id,
+            step_ids,
+        })
+    }
+
+    async fn register_participant(
+        setup: &ListSetup,
+        name: &str,
+    ) -> Result<UserSession, Box<dyn Error>> {
+        let mut participant = UserSession::new(
+            name,
+            crate::test_helpers::TEST_PASSWORD,
+            &format!("{name}@example.com"),
+        );
+        participant.signup(&setup.app).await?;
+        let url = format!(
+            "/conversation/{}/workflow/{}/register",
+            setup.conversation_id, setup.workflow_id
+        );
+        participant.post(&setup.app, &url, Body::empty()).await?;
+        Ok(participant)
+    }
+
+    fn list_participants_progress_url(conversation_id: &str, workflow_id: &str) -> String {
+        format!("/conversation/{conversation_id}/workflow/{workflow_id}/progress/participants")
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_list_every_participants_progress_for_the_owner(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut setup = list_setup(pool, 2).await?;
+        register_participant(&setup, "first").await?;
+        register_participant(&setup, "second").await?;
+
+        let (status, body, _) = setup
+            .owner
+            .get(
+                &setup.app,
+                &list_participants_progress_url(&setup.conversation_id, &setup.workflow_id),
+            )
+            .await?;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            extract::<i32>("total", &body),
+            4,
+            "two participants by two steps"
+        );
+        let record = &body["records"][0];
+        assert!(
+            setup
+                .step_ids
+                .contains(&extract::<String>("workflowStepId", record))
+        );
+        assert_eq!(extract::<String>("status", record), "not_started");
+        assert!(record.get("userId").is_some());
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_parse_status_sort_and_paging_from_the_query_string(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut setup = list_setup(pool, 2).await?;
+        let mut participant = register_participant(&setup, "participant").await?;
+        let progress_url = format!(
+            "/conversation/{}/workflow/{}/progress/{}",
+            setup.conversation_id, setup.workflow_id, setup.step_ids[0]
+        );
+        participant
+            .put(
+                &setup.app,
+                &progress_url,
+                json!({ "status": "done" }).to_string().into(),
+            )
+            .await?;
+
+        let query = "?status=done&sort=created_at%20desc&limit=1&offset=0";
+        let (status, body, _) = setup
+            .owner
+            .get(
+                &setup.app,
+                &format!(
+                    "{}{query}",
+                    list_participants_progress_url(&setup.conversation_id, &setup.workflow_id)
+                ),
+            )
+            .await?;
+
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "status, sort and paging should all parse"
+        );
+        assert_eq!(
+            extract::<i32>("total", &body),
+            1,
+            "only the done row should match"
+        );
+        assert_eq!(extract::<String>("status", &body["records"][0]), "done");
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_forbid_a_participant_from_listing_progress(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let setup = list_setup(pool, 1).await?;
+        let mut participant = register_participant(&setup, "participant").await?;
+
+        let (status, _, _) = participant
+            .get(
+                &setup.app,
+                &list_participants_progress_url(&setup.conversation_id, &setup.workflow_id),
+            )
+            .await?;
+
+        assert_eq!(status, StatusCode::FORBIDDEN);
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_not_list_a_workflow_through_another_conversation(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut setup = list_setup(pool, 1).await?;
+        let (_, other, _) = setup.owner.create_random_conversation(&setup.app).await?;
+        let other_conversation_id: String = extract("id", &other);
+
+        let (status, _, _) = setup
+            .owner
+            .get(
+                &setup.app,
+                &list_participants_progress_url(&other_conversation_id, &setup.workflow_id),
+            )
+            .await?;
+
+        assert_eq!(status, StatusCode::FORBIDDEN);
 
         Ok(())
     }

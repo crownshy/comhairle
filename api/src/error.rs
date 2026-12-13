@@ -410,6 +410,9 @@ pub enum ComhairleError {
 
     #[error("Stream chunk error: {0}")]
     StreamChunkError(String),
+
+    #[error("Error parsing url: {0}")]
+    UrlParseError(#[from] url::ParseError),
 }
 
 #[derive(Debug, Serialize, JsonSchema)]

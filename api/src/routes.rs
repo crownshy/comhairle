@@ -28,6 +28,7 @@ pub mod statements;
 pub mod theme_collections;
 pub mod translations;
 pub mod user;
+pub mod user_activity;
 pub mod user_conversation_preferences;
 pub mod user_profile;
 pub mod user_progress;

@@ -17,11 +17,12 @@ function renderBank(canEdit = true) {
 		{ ...blankQuestion(), id: 'default', text: 'Default age question', isDefault: true },
 		{ ...blankQuestion(), id: 'owned', text: 'Organisation age question' }
 	];
+	const onNew = vi.fn();
 	const onEdit = vi.fn();
 	const onDuplicate = vi.fn();
 	component = mount(QuestionBankTab, {
 		target: document.body,
-		props: { questions, canEdit, onEdit, onDuplicate }
+		props: { questions, managingDefaults: false, canEdit, onNew, onEdit, onDuplicate }
 	});
 	flushSync();
 	return { onEdit, onDuplicate };
@@ -31,10 +32,8 @@ describe('question bank default actions', () => {
 	it('replaces Edit with a Default marker and keeps duplication available', () => {
 		const { onEdit, onDuplicate } = renderBank();
 		const row = document.querySelector('[data-row-id="default"]');
-		const buttons = [...(row?.querySelectorAll('button') ?? [])];
 
 		expect(row?.textContent).toContain('Default');
-		expect(buttons.some((button) => button.textContent?.trim() === 'Edit')).toBe(false);
 		const duplicate = row?.querySelector<HTMLButtonElement>(
 			'button[aria-label="Duplicate Default age question"]'
 		);
@@ -46,12 +45,8 @@ describe('question bank default actions', () => {
 
 	it('keeps Edit and Duplicate actions for organisation-owned questions', () => {
 		const { onEdit, onDuplicate } = renderBank();
-		const row = document.querySelector('[data-row-id="owned"]');
-		const edit = [...(row?.querySelectorAll('button') ?? [])].find(
-			(button) => button.textContent?.trim() === 'Edit'
-		);
-		expect(edit).toBeDefined();
-		edit?.click();
+		const row = document.querySelector('[data-row-id="owned"]') as HTMLElement;
+		row?.click();
 		row?.querySelector<HTMLButtonElement>(
 			'button[aria-label="Duplicate Organisation age question"]'
 		)?.click();

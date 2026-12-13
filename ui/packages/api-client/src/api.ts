@@ -2207,6 +2207,14 @@ export const PartialWorkflow = z
   .partial()
   .passthrough();
 export type PartialWorkflow = z.infer<typeof PartialWorkflow>;
+export const StepStartsByHour = z
+  .object({
+    count: z.number().int(),
+    hour: z.number().int(),
+    weekday: z.number().int(),
+  })
+  .passthrough();
+export type StepStartsByHour = z.infer<typeof StepStartsByHour>;
 export const ActivationRule = z.literal("manual");
 export type ActivationRule = z.infer<typeof ActivationRule>;
 export const LearnPage = z
@@ -3106,6 +3114,7 @@ export const UpdateStatement = z
 export type UpdateStatement = z.infer<typeof UpdateStatement>;
 export const UserProgressDto = z
   .object({
+    createdAt: z.string().datetime({ offset: true }),
     id: z.string().uuid(),
     permissionToShareWithOrganizers: z.boolean(),
     status: ProgressStatus,
@@ -3114,6 +3123,14 @@ export const UserProgressDto = z
   })
   .passthrough();
 export type UserProgressDto = z.infer<typeof UserProgressDto>;
+export const status__2 = z.union([ProgressStatus, z.null()]).optional();
+export type status__2 = z.infer<typeof status__2>;
+export const PaginatedResults_for_UserProgressDto = z
+  .object({ records: z.array(UserProgressDto), total: z.number().int() })
+  .passthrough();
+export type PaginatedResults_for_UserProgressDto = z.infer<
+  typeof PaginatedResults_for_UserProgressDto
+>;
 export const UpdateUserProgress = z
   .object({
     permission_to_share_with_organizers: z.union([z.boolean(), z.null()]),
@@ -3126,6 +3143,36 @@ export const UpdateUserProgress = z
   .partial()
   .passthrough();
 export type UpdateUserProgress = z.infer<typeof UpdateUserProgress>;
+export const EndReason = z.enum([
+  "idle_timeout",
+  "navigation",
+  "finished",
+  "disconnected",
+]);
+export type EndReason = z.infer<typeof EndReason>;
+export const end_reason = z.union([EndReason, z.null()]).optional();
+export type end_reason = z.infer<typeof end_reason>;
+export const UserActivityDto = z
+  .object({
+    activeSeconds: z.number().int(),
+    activityChangedAt: z.string().datetime({ offset: true }),
+    endReason: z.union([EndReason, z.null()]).optional(),
+    endedAt: z.union([z.string(), z.null()]).optional(),
+    id: z.string().uuid(),
+    isActive: z.boolean(),
+    sessions: z.number().int(),
+    startedAt: z.string().datetime({ offset: true }),
+    userId: z.string().uuid(),
+    workflowStepId: z.string().uuid(),
+  })
+  .passthrough();
+export type UserActivityDto = z.infer<typeof UserActivityDto>;
+export const PaginatedResults_for_UserActivityDto = z
+  .object({ records: z.array(UserActivityDto), total: z.number().int() })
+  .passthrough();
+export type PaginatedResults_for_UserActivityDto = z.infer<
+  typeof PaginatedResults_for_UserActivityDto
+>;
 export const RecruitmentTargetDto = z
   .object({
     bucket: z.string(),
@@ -4616,6 +4663,7 @@ export const schemas: Record<string, z.ZodType<any>> = {
   WorkflowDto,
   CreateWorkflow,
   PartialWorkflow,
+  StepStartsByHour,
   ActivationRule,
   LearnPage,
   LocalizedPage,
@@ -4677,7 +4725,13 @@ export const schemas: Record<string, z.ZodType<any>> = {
   CreateStatement,
   UpdateStatement,
   UserProgressDto,
+  status__2,
+  PaginatedResults_for_UserProgressDto,
   UpdateUserProgress,
+  EndReason,
+  end_reason,
+  UserActivityDto,
+  PaginatedResults_for_UserActivityDto,
   RecruitmentTargetDto,
   CreateRecruitmentTarget,
   PartialRecruitmentTarget,
@@ -5043,6 +5097,16 @@ const endpoints = makeApi([
     description: `List conversations`,
     requestFormat: "json",
     parameters: [
+      {
+        name: "sort",
+        type: "Query",
+        schema: z
+          .string()
+          .regex(
+            /^(created_at|title) (asc|desc)(,(created_at|title) (asc|desc))*$/
+          )
+          .optional(),
+      },
       {
         name: "created_after",
         type: "Query",
@@ -5803,6 +5867,26 @@ curl -X POST \
   },
   {
     method: "get",
+    path: "/conversation/:conversation_id/events/:event_id/workflows/:workflow_id/starts_by_hour",
+    alias: "CountEventStepStartsByHour",
+    description: `A count of workflow step starts organised by weekday + hour`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "since",
+        type: "Query",
+        schema: created_after,
+      },
+      {
+        name: "time_zone",
+        type: "Query",
+        schema: created_after,
+      },
+    ],
+    response: z.array(StepStartsByHour),
+  },
+  {
+    method: "get",
     path: "/conversation/:conversation_id/events/:event_id/workflows/:workflow_id/workflow_steps",
     alias: "ListEventWorkflowSteps",
     description: `
@@ -6344,6 +6428,46 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
     response: WorkflowDto,
   },
   {
+    method: "get",
+    path: "/conversation/:conversation_id/workflow/:workflow_id/activity",
+    alias: "ListUserActivityForWorkflow",
+    description: `List user activity for workflow`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "limit",
+        type: "Query",
+        schema: limit,
+      },
+      {
+        name: "offset",
+        type: "Query",
+        schema: limit,
+      },
+      {
+        name: "activity_changed_after",
+        type: "Query",
+        schema: created_after,
+      },
+      {
+        name: "activity_changed_before",
+        type: "Query",
+        schema: created_after,
+      },
+      {
+        name: "end_reason",
+        type: "Query",
+        schema: end_reason,
+      },
+      {
+        name: "workflow_step_id",
+        type: "Query",
+        schema: created_after,
+      },
+    ],
+    response: PaginatedResults_for_UserActivityDto,
+  },
+  {
     method: "delete",
     path: "/conversation/:conversation_id/workflow/:workflow_id/leave",
     alias: "UnregisterUserForConversationWorkflow",
@@ -6375,6 +6499,7 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
     method: "get",
     path: "/conversation/:conversation_id/workflow/:workflow_id/progress",
     alias: "GetUserProgress",
+    description: `Get the user&#x27;s progress on this workflow`,
     requestFormat: "json",
     response: z.array(UserProgressDto),
   },
@@ -6391,6 +6516,31 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
       },
     ],
     response: UserProgressDto,
+  },
+  {
+    method: "get",
+    path: "/conversation/:conversation_id/workflow/:workflow_id/progress/participants",
+    alias: "ListUserProgress",
+    description: `List all user_progress on this workflow`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "limit",
+        type: "Query",
+        schema: limit,
+      },
+      {
+        name: "offset",
+        type: "Query",
+        schema: limit,
+      },
+      {
+        name: "status",
+        type: "Query",
+        schema: status__2,
+      },
+    ],
+    response: PaginatedResults_for_UserProgressDto,
   },
   {
     method: "get",
@@ -6448,6 +6598,26 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
     alias: "RegisterUserForConversationWorkflow",
     requestFormat: "json",
     response: UserParticipation,
+  },
+  {
+    method: "get",
+    path: "/conversation/:conversation_id/workflow/:workflow_id/starts_by_hour",
+    alias: "CountConversationStepStartsByHour",
+    description: `A count of workflow step starts organised by weekday + hour`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "since",
+        type: "Query",
+        schema: created_after,
+      },
+      {
+        name: "time_zone",
+        type: "Query",
+        schema: created_after,
+      },
+    ],
+    response: z.array(StepStartsByHour),
   },
   {
     method: "get",
@@ -6823,6 +6993,16 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
     requestFormat: "json",
     parameters: [
       {
+        name: "sort",
+        type: "Query",
+        schema: z
+          .string()
+          .regex(
+            /^(created_at|finished_at) (asc|desc)(,(created_at|finished_at) (asc|desc))*$/
+          )
+          .optional(),
+      },
+      {
         name: "completion_message",
         type: "Query",
         schema: created_after,
@@ -6978,6 +7158,16 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
     requestFormat: "json",
     parameters: [
       {
+        name: "sort",
+        type: "Query",
+        schema: z
+          .string()
+          .regex(
+            /^(delivered_at|read_at) (asc|desc)(,(delivered_at|read_at) (asc|desc))*$/
+          )
+          .optional(),
+      },
+      {
         name: "limit",
         type: "Query",
         schema: limit,
@@ -7013,6 +7203,16 @@ Use query param withUserProgress&#x3D;true to get the active user&#x27;s progres
     description: `Returns a paginated list of unread notification deliveries for the authenticated user`,
     requestFormat: "json",
     parameters: [
+      {
+        name: "sort",
+        type: "Query",
+        schema: z
+          .string()
+          .regex(
+            /^(delivered_at|read_at) (asc|desc)(,(delivered_at|read_at) (asc|desc))*$/
+          )
+          .optional(),
+      },
       {
         name: "limit",
         type: "Query",
@@ -9745,6 +9945,16 @@ This struct contains optional fields that can be updated on a TextTranslation re
     requestFormat: "json",
     parameters: [
       {
+        name: "sort",
+        type: "Query",
+        schema: z
+          .string()
+          .regex(
+            /^(created_at|title) (asc|desc)(,(created_at|title) (asc|desc))*$/
+          )
+          .optional(),
+      },
+      {
         name: "created_after",
         type: "Query",
         schema: created_after,
@@ -9820,6 +10030,16 @@ This struct contains optional fields that can be updated on a TextTranslation re
     requestFormat: "json",
     parameters: [
       {
+        name: "sort",
+        type: "Query",
+        schema: z
+          .string()
+          .regex(
+            /^(created_at|name|start_time) (asc|desc)(,(created_at|name|start_time) (asc|desc))*$/
+          )
+          .optional(),
+      },
+      {
         name: "capacity_status",
         type: "Query",
         schema: capacity_status,
@@ -9854,6 +10074,16 @@ This struct contains optional fields that can be updated on a TextTranslation re
     description: `Gets a list of the conversations a user is permitted access to`,
     requestFormat: "json",
     parameters: [
+      {
+        name: "sort",
+        type: "Query",
+        schema: z
+          .string()
+          .regex(
+            /^(created_at|title) (asc|desc)(,(created_at|title) (asc|desc))*$/
+          )
+          .optional(),
+      },
       {
         name: "created_after",
         type: "Query",

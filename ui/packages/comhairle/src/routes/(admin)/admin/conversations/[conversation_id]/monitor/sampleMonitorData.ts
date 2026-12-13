@@ -4,19 +4,6 @@
  * wish list for the backend (see the notes on each type).
  */
 
-/** Already available today via `WorkflowStepStats` (started/completed); timing is new. */
-export type StepProgress = {
-	name: string;
-	/** Short label for tight spaces such as the At a glance bar chart. */
-	shortName: string;
-	reached: number;
-	finished: number;
-	/** New: median minutes spent on the step by people who finished it. */
-	medianMinutes: number;
-	/** New: started the step but no activity for 3+ days. */
-	inactiveThreeDays: number;
-};
-
 /** Running total of signups per day. Derivable from today's `DailySignupStats`. */
 export type SignupPoint = { day: Date; total: number };
 
@@ -46,49 +33,6 @@ export const SAMPLE_CLOSING_DATE = new Date('2026-10-26');
 export const SAMPLE_PROJECTED_AT_CLOSE = 155;
 export const SAMPLE_ACTIVE_NOW = 3;
 export const USED_THINKING_SPACE = 15;
-
-export const SAMPLE_STEPS: StepProgress[] = [
-	{
-		name: 'Learn: air quality basics',
-		shortName: 'Learn',
-		reached: 86,
-		finished: 80,
-		medianMinutes: 5,
-		inactiveThreeDays: 2
-	},
-	{
-		name: 'Survey',
-		shortName: 'Survey',
-		reached: 80,
-		finished: 74,
-		medianMinutes: 4,
-		inactiveThreeDays: 1
-	},
-	{
-		name: 'Thinking space',
-		shortName: 'Thinking',
-		reached: 74,
-		finished: 52,
-		medianMinutes: 14,
-		inactiveThreeDays: 15
-	},
-	{
-		name: 'Participant-led poll',
-		shortName: 'Poll',
-		reached: 52,
-		finished: 46,
-		medianMinutes: 6,
-		inactiveThreeDays: 3
-	},
-	{
-		name: 'Wrap-up',
-		shortName: 'Wrap-up',
-		reached: 46,
-		finished: 41,
-		medianMinutes: 3,
-		inactiveThreeDays: 2
-	}
-];
 
 const FIRST_DAY = new Date('2026-09-29');
 export const SAMPLE_LAUNCH_DATE = FIRST_DAY;
@@ -207,19 +151,6 @@ export const SAMPLE_REPRESENTATION: RepresentationDimension[] = [
 			{ group: 'Not disabled', participantPercent: 89, populationPercent: 78 }
 		]
 	}
-];
-
-export const HEATMAP_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-export const HEATMAP_SLOTS = ['6–9am', '9–12', '12–3pm', '3–6pm', '6–9pm', '9–12pm'];
-/** New: actions taken (step starts, answers, comments) per weekday and time slot. */
-export const SAMPLE_HEATMAP: number[][] = [
-	[2, 6, 9, 5, 14, 4],
-	[1, 5, 8, 7, 31, 9],
-	[3, 7, 6, 6, 27, 8],
-	[2, 4, 10, 5, 12, 3],
-	[1, 6, 7, 4, 6, 2],
-	[0, 9, 12, 8, 5, 1],
-	[0, 5, 14, 9, 7, 2]
 ];
 
 export const SAMPLE_MEDIAN_MINUTES_TO_FINISH = 7;

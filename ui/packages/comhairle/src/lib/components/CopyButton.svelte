@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { cn } from '$lib/utils';
 	import Icon from '@iconify/svelte';
 	import Check from '@lucide/svelte/icons/check';
 	import type { Snippet } from 'svelte';
@@ -8,8 +9,9 @@
 	type Props = {
 		copyText: string;
 		children: Snippet;
+		class?: string;
 	};
-	let { copyText, children }: Props = $props();
+	let { copyText, children, class: classes }: Props = $props();
 
 	const COPIED_FOR_MS = 2000;
 	let copied = $state(false);
@@ -28,7 +30,10 @@
 		<Tooltip.Trigger class="w-full">
 			<button
 				use:copy={{ text: copyText, onCopy: showCopied }}
-				class="flex w-full cursor-pointer flex-row items-center justify-center gap-x-2 outline-hidden"
+				class={cn(
+					'flex w-full cursor-pointer flex-row items-center justify-center gap-x-2 outline-hidden',
+					classes
+				)}
 				aria-label={copied ? 'Copied' : 'Copy'}
 			>
 				{@render children()}

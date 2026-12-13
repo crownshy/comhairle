@@ -700,7 +700,7 @@ async fn fetch_actor_roles_for_resource<'connection>(
 
 /// Returns role names for an actor on a resource, using Redis cache when available.
 #[instrument(err(Debug), skip(state))]
-async fn get_actor_roles_for_resource(
+pub async fn get_actor_roles_for_resource(
     state: &Arc<ComhairleState>,
     resource_type: &str,
     resource_id: &Uuid,

@@ -78,6 +78,10 @@ export interface TranslationSource {
 export interface AutosaveSource extends TranslationSource {
 	/** Something saved since the data was loaded, so `sync()` would reload. */
 	readonly stale: boolean;
+	/** The field holds an edit that failed validation, so it can't be saved as typed. */
+	readonly invalid: boolean;
+	/** Record that the latest edit failed validation. The next `saveSource` clears it. */
+	markInvalid(): void;
 	/** Redo the saves that failed. */
 	retry(): Promise<void>;
 	/** Finish pending saves, then reload once if anything changed. */
@@ -93,7 +97,16 @@ export function isAutosaveSource(source: TranslationSource): source is AutosaveS
  * Handy for an unsaved-changes guard: `guardUnsavedChanges(() => sources.some(hasUnsavedChanges))`.
  */
 export function hasUnsavedChanges(source: TranslationSource): boolean {
+	if (isAutosaveSource(source) && source.invalid) return true;
 	return source.saveState === 'saving' || source.saveState === 'error';
+}
+
+/** Thrown when a field has no `TextContent` to save into and no way to create one. */
+export class MissingTextContentError extends Error {
+	constructor() {
+		super('This field has no text content to save to');
+		this.name = 'MissingTextContentError';
+	}
 }
 
 export function getTextInLocale(

@@ -3,7 +3,9 @@ use core::fmt;
 use chrono::{DateTime, Utc};
 use partially::Partial;
 use schemars::JsonSchema;
-use sea_query::{Expr, Func, JoinType, PostgresQueryBuilder, Query, SimpleExpr, enum_def};
+use sea_query::{
+    Expr, Func, JoinType, PostgresQueryBuilder, Query, SelectStatement, SimpleExpr, enum_def,
+};
 use sea_query_binder::SqlxBinder;
 use serde::{Deserialize, Serialize};
 use sqlx::prelude::FromRow;
@@ -15,6 +17,7 @@ use super::user_participation::UserParticipationIden;
 use super::workflow::WorkflowIden;
 use super::workflow_step::WorkflowStepIden;
 use crate::error::ComhairleError;
+use crate::models::pagination::{Order, PageOptions, PaginatedResults};
 
 /// Defines the type of authentication has been used to create
 /// The user
@@ -283,6 +286,85 @@ pub async fn list_for_user_on_workflow(
     }
 }
 
+#[derive(Deserialize, Debug, JsonSchema, Default)]
+pub struct UserProgressFilterOptions {
+    pub status: Option<ProgressStatus>,
+}
+
+impl UserProgressFilterOptions {
+    fn apply(&self, mut query: SelectStatement) -> SelectStatement {
+        if let Some(value) = &self.status {
+            query = query
+                .and_where(
+                    Expr::col((UserProgressIden::Table, UserProgressIden::Status))
+                        .eq(value.to_string()),
+                )
+                .to_owned();
+        }
+
+        query
+    }
+}
+
+#[derive(Deserialize, Debug, JsonSchema, Default)]
+pub struct UserProgressOrderOptions {
+    pub user_id: Option<Order>,
+    pub created_at: Option<Order>,
+}
+
+impl UserProgressOrderOptions {
+    fn apply(&self, mut query: SelectStatement) -> SelectStatement {
+        if let Some(order) = &self.user_id {
+            query = query
+                .order_by(
+                    (UserProgressIden::Table, UserProgressIden::UserId),
+                    order.into(),
+                )
+                .to_owned();
+        }
+        if let Some(order) = &self.created_at {
+            query = query
+                .order_by(
+                    (UserProgressIden::Table, UserProgressIden::CreatedAt),
+                    order.into(),
+                )
+                .to_owned();
+        }
+
+        query
+    }
+}
+
+#[instrument(err(Debug), skip(db))]
+pub async fn list_for_workflow(
+    db: &PgPool,
+    workflow_id: Uuid,
+    page_options: PageOptions,
+    filter_options: UserProgressFilterOptions,
+    order_options: UserProgressOrderOptions,
+) -> Result<PaginatedResults<UserProgress>, ComhairleError> {
+    let query = Query::select()
+        .columns(DEFAULT_COLUMNS)
+        .from(UserProgressIden::Table)
+        .join(
+            JoinType::InnerJoin,
+            WorkflowStepIden::Table,
+            Expr::col((UserProgressIden::Table, UserProgressIden::WorkflowStepId))
+                .equals((WorkflowStepIden::Table, WorkflowStepIden::Id)),
+        )
+        .and_where(
+            Expr::col((WorkflowStepIden::Table, WorkflowStepIden::WorkflowId)).eq(workflow_id),
+        )
+        .to_owned();
+
+    let query = filter_options.apply(query);
+    let query = order_options.apply(query);
+
+    let results = page_options.fetch_paginated_results(db, query).await?;
+
+    Ok(results)
+}
+
 /// Has this participant finished, i.e. does every step in the workflow have a `done`
 /// progress row for them?
 ///
@@ -390,8 +472,8 @@ mod tests {
     use crate::models::model_test_helpers::{
         get_random_conversation_id, setup_default_app_and_session,
     };
-    use crate::models::users;
     use crate::models::users::User;
+    use crate::models::{users, workflow};
     use crate::routes::workflow_steps::dto::WorkflowStepDto;
     use crate::routes::workflows::dto::WorkflowDto;
 
@@ -642,6 +724,174 @@ mod tests {
             !f.is_sealed(&pool).await?,
             "adding a step un-seals a participant who had already finished"
         );
+
+        Ok(())
+    }
+
+    async fn register(pool: &PgPool, workflow_id: &Uuid) -> Result<User, Box<dyn Error>> {
+        let user = users::create_guest_user(pool).await?;
+        workflow::register_user(pool, workflow_id, &user).await?;
+        Ok(user)
+    }
+
+    async fn mark_done(
+        pool: &PgPool,
+        user: &User,
+        step_id: &Uuid,
+    ) -> Result<UserProgress, Box<dyn Error>> {
+        let update_params = UpdateUserProgress {
+            status: Some(ProgressStatus::Done),
+            ..Default::default()
+        };
+        Ok(update(pool, &user.id, step_id, &update_params).await?)
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_list_progress_only_for_the_requested_workflow(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut fixture = Fixture::new(&pool, 2).await?;
+        let other_conversation_id =
+            get_random_conversation_id(&fixture.app, &mut fixture.session).await?;
+        let (_, value, _) = fixture
+            .session
+            .create_random_workflow(&fixture.app, &other_conversation_id.to_string())
+            .await?;
+        let other_workflow: WorkflowDto = serde_json::from_value(value)?;
+        add_steps(
+            &fixture.app,
+            &mut fixture.session,
+            &other_conversation_id,
+            &other_workflow,
+            1,
+        )
+        .await?;
+
+        let participant = register(&pool, &fixture.workflow.id).await?;
+        workflow::register_user(&pool, &other_workflow.id, &participant).await?;
+
+        let results = list_for_workflow(
+            &pool,
+            fixture.workflow.id,
+            PageOptions::default(),
+            UserProgressFilterOptions::default(),
+            UserProgressOrderOptions::default(),
+        )
+        .await?;
+
+        let step_ids: Vec<Uuid> = fixture.steps.iter().map(|step| step.id).collect();
+        assert_eq!(
+            results.total, 2,
+            "should not count the other workflow's progress"
+        );
+        assert!(
+            results
+                .records
+                .iter()
+                .all(|row| step_ids.contains(&row.workflow_step_id)),
+            "every row should belong to a step in the requested workflow"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_list_a_row_per_step_for_every_registered_participant(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let fixture = Fixture::new(&pool, 3).await?;
+        register(&pool, &fixture.workflow.id).await?;
+        register(&pool, &fixture.workflow.id).await?;
+
+        let results = list_for_workflow(
+            &pool,
+            fixture.workflow.id,
+            PageOptions::default(),
+            UserProgressFilterOptions::default(),
+            UserProgressOrderOptions::default(),
+        )
+        .await?;
+
+        assert_eq!(
+            results.total, 6,
+            "registration creates one row per step per participant"
+        );
+        assert!(
+            results
+                .records
+                .iter()
+                .all(|row| row.status == ProgressStatus::NotStarted),
+            "nobody has started yet"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_filter_progress_by_status(pool: PgPool) -> Result<(), Box<dyn Error>> {
+        let fixture = Fixture::new(&pool, 2).await?;
+        let participant = register(&pool, &fixture.workflow.id).await?;
+        let done = mark_done(&pool, &participant, &fixture.steps[0].id).await?;
+
+        let results = list_for_workflow(
+            &pool,
+            fixture.workflow.id,
+            PageOptions::default(),
+            UserProgressFilterOptions {
+                status: Some(ProgressStatus::Done),
+            },
+            UserProgressOrderOptions::default(),
+        )
+        .await?;
+
+        assert_eq!(results.total, 1);
+        assert_eq!(results.records[0].id, done.id);
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_order_and_page_progress_by_user_id(pool: PgPool) -> Result<(), Box<dyn Error>> {
+        // One step, so each participant has exactly one row and user_id ordering has no ties.
+        let fixture = Fixture::new(&pool, 1).await?;
+        let mut user_ids = Vec::new();
+        for _ in 0..3 {
+            user_ids.push(register(&pool, &fixture.workflow.id).await?.id);
+        }
+        user_ids.sort();
+
+        let page = |offset| {
+            list_for_workflow(
+                &pool,
+                fixture.workflow.id,
+                PageOptions {
+                    offset: Some(offset),
+                    limit: Some(2),
+                },
+                UserProgressFilterOptions::default(),
+                UserProgressOrderOptions {
+                    user_id: Some(Order::Asc),
+                    ..Default::default()
+                },
+            )
+        };
+
+        let first = page(0).await?;
+        let second = page(2).await?;
+        let user_ids_of = |results: &PaginatedResults<UserProgress>| {
+            results
+                .records
+                .iter()
+                .map(|row| row.user_id)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            first.total, 3,
+            "total should count the whole workflow, not the page"
+        );
+        assert_eq!(user_ids_of(&first), user_ids[..2]);
+        assert_eq!(user_ids_of(&second), user_ids[2..]);
 
         Ok(())
     }

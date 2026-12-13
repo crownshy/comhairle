@@ -7,6 +7,7 @@ use tracing::{info, instrument, warn};
 use uuid::Uuid;
 
 use super::error::{RecordWorkerError, Result, WorkerServiceError};
+use super::log_and_complete;
 use crate::ComhairleState;
 use crate::models::conversation::{
     self, ConversationFilterOptions, ConversationOrderOptions, LocalizedConversation,
@@ -196,16 +197,6 @@ pub async fn send_wiki_poll_moderation_notify_emails(
         "Completed job sending moderation notification emails, exiting.",
     )
     .await?;
-
-    Ok(())
-}
-
-async fn log_and_complete(job_id: Uuid, db: &PgPool, message: &str) -> Result<()> {
-    info!(job_id = %job_id, message);
-
-    job::complete(db, job_id, message)
-        .await
-        .map_err(|e| WorkerServiceError::DbError(e.to_string()))?;
 
     Ok(())
 }
