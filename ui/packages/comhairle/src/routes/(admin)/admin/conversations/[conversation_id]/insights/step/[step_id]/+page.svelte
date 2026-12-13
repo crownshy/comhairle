@@ -42,7 +42,11 @@
 
 <!-- Thinking space -->
 {#if data.thinkingSpace}
-	<ThinkingSpaceInsights {...data.thinkingSpace} />
+	<ThinkingSpaceInsights
+		{...data.thinkingSpace}
+		conversationId={data.conversation.id}
+		workflowStepId={step.id}
+	/>
 {/if}
 
 <!-- Polis -->
