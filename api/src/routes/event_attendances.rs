@@ -1170,4 +1170,94 @@ mod tests {
 
         Ok(())
     }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_remove_reminders_when_attendance_deleted(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut admin) = setup_default_app_and_session(&pool).await?;
+        let conversation_id = get_random_conversation_id(&app, &mut admin).await?;
+        let start_time = Utc::now() + chrono::Duration::days(2);
+
+        let (_, response, _) = admin
+            .post(
+                &app,
+                &format!("/conversation/{conversation_id}/events"),
+                json!({
+                    "name": "test_event",
+                    "description": "test_event_description",
+                    "capacity": 10,
+                    "start_time": start_time,
+                    "end_time": start_time + chrono::Duration::hours(1),
+                    "signup_mode": "open"
+                })
+                .to_string()
+                .into(),
+            )
+            .await?;
+        let event: EventDto = serde_json::from_value(response)?;
+
+        let participant_email = "new_user@test.com";
+        let mut participant =
+            UserSession::new("new_user", "passWORD123$%^qwedsa", participant_email);
+        participant.signup(&app).await?;
+        let (_, response, _) = participant
+            .create_random_event_attendance(
+                &app,
+                &conversation_id.to_string(),
+                &event.id.to_string(),
+            )
+            .await?;
+        let attendance: EventAttendanceDto = serde_json::from_value(response)?;
+
+        let scheduled_emails_count = scheduled_email::list(
+            &pool,
+            PageOptions {
+                offset: None,
+                limit: None,
+            },
+            ScheduledEmailFilterOptions {
+                user_email: Some(participant_email.to_string()),
+            },
+            ScheduledEmailOrderOptions::default(),
+        )
+        .await?
+        .total;
+
+        assert_eq!(
+            scheduled_emails_count, 2,
+            "reminders not scheduled on registration"
+        );
+
+        let (status, _, _) = admin
+            .delete(
+                &app,
+                &format!(
+                    "/conversation/{conversation_id}/events/{}/attendances/{}",
+                    event.id, attendance.id
+                ),
+            )
+            .await?;
+
+        let scheduled_emails_count = scheduled_email::list(
+            &pool,
+            PageOptions {
+                offset: None,
+                limit: None,
+            },
+            ScheduledEmailFilterOptions {
+                user_email: Some(participant_email.to_string()),
+            },
+            ScheduledEmailOrderOptions::default(),
+        )
+        .await?
+        .total;
+        assert!(status.is_success(), "attendance delete failed");
+        assert_eq!(
+            scheduled_emails_count, 0,
+            "reminders not deleted with attendance"
+        );
+
+        Ok(())
+    }
 }

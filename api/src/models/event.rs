@@ -912,6 +912,8 @@ pub async fn get_localized_by_id(
 
 #[instrument(err(Debug), skip(db))]
 pub async fn delete(db: &PgPool, id: &Uuid) -> Result<Event, ComhairleError> {
+    let mut transaction = db.begin().await?;
+
     let (sql, values) = Query::delete()
         .from_table(EventIden::Table)
         .and_where(Expr::col(EventIden::Id).eq(id.to_owned()))
@@ -919,8 +921,13 @@ pub async fn delete(db: &PgPool, id: &Uuid) -> Result<Event, ComhairleError> {
         .build_sqlx(PostgresQueryBuilder);
 
     let event = sqlx::query_as_with::<_, Event, _>(&sql, values)
-        .fetch_one(db)
+        .fetch_one(&mut *transaction)
         .await?;
+
+    // Delete scheduled emails for this event
+    scheduled_email::delete_for_event(&mut transaction, event.id).await?;
+
+    transaction.commit().await?;
 
     Ok(event)
 }
@@ -1762,6 +1769,43 @@ mod tests {
             }
             _ => panic!("Expected ResourceNotFound error"),
         }
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_delete_scheduled_emails_with_event(pool: PgPool) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let conversation_id = get_random_conversation_id(&app, &mut session).await?;
+        let event_id = create_named_event(&pool, conversation_id, "deleted_event").await?;
+        let other_event_id = create_named_event(&pool, conversation_id, "kept_event").await?;
+        let recipient_id = Uuid::new_v4();
+
+        let reminder = scheduled_email::create(
+            &pool,
+            scheduled_email::test_event_reminder("user@test.com", event_id, recipient_id),
+        )
+        .await?;
+        let other_event_reminder = scheduled_email::create(
+            &pool,
+            scheduled_email::test_event_reminder("user@test.com", other_event_id, recipient_id),
+        )
+        .await?;
+
+        delete(&pool, &event_id).await?;
+
+        assert!(
+            scheduled_email::get_by_id(&pool, reminder.id)
+                .await
+                .is_err(),
+            "deleted event's reminder still exists"
+        );
+        assert!(
+            scheduled_email::get_by_id(&pool, other_event_reminder.id)
+                .await
+                .is_ok(),
+            "other event's reminder was deleted"
+        );
 
         Ok(())
     }
