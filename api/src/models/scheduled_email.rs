@@ -9,7 +9,7 @@ use sea_query_binder::SqlxBinder;
 use serde::{Deserialize, Serialize};
 use sqlx::encode::IsNull;
 use sqlx::prelude::{FromRow, Type};
-use sqlx::{Decode, Encode, PgPool, Postgres, query_as_with};
+use sqlx::{Decode, Encode, PgConnection, PgPool, Postgres, query_as_with};
 use sqlx_postgres::{PgArgumentBuffer, PgTypeInfo, PgValueRef};
 use tracing::instrument;
 use uuid::Uuid;
@@ -366,6 +366,65 @@ pub async fn delete(db: &PgPool, id: Uuid) -> Result<ScheduledEmail, ComhairleEr
     Ok(email)
 }
 
+/// `event_id` lives inside the JSONB template, so there is no cascade from `event`.
+#[instrument(err(Debug), skip(db))]
+pub async fn delete_for_event(db: &mut PgConnection, event_id: Uuid) -> Result<(), ComhairleError> {
+    delete_matching(
+        db,
+        serde_json::json!({ "template": { "event_id": event_id }}),
+    )
+    .await
+}
+
+/// `recipient_id` lives inside the JSONB template, so there is no cascade from `event_attendance`.
+#[instrument(err(Debug), skip(db))]
+pub async fn delete_for_event_attendee(
+    db: &mut PgConnection,
+    event_id: Uuid,
+    user_id: Uuid,
+) -> Result<(), ComhairleError> {
+    delete_matching(
+        db,
+        serde_json::json!({ "template": { "event_id": event_id, "recipient_id": user_id }}),
+    )
+    .await
+}
+
+#[instrument(err(Debug), skip(db))]
+pub async fn delete_matching(
+    db: &mut PgConnection,
+    template: serde_json::Value,
+) -> Result<(), ComhairleError> {
+    let (sql, values) = Query::delete()
+        .from_table(ScheduledEmailIden::Table)
+        .and_where(Expr::cust_with_values("email_config @> $1", [template]))
+        .build_sqlx(PostgresQueryBuilder);
+
+    sqlx::query_with(&sql, values).execute(db).await?;
+
+    Ok(())
+}
+
+#[cfg(test)]
+pub(crate) fn test_event_reminder(
+    user_email: &str,
+    event_id: Uuid,
+    recipient_id: Uuid,
+) -> CreateScheduledEmail {
+    CreateScheduledEmail {
+        user_email: user_email.to_string(),
+        send_at: Utc::now() + chrono::Duration::days(1),
+        email_config: ScheduledEmailConfig {
+            template: EmailTemplate::EventReminder {
+                event_id,
+                recipient_id,
+                owner_id: Uuid::new_v4(),
+                locale: "en".to_string(),
+            },
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::error::Error;
@@ -645,6 +704,94 @@ mod tests {
             }
             _ => panic!("Expected ResourceNotFound error"),
         }
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_delete_all_scheduled_emails_for_event(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let event_id = Uuid::new_v4();
+        let user_1 = Uuid::new_v4();
+        let user_2 = Uuid::new_v4();
+
+        let user_1_reminder = create(
+            &pool,
+            test_event_reminder("user-1@test.com", event_id, user_1),
+        )
+        .await?;
+        let user_2_reminder = create(
+            &pool,
+            test_event_reminder("user-2@test.com", event_id, user_2),
+        )
+        .await?;
+        let other_event_reminder = create(
+            &pool,
+            test_event_reminder("user-1@test.com", Uuid::new_v4(), user_1),
+        )
+        .await?;
+
+        let mut conn = pool.acquire().await?;
+        delete_for_event(&mut conn, event_id).await?;
+
+        assert!(
+            get_by_id(&pool, user_1_reminder.id).await.is_err(),
+            "first recipient's reminder not deleted"
+        );
+        assert!(
+            get_by_id(&pool, user_2_reminder.id).await.is_err(),
+            "second recipient's reminder not deleted"
+        );
+        assert!(
+            get_by_id(&pool, other_event_reminder.id).await.is_ok(),
+            "other event's reminder was deleted"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_delete_only_attendee_scheduled_emails_for_event(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let event_id = Uuid::new_v4();
+        let attendee = Uuid::new_v4();
+        let other_attendee = Uuid::new_v4();
+
+        let attendee_reminder = create(
+            &pool,
+            test_event_reminder("attendee@test.com", event_id, attendee),
+        )
+        .await?;
+        let other_attendee_reminder = create(
+            &pool,
+            test_event_reminder("other@test.com", event_id, other_attendee),
+        )
+        .await?;
+        let attendee_other_event_reminder = create(
+            &pool,
+            test_event_reminder("attendee@test.com", Uuid::new_v4(), attendee),
+        )
+        .await?;
+
+        let mut conn = pool.acquire().await?;
+        delete_for_event_attendee(&mut conn, event_id, attendee).await?;
+
+        assert!(
+            get_by_id(&pool, attendee_reminder.id).await.is_err(),
+            "attendee's reminder not deleted"
+        );
+        assert!(
+            get_by_id(&pool, other_attendee_reminder.id).await.is_ok(),
+            "other attendee's reminder was deleted"
+        );
+        assert!(
+            get_by_id(&pool, attendee_other_event_reminder.id)
+                .await
+                .is_ok(),
+            "attendee's reminder for another event was deleted"
+        );
 
         Ok(())
     }
