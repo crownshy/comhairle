@@ -58,6 +58,15 @@ participant voting is post-launch only, so before launch the Insights report is 
 definition (there are no votes yet). See `CONTEXT.md` and `sync_statement_aux` in
 `api/src/tools/polis.rs`.
 
+Step export uses the live config when present, otherwise the preview config. It copies
+non-rejected seed text and settings only, without credentials, poll IDs, moderation
+policies, translations, participant statements or votes. Import creates a new poll and
+admin credentials on the destination deployment, then syncs the new statements into
+`polis_statement_aux` in the same transaction as the Step. Seeds therefore appear in
+Setup immediately, in draft and live Conversations, without visiting Moderation first.
+If an older config does not record strict moderation, the imported poll defaults to
+moderated.
+
 ## Why the aux table exists
 
 Polis stores the statement text, the seed flag, and a moderation status. It does **not**
@@ -91,11 +100,11 @@ going live seeds the aux table immediately.
 1. **Log in** to Polis with the admin credentials from the step's Polis config.
 2. **Fetch the xid map**: `get_xids(poll_id)` returns `{ pid, xid }` rows. Each `xid` is
    parsed as a UUID; unparseable ones are dropped. Result is a `HashMap<pid, user_uuid>`.
-3. **Fetch every comment**: `get_comments(poll_id)` calls
-   `/api/v3/comments?...&moderation=true`. The `moderation=true` flag is what makes Polis
-   return **all** statements: accepted (`mod: 1`), pending (`mod: 0`), and rejected
-   (`mod: -1`). Without it Polis returns only accepted ones, and the sync would never see
-   rejected or pending statements.
+3. **Fetch every comment**: `get_comments(poll_id, auth_cookies)` calls
+   `/api/v3/comments?...&moderation=true` with the poll admin's session. The flag and
+   admin session make Polis return **all** statements: accepted (`mod: 1`), pending
+   (`mod: 0`), and rejected (`mod: -1`). Without both, the response is limited to
+   participant-visible statements and may omit moderation fields.
 4. **Upsert one aux row per comment**. For each comment:
    - Resolve `user_id = pid_to_user_id.get(comment.pid)` (may be `None`).
    - If `user_id.is_none() && !comment.is_seed`, increment `skipped_invalid_xid`. **This

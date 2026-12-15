@@ -336,8 +336,8 @@ pub struct UpsertFromPolis {
 /// `original_statement_id`, and `user_id` are preserved (these are comhairle-side
 /// state polis doesn't know about) by virtue of being absent from `update_columns`.
 #[instrument(err(Debug), skip(db))]
-pub async fn upsert_from_polis(
-    db: &PgPool,
+pub async fn upsert_from_polis<'connection>(
+    db: impl sqlx::Executor<'connection, Database = sqlx::Postgres>,
     record: &UpsertFromPolis,
 ) -> Result<PolisStatementAux, ComhairleError> {
     let columns = [

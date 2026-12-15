@@ -37,7 +37,7 @@ use crate::routes::workflow_steps::dto::{
     WorkflowStepDto, WorkflowStepWithTranslationsDto,
 };
 use crate::routes::workflows::{SourcePathCtx, WorkflowPathCtx, WorkflowRouterContext};
-use crate::tools::{ToolImportContext, ToolSetup};
+use crate::tools::{ToolConfig, ToolImportContext, ToolSetup};
 
 #[derive(Deserialize, JsonSchema, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -516,6 +516,16 @@ async fn import_workflow_step(
         conversation.organization_id,
     )
     .await?;
+    if let ToolConfig::Polis(config) = &workflow_step.preview_tool_config {
+        crate::tools::polis::sync_statement_aux_with_connection(
+            &state,
+            &mut transaction,
+            &workflow_step.id,
+            config,
+            &conversation.primary_locale,
+        )
+        .await?;
+    }
     transaction.commit().await?;
 
     Ok((StatusCode::CREATED, Json(workflow_step.into())))

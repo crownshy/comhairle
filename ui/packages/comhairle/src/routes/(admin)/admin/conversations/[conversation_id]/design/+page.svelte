@@ -591,7 +591,7 @@
 													>
 														<Pencil class="size-4" /> Rename
 													</DropdownMenu.Item>
-													{#if type === 'heyform'}
+													{#if type === 'heyform' || type === 'polis'}
 														<DropdownMenu.Item>
 															<!-- eslint-disable svelte/no-navigation-without-resolve -- toolInfoUrl returns a resolved path -->
 															<a

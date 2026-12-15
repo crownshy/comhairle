@@ -237,7 +237,16 @@ pub struct PolisToolSetup {
 pub struct PolisReport;
 
 #[derive(Serialize, Deserialize, Debug, JsonSchema, Clone)]
-pub struct PolisExIm;
+pub struct PolisExIm {
+    pub seed_statements: Vec<String>,
+    pub topic: Option<String>,
+    pub description: Option<String>,
+    pub strict_moderation: Option<bool>,
+    pub notify_moderators: bool,
+    pub required_votes: Option<i32>,
+    pub show_remaining_statements: bool,
+    pub show_onboarding: bool,
+}
 
 /// Zero-sized marker type for Polis tool implementation
 pub struct PolisTool;
@@ -300,22 +309,57 @@ impl ToolImpl for PolisTool {
     }
 
     async fn export_tool(
-        _config: &Self::Config,
-        _state: &Arc<ComhairleState>,
+        config: &Self::Config,
+        state: &Arc<ComhairleState>,
     ) -> Result<Self::ExportImport, ComhairleError> {
-        Err(ComhairleError::NotImplemented(
-            "Not implemented for this tool".to_string(),
-        ))
+        let seed_statements = get_seed_statements(config, &state.wiki_poll_service).await?;
+
+        Ok(PolisExIm {
+            seed_statements,
+            topic: config.topic.clone(),
+            description: config.description.clone(),
+            strict_moderation: config.strict_moderation,
+            notify_moderators: config.notify_moderators,
+            required_votes: config.required_votes,
+            show_remaining_statements: config.show_remaining_statements,
+            show_onboarding: config.show_onboarding,
+        })
     }
 
     async fn import_tool(
-        _config: &Self::ExportImport,
-        _state: &Arc<ComhairleState>,
+        config: &Self::ExportImport,
+        state: &Arc<ComhairleState>,
         _context: &mut super::ToolImportContext<'_>,
     ) -> Result<Self::Config, ComhairleError> {
-        Err(ComhairleError::NotImplemented(
-            "Not implemented for this tool".to_string(),
-        ))
+        let poll_config = polis_setup(
+            &PolisToolSetup {
+                topic: String::new(),
+                required_votes: config.required_votes,
+                show_remaining_statements: config.show_remaining_statements,
+            },
+            &PolisPollSettings {
+                topic: config.topic.clone(),
+                description: config.description.clone(),
+                strict_moderation: config.strict_moderation.unwrap_or(true),
+                notify_moderators: config.notify_moderators,
+            },
+            &state.config.polis_url,
+            &state.wiki_poll_service,
+        )
+        .await?;
+
+        let poll_config = PolisToolConfig {
+            required_votes: config.required_votes,
+            show_onboarding: config.show_onboarding,
+            ..poll_config
+        };
+        post_seed_statements(
+            &poll_config,
+            &config.seed_statements,
+            &state.wiki_poll_service,
+        )
+        .await?;
+        Ok(poll_config)
     }
 
     fn routes() -> ApiRouter<Arc<ComhairleState>> {
@@ -1603,6 +1647,36 @@ pub async fn sync_statement_aux_inner(
     primary_locale: &str,
     supported_languages: &[String],
 ) -> Result<SyncStatementAuxResponse, ComhairleError> {
+    let mut connection = state.db.acquire().await?;
+    let response = sync_statement_aux_with_connection(
+        state,
+        &mut connection,
+        workflow_step_id,
+        config,
+        primary_locale,
+    )
+    .await?;
+    drop(connection);
+
+    for statement in &response.statements {
+        if let Some(source_locale) = &statement.source_locale {
+            spawn_statement_translations(state, statement, source_locale, supported_languages);
+        }
+    }
+
+    Ok(response)
+}
+
+/// Sync using the caller's connection so imports can write the Step and its
+/// statements atomically. Translation jobs must wait until those rows commit.
+#[instrument(err(Debug), skip(state, connection))]
+pub(crate) async fn sync_statement_aux_with_connection(
+    state: &Arc<ComhairleState>,
+    connection: &mut sqlx::PgConnection,
+    workflow_step_id: &Uuid,
+    config: &PolisToolConfig,
+    primary_locale: &str,
+) -> Result<SyncStatementAuxResponse, ComhairleError> {
     let client = &state.wiki_poll_service;
     let auth_cookies = client
         .login(&WikiPollLogin {
@@ -1618,7 +1692,7 @@ pub async fn sync_statement_aux_inner(
         .filter_map(|row| Uuid::parse_str(&row.xid).ok().map(|u| (row.pid, u)))
         .collect();
 
-    let comments = client.get_comments(&config.poll_id).await?;
+    let comments = client.get_comments(&config.poll_id, &auth_cookies).await?;
 
     let mut statements = Vec::with_capacity(comments.len());
     let mut skipped_invalid_xid = 0;
@@ -1634,7 +1708,7 @@ pub async fn sync_statement_aux_inner(
         let source_locale = resolve_source_locale(state, None, &comment.txt, primary_locale).await;
 
         let aux = models::polis_statement_aux::upsert_from_polis(
-            &state.db,
+            &mut *connection,
             &UpsertFromPolis {
                 workflow_step_id: *workflow_step_id,
                 user_id,
@@ -1642,14 +1716,12 @@ pub async fn sync_statement_aux_inner(
                 polis_conversation_id: config.poll_id.clone(),
                 polis_statement_id: comment.tid as i32,
                 statement_text: comment.txt,
-                source_locale: Some(source_locale.clone()),
+                source_locale: Some(source_locale),
                 is_seed: comment.is_seed,
                 moderation_status: comment.moderation.try_into()?,
             },
         )
         .await?;
-
-        spawn_statement_translations(state, &aux, &source_locale, supported_languages);
 
         statements.push(aux);
     }
@@ -2188,15 +2260,7 @@ pub async fn launch(
     preview_config: &PolisToolConfig,
     client: &Arc<dyn WikiPollService>,
 ) -> Result<PolisToolConfig, ComhairleError> {
-    // Login as preview config user
-    client
-        .login(&WikiPollLogin {
-            email: preview_config.admin_user.clone(),
-            password: preview_config.admin_password.clone(),
-        })
-        .await?;
-
-    let seed_statements = client.get_comments(&preview_config.poll_id).await?;
+    let seed_statements = get_seed_statements(preview_config, client).await?;
 
     let live_poll_config = polis_setup(
         &PolisToolSetup {
@@ -2217,19 +2281,7 @@ pub async fn launch(
     )
     .await?;
 
-    // Login as live config user
-    let live_auth_cookies = client
-        .login(&WikiPollLogin {
-            email: live_poll_config.admin_user.clone(),
-            password: live_poll_config.admin_password.clone(),
-        })
-        .await?;
-
-    for comment in statements_to_carry_over(seed_statements) {
-        client
-            .post_seed_comment(&comment.txt, &live_poll_config.poll_id, &live_auth_cookies)
-            .await?;
-    }
+    post_seed_statements(&live_poll_config, &seed_statements, client).await?;
 
     Ok(PolisToolConfig {
         moderation_policy_id: preview_config.moderation_policy_id,
@@ -2238,20 +2290,52 @@ pub async fn launch(
     })
 }
 
-/// Statements from the preview poll that go into the live poll at launch: the
-/// seeds, minus any rejected in preview. Statements submitted while testing in
-/// preview stay behind.
-fn statements_to_carry_over(comments: Vec<WikiPollComment>) -> Vec<WikiPollComment> {
-    comments
-        .into_iter()
-        .filter(|comment| {
-            comment.is_seed
-                && !matches!(
-                    ModerationStatus::try_from(comment.moderation),
-                    Ok(ModerationStatus::Rejected)
-                )
+async fn get_seed_statements(
+    config: &PolisToolConfig,
+    client: &Arc<dyn WikiPollService>,
+) -> Result<Vec<String>, ComhairleError> {
+    let auth_cookies = client
+        .login(&WikiPollLogin {
+            email: config.admin_user.clone(),
+            password: config.admin_password.clone(),
         })
-        .collect()
+        .await?;
+
+    let comments = client.get_comments(&config.poll_id, &auth_cookies).await?;
+    statements_to_carry_over(comments)
+}
+
+async fn post_seed_statements(
+    config: &PolisToolConfig,
+    statements: &[String],
+    client: &Arc<dyn WikiPollService>,
+) -> Result<(), ComhairleError> {
+    let auth_cookies = client
+        .login(&WikiPollLogin {
+            email: config.admin_user.clone(),
+            password: config.admin_password.clone(),
+        })
+        .await?;
+
+    for statement in statements {
+        client
+            .post_seed_comment(statement, &config.poll_id, &auth_cookies)
+            .await?;
+    }
+
+    Ok(())
+}
+
+fn statements_to_carry_over(comments: Vec<WikiPollComment>) -> Result<Vec<String>, ComhairleError> {
+    let mut statements = Vec::new();
+    for comment in comments {
+        if comment.is_seed
+            && ModerationStatus::try_from(comment.moderation)? != ModerationStatus::Rejected
+        {
+            statements.push(comment.txt);
+        }
+    }
+    Ok(statements)
 }
 
 /// Polis conversation settings written straight after the poll is created.
@@ -2325,15 +2409,21 @@ async fn polis_setup(
 mod tests {
     use std::error::Error;
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use serde_json::json;
     use sqlx::PgPool;
 
     use super::*;
-    use crate::models::model_test_helpers::setup_default_app_and_session;
+    use crate::models::model_test_helpers::{
+        get_random_workflow_id, setup_app_and_session_with_state, setup_default_app_and_session,
+    };
     use crate::models::polis_statement_aux::{self, CreatePolisStatementAux};
+    use crate::routes::workflow_steps::dto::WorkflowStepDto;
     use crate::setup_server;
-    use crate::test_helpers::{UserSession, extract, polis_tool_config, test_state};
+    use crate::test_helpers::{
+        MultipartBodyBuilder, UserSession, extract, polis_tool_config, test_config, test_state,
+    };
     use crate::wiki_poll_service::error::WikiPollServiceError;
     use crate::wiki_poll_service::{MockWikiPollService, WikiPollService};
 
@@ -3229,7 +3319,7 @@ mod tests {
             .returning(|_| Box::pin(async { Ok("live_poll".to_string()) }));
         service
             .expect_get_comments()
-            .returning(|_| Box::pin(async { Ok(vec![]) }));
+            .returning(|_, _| Box::pin(async { Ok(vec![]) }));
         let recorded = updates.clone();
         service
             .expect_update_poll_config()
@@ -3371,7 +3461,7 @@ mod tests {
         service
             .expect_update_poll_config()
             .returning(|_, _, _| Box::pin(async { Ok(WikiPoll::default()) }));
-        service.expect_get_comments().returning(|_| {
+        service.expect_get_comments().returning(|_, _| {
             Box::pin(async {
                 Ok(vec![
                     preview_comment("Accepted seed", true, ModerationStatus::Accepted),
@@ -3401,6 +3491,506 @@ mod tests {
             vec!["Accepted seed".to_string(), "Pending seed".to_string()]
         );
         Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn polis_step_export_import_copies_only_seeds_and_settings(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let admin_count = Arc::new(AtomicUsize::new(0));
+        let updates = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let posted = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut service = MockWikiPollService::new();
+
+        let count = admin_count.clone();
+        service
+            .expect_create_random_admin_user()
+            .times(3)
+            .returning(move || {
+                let credentials = match count.fetch_add(1, Ordering::SeqCst) {
+                    0 => (
+                        "source@example.test".to_string(),
+                        "source-password".to_string(),
+                    ),
+                    _ => ("new@example.test".to_string(), "new-password".to_string()),
+                };
+                Box::pin(async move { Ok(credentials) })
+            });
+        service.expect_login().returning(|login| {
+            let cookie = format!("{}:{}", login.email, login.password);
+            Box::pin(async move { Ok(cookie) })
+        });
+        service.expect_create_poll().times(3).returning(|cookie| {
+            let poll_id = match cookie {
+                "source@example.test:source-password" => "preview-poll",
+                "new@example.test:new-password" => "imported-poll",
+                _ => panic!("unexpected poll owner"),
+            };
+            Box::pin(async move { Ok(poll_id.to_string()) })
+        });
+        service
+            .expect_get_comments()
+            .times(6)
+            .returning(|poll_id, cookie| {
+                let comments = match poll_id {
+                    "preview-poll" => {
+                        assert_eq!(cookie, "source@example.test:source-password");
+                        vec![preview_comment(
+                            "Preview seed",
+                            true,
+                            ModerationStatus::Accepted,
+                        )]
+                    }
+                    "live-poll" => {
+                        assert_eq!(cookie, "live@example.test:live-password");
+                        vec![
+                            preview_comment("Live accepted", true, ModerationStatus::Accepted),
+                            preview_comment("Live rejected", true, ModerationStatus::Rejected),
+                            preview_comment("Live pending", true, ModerationStatus::Pending),
+                            preview_comment(
+                                "Participant statement",
+                                false,
+                                ModerationStatus::Accepted,
+                            ),
+                        ]
+                    }
+                    "imported-poll" => {
+                        assert_eq!(cookie, "new@example.test:new-password");
+                        vec![
+                            WikiPollComment {
+                                tid: 12,
+                                ..preview_comment("Live accepted", true, ModerationStatus::Accepted)
+                            },
+                            WikiPollComment {
+                                tid: 27,
+                                ..preview_comment("Live pending", true, ModerationStatus::Accepted)
+                            },
+                        ]
+                    }
+                    _ => panic!("unexpected source poll"),
+                };
+                Box::pin(async move { Ok(comments) })
+            });
+        service
+            .expect_get_xids()
+            .times(2)
+            .returning(|poll_id, cookie| {
+                assert_eq!(poll_id, "imported-poll");
+                assert_eq!(cookie, "new@example.test:new-password");
+                Box::pin(async { Ok(vec![]) })
+            });
+        let recorded_updates = updates.clone();
+        service
+            .expect_update_poll_config()
+            .times(3)
+            .returning(move |poll_id, _, config| {
+                recorded_updates.lock().unwrap().push((
+                    poll_id.to_string(),
+                    WikiPollConfigUpdate {
+                        is_active: config.is_active,
+                        topic: config.topic.clone(),
+                        description: config.description.clone(),
+                        strict_moderation: config.strict_moderation,
+                    },
+                ));
+                Box::pin(async { Ok(WikiPoll::default()) })
+            });
+        let recorded_posts = posted.clone();
+        service
+            .expect_post_seed_comment()
+            .times(4)
+            .returning(move |text, poll_id, cookie| {
+                recorded_posts.lock().unwrap().push((
+                    text.to_string(),
+                    poll_id.to_string(),
+                    cookie.to_string(),
+                ));
+                Box::pin(async { Ok("new-statement-id".to_string()) })
+            });
+
+        let mut config = test_config()?;
+        config.polis_url = "destination-polis.test".to_string();
+        let state = Arc::new(
+            test_state()
+                .db(pool.clone())
+                .config(config)
+                .wiki_poll_service(Arc::new(service) as Arc<dyn WikiPollService>)
+                .call()?,
+        );
+        let (app, mut session) = setup_app_and_session_with_state(state).await?;
+        let (_, conversation, _) = session.create_random_unlaunched_conversation(&app).await?;
+        let conversation_id = Uuid::parse_str(&extract::<String>("id", &conversation))?;
+        let workflow_id = get_random_workflow_id(&app, &mut session, &conversation_id).await?;
+        let (status, step, _) = session
+            .create_workflow_step(
+                &app,
+                &conversation_id.to_string(),
+                &workflow_id.to_string(),
+                json!({
+                    "name": "Poll step",
+                    "step_order": 1,
+                    "activation_rule": "manual",
+                    "description": "A poll",
+                    "is_offline": false,
+                    "required": true,
+                    "tool_setup": polis_tool_config(),
+                }),
+            )
+            .await?;
+        assert_eq!(status, StatusCode::CREATED, "{step}");
+        let step: WorkflowStepDto = serde_json::from_value(step)?;
+        let ToolConfig::Polis(mut preview) = step.preview_tool_config else {
+            panic!("expected a Polis step");
+        };
+        preview.server_url = "source-polis.test".to_string();
+        preview.topic = Some("Preview topic".to_string());
+        preview.required_votes = Some(3);
+        let live = PolisToolConfig {
+            poll_id: "live-poll".to_string(),
+            admin_user: "live@example.test".to_string(),
+            admin_password: "live-password".to_string(),
+            topic: Some("Live topic".to_string()),
+            description: Some("Live description".to_string()),
+            strict_moderation: Some(false),
+            notify_moderators: false,
+            required_votes: Some(7),
+            show_remaining_statements: false,
+            show_onboarding: true,
+            moderation_policy_id: Some(Uuid::new_v4()),
+            ..preview.clone()
+        };
+        sqlx::query("UPDATE workflow_step SET preview_tool_config = $1 WHERE id = $2")
+            .bind(serde_json::to_value(ToolConfig::Polis(preview))?)
+            .bind(step.id)
+            .execute(&pool)
+            .await?;
+
+        let export_url = format!(
+            "/conversation/{conversation_id}/workflow/{workflow_id}/workflow_step/{}/export",
+            step.id
+        );
+        let (status, draft_export, _) = session.get(&app, &export_url).await?;
+        assert_eq!(status, StatusCode::OK, "{draft_export}");
+        assert_eq!(
+            draft_export["preview_tool_config"]["seed_statements"],
+            json!(["Preview seed"])
+        );
+        assert_eq!(
+            draft_export["preview_tool_config"]["topic"],
+            "Preview topic"
+        );
+
+        sqlx::query("UPDATE workflow_step SET tool_config = $1 WHERE id = $2")
+            .bind(serde_json::to_value(ToolConfig::Polis(live))?)
+            .bind(step.id)
+            .execute(&pool)
+            .await?;
+        let (status, preferred_export, _) = session.get(&app, &export_url).await?;
+        assert_eq!(status, StatusCode::OK, "{preferred_export}");
+        assert_eq!(
+            preferred_export["preview_tool_config"]["seed_statements"],
+            json!(["Live accepted", "Live pending"])
+        );
+
+        sqlx::query("UPDATE conversation SET is_live = true WHERE id = $1")
+            .bind(conversation_id)
+            .execute(&pool)
+            .await?;
+        let (status, live_export, _) = session.get(&app, &export_url).await?;
+        assert_eq!(status, StatusCode::OK, "{live_export}");
+        assert_eq!(
+            live_export["preview_tool_config"],
+            json!({
+                "type": "polis",
+                "seed_statements": ["Live accepted", "Live pending"],
+                "topic": "Live topic",
+                "description": "Live description",
+                "strict_moderation": false,
+                "notify_moderators": false,
+                "required_votes": 7,
+                "show_remaining_statements": false,
+                "show_onboarding": true
+            })
+        );
+        let serialized = live_export.to_string();
+        for excluded in [
+            "live-poll",
+            "live@example.test",
+            "live-password",
+            "source-polis.test",
+            "moderation_policy_id",
+            "Live rejected",
+            "Participant statement",
+        ] {
+            assert!(!serialized.contains(excluded), "export included {excluded}");
+        }
+
+        sqlx::query("UPDATE workflow_step SET tool_config = NULL WHERE id = $1")
+            .bind(step.id)
+            .execute(&pool)
+            .await?;
+        let (status, fallback_export, _) = session.get(&app, &export_url).await?;
+        assert_eq!(status, StatusCode::OK, "{fallback_export}");
+        assert_eq!(
+            fallback_export["preview_tool_config"]["seed_statements"],
+            json!(["Preview seed"])
+        );
+
+        for is_live in [false, true] {
+            let (_, target, _) = session.create_random_unlaunched_conversation(&app).await?;
+            let target_id = Uuid::parse_str(&extract::<String>("id", &target))?;
+            sqlx::query("UPDATE conversation SET is_live = $1 WHERE id = $2")
+                .bind(is_live)
+                .bind(target_id)
+                .execute(&pool)
+                .await?;
+            let target_workflow_id = get_random_workflow_id(&app, &mut session, &target_id).await?;
+            let boundary = "import-boundary";
+            let body = MultipartBodyBuilder::new(boundary.to_string())
+                .add_file(
+                    "step.json",
+                    Some("application/json"),
+                    &live_export.to_string(),
+                )
+                .build();
+            let import_url = format!(
+                "/conversation/{target_id}/workflow/{target_workflow_id}/workflow_step/import"
+            );
+            let (status, imported, _) = session
+                .post_multipart(&app, &import_url, boundary, body.into())
+                .await?;
+            assert_eq!(status, StatusCode::CREATED, "{imported}");
+            let imported: WorkflowStepDto = serde_json::from_value(imported)?;
+            assert_ne!(imported.id, step.id);
+            if is_live {
+                assert_eq!(
+                    imported.tool_config.as_ref(),
+                    Some(&imported.preview_tool_config)
+                );
+            } else {
+                assert!(imported.tool_config.is_none());
+            }
+            let (status, statements, _) = session
+                .get(
+                    &app,
+                    &format!(
+                        "/tools/polis/statement_aux?workflow_step_id={}",
+                        imported.id
+                    ),
+                )
+                .await?;
+            assert_eq!(status, StatusCode::OK, "{statements}");
+            let mut statements: Vec<PolisStatementAux> = serde_json::from_value(statements)?;
+            statements.sort_by_key(|statement| statement.polis_statement_id);
+            assert_eq!(statements.len(), 2);
+            assert_eq!(statements[0].polis_statement_id, 12);
+            assert_eq!(statements[0].statement_text, "Live accepted");
+            assert_eq!(statements[1].polis_statement_id, 27);
+            assert_eq!(statements[1].statement_text, "Live pending");
+            assert!(statements.iter().all(|statement| {
+                statement.is_seed
+                    && statement.polis_conversation_id == "imported-poll"
+                    && statement.moderation_status == ModerationStatus::Accepted
+                    && statement.user_id.is_none()
+            }));
+            let ToolConfig::Polis(imported_config) = imported.preview_tool_config else {
+                panic!("expected an imported Polis step");
+            };
+            assert_eq!(imported_config.server_url, "destination-polis.test");
+            assert_eq!(imported_config.poll_id, "imported-poll");
+            assert_eq!(imported_config.admin_user, "new@example.test");
+            assert_eq!(imported_config.admin_password, "new-password");
+            assert_eq!(imported_config.topic.as_deref(), Some("Live topic"));
+            assert_eq!(
+                imported_config.description.as_deref(),
+                Some("Live description")
+            );
+            assert_eq!(imported_config.strict_moderation, Some(false));
+            assert!(!imported_config.notify_moderators);
+            assert_eq!(imported_config.required_votes, Some(7));
+            assert!(!imported_config.show_remaining_statements);
+            assert!(imported_config.show_onboarding);
+            assert_eq!(imported_config.moderation_policy_id, None);
+        }
+
+        let updates = updates.lock().unwrap();
+        assert_eq!(updates[1].0, "imported-poll");
+        assert_eq!(updates[1].1.topic.as_deref(), Some("Live topic"));
+        assert_eq!(
+            updates[1].1.description.as_deref(),
+            Some("Live description")
+        );
+        assert_eq!(updates[1].1.strict_moderation, Some(false));
+        let expected_posts = vec![
+            (
+                "Live accepted".to_string(),
+                "imported-poll".to_string(),
+                "new@example.test:new-password".to_string(),
+            ),
+            (
+                "Live pending".to_string(),
+                "imported-poll".to_string(),
+                "new@example.test:new-password".to_string(),
+            ),
+        ];
+        assert_eq!(
+            *posted.lock().unwrap(),
+            [expected_posts.clone(), expected_posts].concat()
+        );
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn polis_import_rolls_back_step_and_statements_when_sync_fails(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut service = MockWikiPollService::new();
+        service.expect_create_random_admin_user().returning(|| {
+            Box::pin(async { Ok(("import@example.test".into(), "password".into())) })
+        });
+        service
+            .expect_login()
+            .returning(|_| Box::pin(async { Ok("import-cookie".into()) }));
+        service
+            .expect_create_poll()
+            .returning(|_| Box::pin(async { Ok("imported-poll".into()) }));
+        service
+            .expect_update_poll_config()
+            .returning(|_, _, _| Box::pin(async { Ok(WikiPoll::default()) }));
+        service
+            .expect_post_seed_comment()
+            .times(2)
+            .returning(|_, _, _| Box::pin(async { Ok("0".into()) }));
+        service
+            .expect_get_xids()
+            .returning(|_, _| Box::pin(async { Ok(vec![]) }));
+        service.expect_get_comments().returning(|_, _| {
+            Box::pin(async {
+                Ok(vec![
+                    preview_comment("First seed", true, ModerationStatus::Accepted),
+                    WikiPollComment {
+                        tid: 1,
+                        txt: "Second seed".into(),
+                        is_seed: true,
+                        moderation: 42,
+                        ..Default::default()
+                    },
+                ])
+            })
+        });
+        let state = Arc::new(
+            test_state()
+                .db(pool.clone())
+                .wiki_poll_service(Arc::new(service) as Arc<dyn WikiPollService>)
+                .call()?,
+        );
+        let (app, mut session) = setup_app_and_session_with_state(state).await?;
+        let (_, conversation, _) = session.create_random_unlaunched_conversation(&app).await?;
+        let conversation_id = Uuid::parse_str(&extract::<String>("id", &conversation))?;
+        let workflow_id = get_random_workflow_id(&app, &mut session, &conversation_id).await?;
+        let export = json!({
+            "format_version": 1,
+            "primary_locale": "en",
+            "name": "Imported poll",
+            "description": "",
+            "activation_rule": "manual",
+            "is_offline": false,
+            "required": true,
+            "can_revisit": false,
+            "request_user_share_permission": false,
+            "preview_tool_config": {
+                "type": "polis",
+                "seed_statements": ["First seed", "Second seed"],
+                "notify_moderators": true,
+                "show_remaining_statements": true,
+                "show_onboarding": false
+            }
+        });
+        let boundary = "import-boundary";
+        let body = MultipartBodyBuilder::new(boundary.to_string())
+            .add_file("step.json", Some("application/json"), &export.to_string())
+            .build();
+        let (status, response, _) = session
+            .post_multipart(
+                &app,
+                &format!(
+                    "/conversation/{conversation_id}/workflow/{workflow_id}/workflow_step/import"
+                ),
+                boundary,
+                body.into(),
+            )
+            .await?;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{response}");
+        assert_eq!(
+            response["err"],
+            ComhairleError::WikiPollServiceError(WikiPollServiceError::UnknownModerationStatus)
+                .to_string()
+        );
+        assert!(
+            models::workflow_step::list(&pool, &workflow_id)
+                .await?
+                .is_empty()
+        );
+        let statements = polis_statement_aux::list(
+            &pool,
+            None,
+            Some("imported-poll".into()),
+            PolisStatementAuxFilterOptions::default(),
+        )
+        .await?;
+        assert!(statements.is_empty());
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn import_polis_preserves_missing_vote_limit_and_defaults_unknown_moderation(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (service, updates) = poll_service_recording_updates();
+        let state = Arc::new(
+            test_state()
+                .db(pool.clone())
+                .wiki_poll_service(service)
+                .call()?,
+        );
+        let mut connection = pool.acquire().await?;
+        let mut context = super::super::ToolImportContext {
+            conversation_id: Uuid::new_v4(),
+            primary_locale: "en",
+            db: &mut connection,
+        };
+        let export = PolisExIm {
+            seed_statements: vec![],
+            topic: None,
+            description: None,
+            strict_moderation: None,
+            notify_moderators: true,
+            required_votes: None,
+            show_remaining_statements: true,
+            show_onboarding: false,
+        };
+
+        let imported = PolisTool::import_tool(&export, &state, &mut context).await?;
+        assert_eq!(imported.required_votes, None);
+        assert_eq!(imported.strict_moderation, Some(true));
+        assert_eq!(updates.lock().unwrap()[0].1.strict_moderation, Some(true));
+        Ok(())
+    }
+
+    #[test]
+    fn seed_export_rejects_unknown_moderation_status() {
+        let comment = WikiPollComment {
+            txt: "Unknown status".to_string(),
+            is_seed: true,
+            moderation: 42,
+            ..Default::default()
+        };
+        assert!(matches!(
+            statements_to_carry_over(vec![comment]),
+            Err(ComhairleError::WikiPollServiceError(
+                WikiPollServiceError::UnknownModerationStatus
+            ))
+        ));
     }
 
     #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
