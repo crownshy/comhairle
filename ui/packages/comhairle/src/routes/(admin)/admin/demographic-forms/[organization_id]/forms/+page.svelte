@@ -4,13 +4,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { key } from '$lib/utils/invalidationKey';
 	import FormSheet from '../../FormSheet.svelte';
-	import {
-		archiveForm,
-		archiveQuestion,
-		createDemographicTag,
-		persistForm,
-		persistQuestion
-	} from '../../demographicApi';
+	import { createDemographicTag, persistForm, persistQuestion } from '../../demographicApi';
 	import {
 		blankForm,
 		blankQuestion,
@@ -32,6 +26,7 @@
 	import * as Table from '$lib/components/ui/table';
 	import Callout from '$lib/components/Callout.svelte';
 	import { Copy, Plus } from '@lucide/svelte';
+	import { tryCatchAsync } from '$lib/utils/errorHandling';
 
 	let { data, params }: PageProps = $props();
 
@@ -107,7 +102,14 @@
 	async function deleteForm() {
 		const id = formEdit?.form.id;
 		if (!id || params.organization_id === null) return;
-		const result = await archiveForm(apiClient, params.organization_id, id);
+
+		const result = await tryCatchAsync(() =>
+			apiClient.ArchiveDemographicForm(undefined, {
+				params: { form_id: id },
+				queries: { organization_id: params.organization_id }
+			})
+		);
+
 		if (result.err !== null) {
 			notifications.addFlash({
 				message: 'Could not delete the form, please try again',
@@ -182,7 +184,14 @@
 	async function deleteQuestion() {
 		const id = questionEdit?.question.id;
 		if (!id || params.organization_id === null) return;
-		const result = await archiveQuestion(apiClient, params.organization_id, id);
+
+		const result = await tryCatchAsync(() =>
+			apiClient.ArchiveDemographicQuestion(undefined, {
+				params: { question_id: id },
+				queries: { organization_id: params.organization_id }
+			})
+		);
+
 		if (result.err !== null) {
 			notifications.addFlash({
 				message: 'Could not delete the question, please try again',
