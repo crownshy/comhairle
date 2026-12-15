@@ -50,10 +50,8 @@
 		id="add-questions-form"
 		onsubmit={async (formData) => {
 			const selected = formData.getAll('selected');
-			console.log(selected);
-			if (!selected) {
-				return;
-			}
+			if (!selected) return;
+
 			onAdd(selected);
 			IDialog.close('add-questions');
 		}}
@@ -89,15 +87,14 @@
 							aria-label="toggle row selection"
 							class={inForm ? 'text-muted-foreground' : ''}
 							onclick={(e) => {
-								if (inForm) {
-									return;
-								}
+								if (inForm) return;
+
 								const input = e.currentTarget.querySelector(
 									'input[type="checkbox"]'
 								) as HTMLInputElement | null;
-								if (!input) {
-									return;
-								}
+
+								if (!input) return;
+
 								input.checked = !input.checked;
 							}}
 						>
