@@ -3,7 +3,6 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
 	import TagBadge, { SPECIAL_CATEGORY_NAME } from './TagBadge.svelte';
 	import ConsentCheck from './ConsentCheck.svelte';
 	import {
@@ -310,27 +309,24 @@
 				</div>
 
 				{#if !isNew}
-					<AlertDialog.Root>
-						<AlertDialog.Trigger
-							class="{buttonVariants({ variant: 'destructiveOutline' })} mt-auto"
-						>
-							<Trash2 class="size-4" />Delete this form
-						</AlertDialog.Trigger>
-						<AlertDialog.Content>
-							<AlertDialog.Header>
-								<AlertDialog.Title>Delete this form?</AlertDialog.Title>
-								<AlertDialog.Description>
-									{form.name} will be archived and hidden from your forms.
-								</AlertDialog.Description>
-							</AlertDialog.Header>
-							<AlertDialog.Footer>
-								<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-								<AlertDialog.Action onclick={onDelete}>
-									Delete form
-								</AlertDialog.Action>
-							</AlertDialog.Footer>
-						</AlertDialog.Content>
-					</AlertDialog.Root>
+					<Button
+						command="open-dialog:delete-form"
+						variant="destructiveOutline"
+						class="mt-auto"
+						icon={Trash2}
+					>
+						Delete this form
+					</Button>
+
+					<Dialog
+						id="delete-form"
+						title="Delete this form?"
+						description="{form.name} will be archived and hidden from your forms."
+						actions={{
+							primary: { label: 'Delete form', onclick: onDelete },
+							secondary: { label: 'Cancel' }
+						}}
+					/>
 				{/if}
 			</div>
 
