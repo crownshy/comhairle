@@ -1,9 +1,9 @@
 <script lang="ts">
 	import * as Card from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import TranscriptRail, { type TranscriptEvent } from './TranscriptRail.svelte';
 	import ThemeSection, { type Quote } from './ThemeSection.svelte';
-	import RecordingSwitcher from './RecordingSwitcher.svelte';
 	import DownloadMenu from './DownloadMenu.svelte';
 	import {
 		normalizeReport,
@@ -14,38 +14,25 @@
 	} from './report';
 	import type { AudioRecordingStatus } from '@crownshy/api-client/api';
 
-	interface RecordingRef {
-		id: string;
-		name: string;
-	}
-
 	interface Props {
-		recordingId: string;
 		name: string;
 		status: AudioRecordingStatus;
 		eventTitle: string;
 		audioUrl: string;
 		transcriptionUrl: string;
 		reportUrl: string;
-		recordings: RecordingRef[];
-		editable?: boolean;
-		onSelectRecording: (id: string) => void;
-		onDeleteRecording?: (recording: RecordingRef) => void;
+		backHref: string;
 		onRetry?: () => void;
 	}
 
 	let {
-		recordingId,
 		name,
 		status,
 		eventTitle,
 		audioUrl,
 		transcriptionUrl,
 		reportUrl,
-		recordings,
-		editable = true,
-		onSelectRecording,
-		onDeleteRecording,
+		backHref,
 		onRetry
 	}: Props = $props();
 
@@ -156,18 +143,17 @@
 		<!-- Left: header + themes -->
 		<div class="flex min-w-0 flex-1 flex-col overflow-hidden">
 			<div class="shrink-0 px-10 pt-10 pb-4">
+				<Button variant="ghost" size="sm" class="mb-2 -ml-3" href={backHref}>
+					<ArrowLeft class="mr-2 h-4 w-4" />
+					Back to recordings
+				</Button>
 				<div class="text-muted-foreground text-sm font-medium uppercase">
 					From “{eventTitle}”
 				</div>
 				<div class="mt-1 flex flex-wrap items-center gap-3">
-					<RecordingSwitcher
+					<h1 class="text-foreground max-w-full min-w-0 text-4xl font-bold break-words">
 						{name}
-						{recordings}
-						currentId={recordingId}
-						onSelect={onSelectRecording}
-						onDelete={onDeleteRecording}
-						{editable}
-					/>
+					</h1>
 					{#if transcriptAvailable && !fetchError}
 						<DownloadMenu
 							{name}

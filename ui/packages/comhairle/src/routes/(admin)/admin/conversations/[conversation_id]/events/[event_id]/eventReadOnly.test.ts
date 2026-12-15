@@ -116,14 +116,13 @@ describe('Event read-only controls', () => {
 			props: {
 				conversation_id: 'conversation',
 				event_id: 'event',
-				event_name: 'Town Hall',
 				recordings: [recording],
 				editable: false
 			}
 		});
 
 		expect(body).toContain('Main room');
-		expect(body).toContain('Transcribing this recording failed');
+		expect(body).toContain('Transcription failed');
 		expect(body).toContain('Refresh');
 		expect(body).not.toContain('Retry');
 		expect(body).not.toContain('Delete recording');
@@ -136,7 +135,6 @@ describe('Event read-only controls', () => {
 			props: {
 				conversation_id: 'conversation',
 				event_id: 'event',
-				event_name: 'Town Hall',
 				recordings: [recording],
 				editable: true
 			}
