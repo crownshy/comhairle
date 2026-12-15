@@ -26,14 +26,13 @@
 				{@const isActive = value === (QueryParams.get(param) ?? '')}
 				<li>
 					<button
-						role="radio"
 						type="button"
 						class="rounded-full"
 						onclick={() =>
 							QueryParams.set(param, isActive ? '' : value)
 								.set('page', '1')
 								.update()}
-						aria-checked={isActive}
+						aria-pressed={isActive}
 					>
 						{#if children}
 							{@render children(badgeLabel, isActive)}
