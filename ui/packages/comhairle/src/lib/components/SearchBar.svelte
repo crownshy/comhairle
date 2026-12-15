@@ -6,15 +6,23 @@
 
 	type Props = Omit<ComponentProps<typeof Input>, 'type' | 'files' | 'ref' | 'value'> & {
 		value?: string;
+		class?: string;
+		inputClass?: string;
 		/** Sizes the magnifier to match a taller field. */
 		iconClass?: string;
 	};
 
-	let { value = $bindable(''), class: className, iconClass, ...restProps }: Props = $props();
+	let {
+		value = $bindable(''),
+		class: classes,
+		inputClass,
+		iconClass,
+		...restProps
+	}: Props = $props();
 </script>
 
-<label class="pile min-w-0">
-	<Input {...restProps} type="search" bind:value class={cn('pl-9 md:text-base', className)} />
+<div class={cn('pile min-w-0 p-1', classes)}>
+	<Input {...restProps} type="search" bind:value class={cn('pl-9 md:text-sm', inputClass)} />
 	<Search
 		class={cn(
 			'text-muted-foreground pointer-events-none ml-3 size-4 justify-self-start',
@@ -22,4 +30,4 @@
 		)}
 		aria-hidden="true"
 	/>
-</label>
+</div>

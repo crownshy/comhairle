@@ -58,7 +58,6 @@
 		onClose
 	}: Props = $props();
 
-	let addOpen = $state(false);
 	let consents = $state<Record<string, boolean>>({});
 	let answers = $state<Record<string, Answer>>({});
 	let previewId = $state<string | null>(null);
@@ -163,17 +162,15 @@
 			return question ? [{ questionId, required: false, text: question.text }] : [];
 		});
 		form.questions.push(...added);
-		addOpen = false;
-	}
-
-	function createFromDialog() {
-		addOpen = false;
-		onCreateQuestion();
 	}
 </script>
 
 <Sheet.Root open onOpenChange={(open) => !open && onClose()}>
-	<Sheet.Content side="right" class="flex w-full flex-col gap-0 p-0 sm:max-w-none lg:w-5xl">
+	<Sheet.Content
+		side="right"
+		class="flex w-full flex-col gap-0 p-0 sm:max-w-none lg:w-5xl"
+		interactOutsideBehavior="ignore"
+	>
 		<div class="grid min-h-0 flex-1 gap-6 p-6 lg:grid-cols-[20rem_1fr]">
 			<div class="-mx-2 flex min-h-0 flex-col gap-5 overflow-y-auto px-2">
 				<Sheet.Header class="border-border border-b p-0 pb-4">
@@ -309,7 +306,7 @@
 							</div>
 						{/snippet}
 					</DraggableList>
-					<Button onclick={() => (addOpen = true)} icon={Plus}>Add question</Button>
+					<Button command="open-dialog:add-questions" icon={Plus}>Add question</Button>
 				</div>
 
 				{#if !isNew}
@@ -429,12 +426,9 @@
 	Publishing creates a new version. Earlier published versions are kept.
 </Dialog>
 
-{#if addOpen}
-	<AddQuestionsDialog
-		{questions}
-		inFormIds={form.questions.map((q) => q.questionId)}
-		onAdd={addQuestions}
-		onCreateQuestion={createFromDialog}
-		onClose={() => (addOpen = false)}
-	/>
-{/if}
+<AddQuestionsDialog
+	{questions}
+	inFormIds={form.questions.map((q) => q.questionId)}
+	onAdd={addQuestions}
+	{onCreateQuestion}
+/>
