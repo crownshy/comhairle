@@ -677,6 +677,7 @@
 	<EventRecordings
 		conversation_id={conversation.id}
 		event_id={event.id}
+		event_name={event.name}
 		{recordings}
 		editable={canEdit}
 	/>

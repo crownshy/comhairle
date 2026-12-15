@@ -2,11 +2,9 @@
 	import FileAudio from '@lucide/svelte/icons/file-audio';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Plus from '@lucide/svelte/icons/plus';
-	import Download from '@lucide/svelte/icons/download';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
-	import { Badge } from '$lib/components/ui/badge';
 	import { Progress } from '$lib/components/ui/progress';
 	import { notifications } from '$lib/notifications.svelte';
 	import { invalidate } from '$app/navigation';
@@ -18,15 +16,34 @@
 		RecordingDownloadUrls
 	} from '@crownshy/api-client/api';
 	import { Second } from '$lib/utils/units';
+	import EventTranscriptViewer from './transcript-viewer/EventTranscriptViewer.svelte';
 
 	type Props = {
 		conversation_id: string;
 		event_id: string;
+		event_name: string;
 		recordings: AudioRecordingDto[];
 		editable?: boolean;
 	};
 
-	let { conversation_id, event_id, recordings, editable = true }: Props = $props();
+	let { conversation_id, event_id, event_name, recordings, editable = true }: Props = $props();
+
+	// The recording the viewer currently shows. `null` means "no explicit pick
+	// yet, use the default" so a deleted selection (or the initial render)
+	// falls back cleanly instead of pointing at a recording that's gone.
+	let explicitSelectionId = $state<string | null>(null);
+
+	const defaultRecordingId = $derived(
+		[...recordings].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.id ?? null
+	);
+
+	const selectedRecordingId = $derived(
+		explicitSelectionId && recordings.some((r) => r.id === explicitSelectionId)
+			? explicitSelectionId
+			: defaultRecordingId
+	);
+
+	const selectedRecording = $derived(recordings.find((r) => r.id === selectedRecordingId));
 
 	// TODO: Merge with interfaces/Media.ts
 	const maxSizeMB = 500;
@@ -256,6 +273,11 @@
 		}
 	}
 
+	function deleteRecordingById(ref: { id: string; name: string }) {
+		const full = recordings.find((r) => r.id === ref.id);
+		if (full) deleteRecording(full);
+	}
+
 	async function retryProcessing(recordingId: string) {
 		if (!editable) return;
 		try {
@@ -289,40 +311,6 @@
 			loadingDownloads.delete(recordingId);
 			loadingDownloads = new Set(loadingDownloads);
 		}
-	}
-
-	function statusVariant(status: AudioRecordingStatus): 'default' | 'secondary' | 'destructive' {
-		if (status === 'complete') return 'default';
-		if (status === 'transcription_failed' || status === 'categorization_failed')
-			return 'destructive';
-		return 'secondary';
-	}
-
-	function statusLabel(status: AudioRecordingStatus): string {
-		switch (status) {
-			case 'awaiting_upload':
-				return 'Awaiting upload';
-			case 'transcribing':
-				return 'Transcribing';
-			case 'categorizing':
-				return 'Categorizing';
-			case 'complete':
-				return 'Complete';
-			case 'transcription_failed':
-				return 'Transcription failed';
-			case 'categorization_failed':
-				return 'Categorization failed';
-		}
-	}
-
-	function hasTranscript(status: AudioRecordingStatus): boolean {
-		return (
-			status === 'categorizing' || status === 'complete' || status === 'categorization_failed'
-		);
-	}
-
-	function hasReport(status: AudioRecordingStatus): boolean {
-		return status === 'complete';
 	}
 
 	// Statuses where we know the audio is in storage (so download URLs are
@@ -433,96 +421,35 @@
 				</Button>
 			</div>
 
-			<div class="border-border overflow-hidden rounded-lg border">
-				<table class="w-full text-sm">
-					<thead class="bg-muted/50">
-						<tr>
-							<th class="px-4 py-2 text-left font-medium">Name</th>
-							<th class="px-4 py-2 text-left font-medium">Status</th>
-							<th class="px-4 py-2 text-right font-medium">Files</th>
-							<th class="w-12 px-4 py-2"></th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each recordings as recording (recording.id)}
-							{@const urls = downloads[recording.id]}
-							{@const isDeleting = deletingIds.has(recording.id)}
-							<tr class="border-t" class:opacity-50={isDeleting}>
-								<td class="px-4 py-3 font-medium">{recording.name}</td>
-								<td class="px-4 py-3">
-									<div class="flex items-center gap-2">
-										<Badge variant={statusVariant(recording.status)}>
-											{statusLabel(recording.status)}
-										</Badge>
-										{#if editable && (recording.status === 'transcription_failed' || recording.status === 'categorization_failed')}
-											<Button
-												variant="outline"
-												size="sm"
-												disabled={isDeleting}
-												onclick={() => retryProcessing(recording.id)}
-											>
-												Retry
-											</Button>
-										{/if}
-									</div>
-								</td>
-								<td class="px-4 py-3 text-right">
-									{#if urls}
-										<div class="flex justify-end gap-2">
-											<a
-												href={urls.recordingUrl}
-												target="_blank"
-												rel="noopener"
-												class="text-primary text-xs hover:underline"
-											>
-												<Download class="inline h-3 w-3" /> Audio
-											</a>
-											{#if hasTranscript(recording.status)}
-												<a
-													href={urls.transcriptUrl}
-													target="_blank"
-													rel="noopener"
-													class="text-primary text-xs hover:underline"
-												>
-													<Download class="inline h-3 w-3" /> Transcript
-												</a>
-											{/if}
-											{#if hasReport(recording.status)}
-												<a
-													href={urls.reportUrl}
-													target="_blank"
-													rel="noopener"
-													class="text-primary text-xs hover:underline"
-												>
-													<Download class="inline h-3 w-3" /> Report
-												</a>
-											{/if}
-										</div>
-									{:else if hasStoredAudio(recording.status)}
-										<span class="text-muted-foreground text-xs">Loading…</span>
-									{:else}
-										<span class="text-muted-foreground text-xs">—</span>
-									{/if}
-								</td>
-								<td class="px-4 py-3 text-right">
-									{#if editable}
-										<Button
-											variant="ghost"
-											size="sm"
-											title="Delete recording"
-											aria-label="Delete recording {recording.name}"
-											disabled={isDeleting}
-											onclick={() => deleteRecording(recording)}
-										>
-											<Trash2 class="text-muted-foreground h-4 w-4" />
-										</Button>
-									{/if}
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
+			{#if selectedRecording}
+				{@const current = selectedRecording}
+				{@const recordingDownloads = downloads[current.id]}
+				{#if recordingDownloads || !hasStoredAudio(current.status)}
+					<EventTranscriptViewer
+						recordingId={current.id}
+						name={current.name}
+						status={current.status}
+						eventTitle={event_name}
+						audioUrl={recordingDownloads?.recordingUrl ?? ''}
+						transcriptionUrl={recordingDownloads?.transcriptUrl ?? ''}
+						reportUrl={recordingDownloads?.reportUrl ?? ''}
+						recordings={recordings.map((r) => ({ id: r.id, name: r.name }))}
+						{editable}
+						onSelectRecording={(id) => (explicitSelectionId = id)}
+						onDeleteRecording={editable ? deleteRecordingById : undefined}
+						onRetry={editable ? () => retryProcessing(current.id) : undefined}
+					/>
+				{:else}
+					<!-- hasStoredAudio is true but loadDownloads hasn't resolved yet -->
+					<div
+						class="border-border text-muted-foreground flex min-h-[200px] items-center justify-center rounded-[30px] border"
+					>
+						<div
+							class="border-muted border-t-primary size-8 animate-spin rounded-full border-4"
+						></div>
+					</div>
+				{/if}
+			{/if}
 
 			{#if hasInFlight}
 				<p class="text-muted-foreground text-xs">
