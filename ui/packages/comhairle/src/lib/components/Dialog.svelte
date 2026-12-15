@@ -13,6 +13,7 @@
 		id: string;
 		ref?: HTMLDialogElement | null;
 		title?: string;
+		description?: string;
 		class?: string;
 		children?: Snippet;
 		actions?: {
@@ -32,6 +33,7 @@
 		id,
 		ref = $bindable(),
 		title,
+		description,
 		class: classNames,
 		actions,
 		children,
@@ -69,14 +71,19 @@
 			{/if}
 			{#if title || HeaderActions}
 				<section
-					class="border-border mb-5 flex flex-col-reverse items-center justify-between border-b-2 pt-4 pb-3 md:flex-row"
+					class="border-border mb-5 flex flex-col-reverse items-center justify-between gap-x-5 border-b-2 pt-4 pb-3 md:flex-row"
 				>
-					<span
-						class="shrink-0 grow text-xl font-semibold text-pretty wrap-anywhere sm:text-2xl"
+					<div
+						class="flex shrink-0 grow flex-col gap-y-1 text-xl font-semibold text-pretty wrap-anywhere sm:text-2xl"
 					>
 						{title}
-					</span>
-					<span class="flex shrink grow-0 flex-row items-center gap-x-2 lg:mr-6">
+						{#if description}
+							<span class="text-muted-foreground text-base font-medium">
+								{description}
+							</span>
+						{/if}
+					</div>
+					<span class="flex shrink grow-0 flex-row items-center gap-x-2 lg:mr-4">
 						{#if HeaderActions}
 							{@render HeaderActions()}
 						{/if}

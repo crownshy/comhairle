@@ -2,105 +2,150 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import TagBadge, { SPECIAL_CATEGORY_NAME } from './TagBadge.svelte';
 	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
 	import { QUESTION_KIND_LABELS, type SavedQuestion } from './demographicModel';
+	import Dialog from '$lib/components/Dialog.svelte';
+	import SearchBar from '$lib/components/SearchBar.svelte';
+	import * as Table from '$lib/components/ui/table';
+	import Form from '$lib/components/EasyForm/Form.svelte';
+	import Submit from '$lib/components/EasyForm/Submit.svelte';
+	import IDialog from '$lib/interfaces/Dialog.svelte';
 
 	type Props = {
 		questions: SavedQuestion[];
 		inFormIds: string[];
 		onAdd: (ids: string[]) => void;
 		onCreateQuestion: () => void;
-		onClose: () => void;
 	};
 
-	let { questions, inFormIds, onAdd, onCreateQuestion, onClose }: Props = $props();
+	let { questions, inFormIds, onAdd, onCreateQuestion }: Props = $props();
 
 	let search = $state('');
-	let selected = $state<string[]>([]);
 
 	const visible = $derived(
 		questions.filter((q) => q.text.toLowerCase().includes(search.trim().toLowerCase()))
 	);
-	const selectedSpecial = $derived(
-		questions.filter((q) => selected.includes(q.id) && q.specialCategory)
-	);
-
-	function toggle(id: string, checked: boolean) {
-		selected = checked ? [...selected, id] : selected.filter((value) => value !== id);
-	}
 </script>
 
-<Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-	<Dialog.Content class="flex max-h-[85vh] flex-col gap-4 sm:max-w-2xl">
-		<Dialog.Header>
-			<Dialog.Title>Add questions</Dialog.Title>
-			<Dialog.Description>
-				Choose from your published questions. Questions already in this form are greyed out.
-			</Dialog.Description>
-		</Dialog.Header>
+<Dialog
+	id="add-questions"
+	title="Add questions"
+	description="Choose from your published questions. Questions already in this form are greyed out."
+	--min-height="75vh"
+	--max-height="90vh"
+>
+	{#snippet HeaderActions()}
+		<Button
+			variant="link"
+			class="px-0"
+			icon={Plus}
+			command="close-dialog:add-questions"
+			onclick={onCreateQuestion}
+		>
+			Create a new question
+		</Button>
+		<Submit text="Add question(s)" form="add-questions-form" />
+	{/snippet}
 
-		<Input bind:value={search} placeholder="Search questions" aria-label="Search questions" />
+	<Form
+		id="add-questions-form"
+		onsubmit={async (formData) => {
+			const selected = formData.getAll('selected');
+			console.log(selected);
+			if (!selected) {
+				return;
+			}
+			onAdd(selected);
+			IDialog.close('add-questions');
+		}}
+	>
+		<SearchBar
+			bind:value={search}
+			placeholder="Search questions"
+			aria-label="Search questions"
+			class="mb-4 ml-auto w-100"
+		/>
 
-		<ul class="border-border min-h-0 flex-1 divide-y overflow-y-auto rounded-lg border">
-			{#each visible as question (question.id)}
-				{@const inForm = inFormIds.includes(question.id)}
-				{@const unpublished = question.publishedVersion === null}
-				<li
-					class="flex items-center gap-3 px-4 py-3 {inForm || unpublished
-						? 'bg-muted text-muted-foreground'
-						: selected.includes(question.id)
-							? 'bg-primary/10'
-							: ''}"
-				>
-					<Checkbox
-						id={`add-${question.id}`}
-						checked={inForm || selected.includes(question.id)}
-						disabled={inForm || unpublished}
-						onCheckedChange={(checked) => toggle(question.id, checked === true)}
-						aria-label={question.text}
-					/>
-					<label for={`add-${question.id}`} class="flex min-w-0 flex-1 flex-col">
-						<span class="text-base font-medium">{question.text}</span>
-						<span class="text-sm">{QUESTION_KIND_LABELS[question.kind]}</span>
-					</label>
-					<span class="flex items-center gap-1">
-						{#each question.tags as tag (tag.id)}
-							<TagBadge tag={tag.name} />
-						{/each}
-						{#if question.specialCategory}
-							<TagBadge tag={SPECIAL_CATEGORY_NAME} />
-						{/if}
-					</span>
-					{#if inForm}
-						<span class="text-sm">In this form</span>
-					{:else if unpublished}
-						<span class="text-sm">Publish first</span>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-
-		{#if selectedSpecial.length > 0}
-			<p class="bg-primary/10 rounded-lg px-4 py-3 text-sm">
-				{selectedSpecial.map((q) => q.text).join(', ')}
-				{selectedSpecial.length === 1 ? 'is' : 'are'} special category data. Participants are
-				asked for explicit consent before answering.
-			</p>
-		{/if}
-
-		<Dialog.Footer class="items-center sm:justify-between">
-			<Button variant="link" class="px-0" onclick={onCreateQuestion}>
-				<Plus class="size-4" />Create a new question
-			</Button>
-			<div class="flex gap-2">
-				<Button variant="outline" onclick={onClose}>Cancel</Button>
-				<Button disabled={selected.length === 0} onclick={() => onAdd(selected)}>
-					Add {selected.length}
-					{selected.length === 1 ? 'question' : 'questions'}
-				</Button>
+		{#if visible.length === 0}
+			<div class="text-muted-foreground m-auto mt-8 w-fit font-medium">
+				No questions found
 			</div>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+		{:else}
+			<Table.Root class="pt-5">
+				<Table.Header>
+					<Table.Row>
+						<Table.Head><span class="sr-only">Selected</span></Table.Head>
+						<Table.Head>Question</Table.Head>
+						<Table.Head>Type</Table.Head>
+						<Table.Head>Categories</Table.Head>
+						<Table.Head><span class="sr-only">Additional information</span></Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#each visible as question (question.id)}
+						{@const inForm = inFormIds.includes(question.id)}
+						{@const unpublished = question.publishedVersion === null}
+						<Table.Row
+							as="button"
+							aria-label="toggle row selection"
+							class={inForm ? 'text-muted-foreground' : ''}
+							onclick={(e) => {
+								if (inForm) {
+									return;
+								}
+								const input = e.currentTarget.querySelector(
+									'input[type="checkbox"]'
+								) as HTMLInputElement | null;
+								if (!input) {
+									return;
+								}
+								input.checked = !input.checked;
+							}}
+						>
+							<Table.Cell>
+								<input
+									id={question.id}
+									type="checkbox"
+									name="selected"
+									class="pointer-events-none"
+									value={question.id}
+									defaultChecked={inForm}
+									disabled={inForm || unpublished}
+								/>
+							</Table.Cell>
+							<Table.Cell>
+								<label
+									for={question.id}
+									class="pointer-events-none cursor-pointer font-medium"
+								>
+									{question.text}
+								</label>
+							</Table.Cell>
+							<Table.Cell class="text-muted-foreground text-sm">
+								{QUESTION_KIND_LABELS[question.kind]}
+							</Table.Cell>
+							<Table.Cell>
+								<span class="flex items-center gap-x-1">
+									{#each question.tags as tag (tag.id)}
+										<TagBadge tag={tag.name} />
+									{/each}
+									{#if question.specialCategory}
+										<TagBadge tag={SPECIAL_CATEGORY_NAME} />
+									{/if}
+								</span>
+							</Table.Cell>
+							<Table.Cell>
+								{#if inForm}
+									<span class="text-foreground text-sm font-semibold">
+										Already in this form
+									</span>
+								{:else if unpublished}
+									<span class="text-sm">Publish first</span>
+								{/if}
+							</Table.Cell>
+						</Table.Row>
+					{/each}
+				</Table.Body>
+			</Table.Root>
+		{/if}
+	</Form>
+</Dialog>

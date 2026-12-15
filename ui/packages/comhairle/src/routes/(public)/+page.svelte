@@ -121,7 +121,7 @@
 										.set<ConversationsParams>('page', 0)
 										.update();
 								}, 300)}
-								class="bg-card border-border h-14 rounded-full pl-13 text-base shadow-none md:text-base"
+								inputClass="bg-card border-border h-14 rounded-full pl-13 text-base shadow-none md:text-base"
 							/>
 						</div>
 					</div>
