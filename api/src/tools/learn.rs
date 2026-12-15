@@ -103,7 +103,10 @@ impl ToolImpl for LearnTool {
         config.sanitize()
     }
 
-    async fn export_tool(_config: &Self::Config) -> Result<Self::ExportImport, ComhairleError> {
+    async fn export_tool(
+        _config: &Self::Config,
+        _state: &Arc<ComhairleState>,
+    ) -> Result<Self::ExportImport, ComhairleError> {
         Err(ComhairleError::NotImplemented(
             "Not implemented for this tool".to_string(),
         ))
@@ -112,6 +115,7 @@ impl ToolImpl for LearnTool {
     async fn import_tool(
         _config: &Self::ExportImport,
         _state: &Arc<ComhairleState>,
+        _context: &mut super::ToolImportContext<'_>,
     ) -> Result<Self::Config, ComhairleError> {
         Err(ComhairleError::NotImplemented(
             "Not implemented for this tool".to_string(),
