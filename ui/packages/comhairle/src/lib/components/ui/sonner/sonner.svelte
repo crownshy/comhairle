@@ -11,11 +11,13 @@
 </script>
 
 <!-- svelte-sonner's built-in icons are bare SVGs that screen readers announce as "image".
-     The toast text already says what happened, so ours are hidden. -->
+     The toast text already says what happened, so ours are hidden.
+     z-index 45 puts toasts above floating z-40 controls like the help widget but below
+     z-50 dialogs. -->
 <Sonner
 	theme={themeStore.isDark ? 'dark' : 'light'}
 	class="toaster group"
-	style="--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border); z-index: 40;"
+	style="--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border); z-index: 45;"
 	{...restProps}
 >
 	{#snippet successIcon()}
