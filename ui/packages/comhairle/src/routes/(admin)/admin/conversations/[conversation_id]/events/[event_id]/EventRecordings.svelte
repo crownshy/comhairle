@@ -2,7 +2,6 @@
 	import FileAudio from '@lucide/svelte/icons/file-audio';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Plus from '@lucide/svelte/icons/plus';
-	import Download from '@lucide/svelte/icons/download';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -10,13 +9,10 @@
 	import { Progress } from '$lib/components/ui/progress';
 	import { notifications } from '$lib/notifications.svelte';
 	import { invalidate } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { key } from '$lib/utils/invalidationKey';
 	import { apiClient } from '@crownshy/api-client/client';
-	import type {
-		AudioRecordingDto,
-		AudioRecordingStatus,
-		RecordingDownloadUrls
-	} from '@crownshy/api-client/api';
+	import type { AudioRecordingDto, AudioRecordingStatus } from '@crownshy/api-client/api';
 	import { Second } from '$lib/utils/units';
 
 	type Props = {
@@ -68,8 +64,6 @@
 	let isUploading = $state(false);
 	let isDraggingOver = $state<string | null>(null);
 
-	let downloads = $state<Record<string, RecordingDownloadUrls>>({});
-	let loadingDownloads = $state<Set<string>>(new Set());
 	let deletingIds = $state<Set<string>>(new Set());
 
 	const isInFlight = (s: AudioRecordingStatus) => s === 'transcribing' || s === 'categorizing';
@@ -111,7 +105,7 @@
 		url: string,
 		onProgress: (pct: number) => void
 	): Promise<void> {
-		return new Promise((resolve, reject) => {
+		return new Promise((finish, reject) => {
 			const xhr = new XMLHttpRequest();
 			xhr.open('PUT', url, true);
 			xhr.upload.onprogress = (e) => {
@@ -122,7 +116,7 @@
 			xhr.onload = () => {
 				if (xhr.status >= 200 && xhr.status < 300) {
 					onProgress(100);
-					resolve();
+					finish();
 				} else {
 					reject(new Error(`Upload failed (${xhr.status})`));
 				}
@@ -274,23 +268,6 @@
 		await invalidate(key('admin/event'));
 	}
 
-	async function loadDownloads(recordingId: string) {
-		if (downloads[recordingId] || loadingDownloads.has(recordingId)) return;
-		loadingDownloads.add(recordingId);
-		loadingDownloads = new Set(loadingDownloads);
-		try {
-			const detail = await apiClient.GetAudioRecording({
-				params: { conversation_id, event_id, recording_id: recordingId }
-			});
-			downloads = { ...downloads, [recordingId]: detail.downloads };
-		} catch (e) {
-			console.error(e);
-		} finally {
-			loadingDownloads.delete(recordingId);
-			loadingDownloads = new Set(loadingDownloads);
-		}
-	}
-
 	function statusVariant(status: AudioRecordingStatus): 'default' | 'secondary' | 'destructive' {
 		if (status === 'complete') return 'default';
 		if (status === 'transcription_failed' || status === 'categorization_failed')
@@ -314,36 +291,6 @@
 				return 'Categorization failed';
 		}
 	}
-
-	function hasTranscript(status: AudioRecordingStatus): boolean {
-		return (
-			status === 'categorizing' || status === 'complete' || status === 'categorization_failed'
-		);
-	}
-
-	function hasReport(status: AudioRecordingStatus): boolean {
-		return status === 'complete';
-	}
-
-	// Statuses where we know the audio is in storage (so download URLs are
-	// worth pre-fetching). `awaiting_upload` and `transcription_failed` rows
-	// may have no audio at all, so we skip them.
-	function hasStoredAudio(status: AudioRecordingStatus): boolean {
-		return (
-			status === 'transcribing' ||
-			status === 'categorizing' ||
-			status === 'complete' ||
-			status === 'categorization_failed'
-		);
-	}
-
-	$effect(() => {
-		for (const r of recordings) {
-			if (hasStoredAudio(r.status) && !downloads[r.id] && !loadingDownloads.has(r.id)) {
-				loadDownloads(r.id);
-			}
-		}
-	});
 
 	$effect(() => {
 		if (!hasInFlight) return;
@@ -439,16 +386,28 @@
 						<tr>
 							<th class="px-4 py-2 text-left font-medium">Name</th>
 							<th class="px-4 py-2 text-left font-medium">Status</th>
-							<th class="px-4 py-2 text-right font-medium">Files</th>
 							<th class="w-12 px-4 py-2"></th>
 						</tr>
 					</thead>
 					<tbody>
 						{#each recordings as recording (recording.id)}
-							{@const urls = downloads[recording.id]}
 							{@const isDeleting = deletingIds.has(recording.id)}
 							<tr class="border-t" class:opacity-50={isDeleting}>
-								<td class="px-4 py-3 font-medium">{recording.name}</td>
+								<td class="px-4 py-3 font-medium">
+									<a
+										href={resolve(
+											'/(admin)/admin/conversations/[conversation_id]/events/[event_id]/recordings/[recording_id]',
+											{
+												conversation_id,
+												event_id,
+												recording_id: recording.id
+											}
+										)}
+										class="text-primary hover:underline"
+									>
+										{recording.name}
+									</a>
+								</td>
 								<td class="px-4 py-3">
 									<div class="flex items-center gap-2">
 										<Badge variant={statusVariant(recording.status)}>
@@ -465,44 +424,6 @@
 											</Button>
 										{/if}
 									</div>
-								</td>
-								<td class="px-4 py-3 text-right">
-									{#if urls}
-										<div class="flex justify-end gap-2">
-											<a
-												href={urls.recordingUrl}
-												target="_blank"
-												rel="noopener"
-												class="text-primary text-xs hover:underline"
-											>
-												<Download class="inline h-3 w-3" /> Audio
-											</a>
-											{#if hasTranscript(recording.status)}
-												<a
-													href={urls.transcriptUrl}
-													target="_blank"
-													rel="noopener"
-													class="text-primary text-xs hover:underline"
-												>
-													<Download class="inline h-3 w-3" /> Transcript
-												</a>
-											{/if}
-											{#if hasReport(recording.status)}
-												<a
-													href={urls.reportUrl}
-													target="_blank"
-													rel="noopener"
-													class="text-primary text-xs hover:underline"
-												>
-													<Download class="inline h-3 w-3" /> Report
-												</a>
-											{/if}
-										</div>
-									{:else if hasStoredAudio(recording.status)}
-										<span class="text-muted-foreground text-xs">Loading…</span>
-									{:else}
-										<span class="text-muted-foreground text-xs">—</span>
-									{/if}
 								</td>
 								<td class="px-4 py-3 text-right">
 									{#if editable}

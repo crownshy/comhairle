@@ -174,12 +174,16 @@ async fn generate_sensemaking_report_inner(
 
     let transcription: Transcription = serde_json::from_slice(&bytes)?;
 
+    // `idx` is the event's position in the original transcript, taken before
+    // filtering out speakerless events, so a claim's `commentId` can be
+    // mapped straight back to `transcriptEvents[idx]` on the frontend.
     let comments: Vec<Comment> = transcription
         .events
         .iter()
-        .filter_map(|event| {
+        .enumerate()
+        .filter_map(|(idx, event)| {
             event.speaker_id.as_ref().map(|speaker| Comment {
-                id: Uuid::new_v4().to_string(), // TODO:
+                id: idx.to_string(),
                 comment: event.text.clone(),
                 speaker: speaker.to_owned(),
             })

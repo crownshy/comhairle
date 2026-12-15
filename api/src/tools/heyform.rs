@@ -313,7 +313,10 @@ impl ToolImpl for HeyFormTool {
         Ok(())
     }
 
-    async fn export_tool(config: &Self::Config) -> Result<Self::ExportImport, ComhairleError> {
+    async fn export_tool(
+        config: &Self::Config,
+        _state: &Arc<ComhairleState>,
+    ) -> Result<Self::ExportImport, ComhairleError> {
         let form = fetch_form(config).await?;
 
         Ok(Self::ExportImport {
@@ -325,6 +328,7 @@ impl ToolImpl for HeyFormTool {
     async fn import_tool(
         config: &Self::ExportImport,
         state: &Arc<ComhairleState>,
+        _context: &mut super::ToolImportContext<'_>,
     ) -> Result<Self::Config, ComhairleError> {
         create_form(
             &state.config.heyform_url,

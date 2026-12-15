@@ -1,18 +1,36 @@
-<script lang="ts">
-	import type { Snippet } from 'svelte';
-	import { Badge } from '$lib/components/ui/badge';
-	import { cn } from '$lib/utils';
-	import { tagColorClass } from './demographicModel';
-
-	type Props = { tag: string; label?: string; class?: string; children?: Snippet };
-
-	let { tag, label, class: className, children }: Props = $props();
+<script lang="ts" module>
+	export const SPECIAL_CATEGORY_ID = 'special-category';
+	export const SPECIAL_CATEGORY_NAME = 'Special category';
 </script>
 
-<Badge variant="secondary" class={cn(tagColorClass(tag), className)}>
+<script lang="ts">
+	import Badge from '$lib/components/ui/badge/badge.svelte';
+	import type { BadgeColour } from '$lib/components/ui/badge';
+	import type { Snippet } from 'svelte';
+
+	type Props = {
+		tag: string;
+		selected?: boolean;
+		children?: Snippet<[tag: string]>;
+	};
+
+	let { tag, selected, children }: Props = $props();
+
+	export function getTagColour(tag: string | undefined): BadgeColour {
+		switch (tag) {
+			case SPECIAL_CATEGORY_NAME:
+				return 'red';
+			case 'Custom':
+			default:
+				return 'grey';
+		}
+	}
+</script>
+
+<Badge color={getTagColour(tag)} {selected}>
 	{#if children}
-		{@render children()}
+		{@render children(tag)}
 	{:else}
-		{label ?? tag}
+		{tag}
 	{/if}
 </Badge>
