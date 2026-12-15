@@ -20,7 +20,7 @@ use crate::models::invites::{
     CreateInviteDTO, DailyResponseStats, InviteStatus, InviteType, PartialInvite,
 };
 use crate::models::users::{User, get_or_create_user_by_email};
-use crate::models::{self, breakout_plan, conversation, event, workflow};
+use crate::models::{self, breakout_plan, conversation, event, scheduled_email, workflow};
 use crate::routes::auth::{create_session_cookie, issue_refresh_token};
 use crate::routes::event_attendances::notify_registered_participant;
 use crate::routes::invites::dto::InviteDto;
@@ -230,6 +230,7 @@ async fn create_event_invite(
     };
 
     let event_id = &invite.event_id.ok_or(ComhairleError::InvalidInviteType)?;
+    let event = event::get_by_id(&state.db, event_id).await?;
 
     state
         .mailer
@@ -242,6 +243,19 @@ async fn create_event_invite(
             &conversation.primary_locale,
         )
         .await?;
+
+    let mut transaction = state.db.begin().await?;
+    scheduled_email::replace_event_invite_reminders(
+        &mut transaction,
+        email,
+        event.id,
+        event.start_time,
+        invite.id,
+        user.id,
+        &conversation.primary_locale,
+    )
+    .await?;
+    transaction.commit().await?;
 
     Ok((StatusCode::CREATED, Json(invite.into())))
 }

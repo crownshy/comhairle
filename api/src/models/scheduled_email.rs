@@ -11,13 +11,14 @@ use sqlx::encode::IsNull;
 use sqlx::prelude::{FromRow, Type};
 use sqlx::{Decode, Encode, PgConnection, PgPool, Postgres, query_as_with};
 use sqlx_postgres::{PgArgumentBuffer, PgTypeInfo, PgValueRef};
-use tracing::instrument;
+use tracing::{info, instrument};
 use uuid::Uuid;
 
 use crate::ComhairleState;
 use crate::error::ComhairleError;
-use crate::models::SqlxResultExt;
+use crate::models::invites::{self, InviteStatus};
 use crate::models::pagination::{Order, PageOptions, PaginatedResults};
+use crate::models::{SqlxResultExt, event_attendance, users};
 
 #[derive(Serialize, Deserialize, Debug, FromRow, Clone, JsonSchema)]
 #[enum_def(table_name = "scheduled_email")]
@@ -39,10 +40,18 @@ pub struct ScheduledEmailConfig {
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum EmailTemplate {
-    // Extend with other templates relevant to scheduling
+    /// Reminders sent to registered event attendees
     EventReminder {
         event_id: Uuid,
         recipient_id: Uuid,
+        owner_id: Uuid,
+        locale: String,
+    },
+    /// Reminders for invitees who have not accepted their invite or registered
+    /// for the event.
+    EventInviteReminder {
+        event_id: Uuid,
+        invite_id: Uuid,
         owner_id: Uuid,
         locale: String,
     },
@@ -66,6 +75,34 @@ impl EmailTemplate {
                     .send_event_reminder(state, email, *event_id, *recipient_id, *owner_id, locale)
                     .await
             }
+            EmailTemplate::EventInviteReminder {
+                event_id,
+                invite_id,
+                owner_id: _owner_id,
+                locale: _locale,
+            } => {
+                let invite = invites::get_by_id(&state.db, invite_id).await?;
+
+                if invite.status != InviteStatus::Pending {
+                    info!(
+                        invite_id = %invite.id,
+                        status = %invite.status,
+                        "Invite no longer pending, skipping reminder"
+                    );
+                    return Ok(());
+                }
+
+                if let Ok(user) = users::get_user_by_email(email, &state.db).await
+                    && let Ok(attendance) =
+                        event_attendance::get_by_event_and_user(&state.db, event_id, &user.id).await
+                {
+                    info!(attendance_id = %attendance.id, "User already registered for event, skipping invite reminder");
+                    return Ok(());
+                }
+
+                // TODO:
+                Ok(())
+            }
         }
     }
 }
@@ -73,7 +110,9 @@ impl EmailTemplate {
 impl std::fmt::Display for EmailTemplate {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let value = match self {
-            EmailTemplate::EventReminder { .. } => "event_reminder.html",
+            EmailTemplate::EventReminder { .. } | EmailTemplate::EventInviteReminder { .. } => {
+                "event_reminder.html"
+            }
         };
         write!(f, "{}", value)
     }
@@ -264,7 +303,7 @@ pub async fn reschedule_for_event(
         )
         .and_where(Expr::cust_with_values(
             "email_config @> $1",
-            [serde_json::json!({ "template": { "event_id": event_id, "type": "event_reminder" } })],
+            [serde_json::json!({ "template": { "event_id": event_id } })],
         ))
         .and_where(Expr::col(ScheduledEmailIden::Status).eq(EmailStatus::Pending.to_string()))
         .returning(Query::returning().columns(DEFAULT_COLUMNS))
@@ -382,6 +421,75 @@ pub async fn list_upcoming_scheduled_emails(
     Ok(scheduled_emails)
 }
 
+/// Replaces any pending `EventInviteReminder`s for this email and event with
+/// new ones tied to `invite_id`.
+///
+/// The same email can be invited to an event more than once. Replacing instead
+/// of adding means the recipient gets one set of reminders, from their latest
+/// invite. Runs a delete then an insert, so call it inside a transaction.
+#[instrument(err(Debug), skip(db))]
+pub async fn replace_event_invite_reminders(
+    db: &mut PgConnection,
+    recipient_email: &str,
+    event_id: Uuid,
+    event_start: DateTime<Utc>,
+    invite_id: Uuid,
+    owner_id: Uuid,
+    locale: &str,
+) -> Result<Vec<ScheduledEmail>, ComhairleError> {
+    let recipient_email = recipient_email.to_lowercase();
+
+    delete_matching(
+        db,
+        serde_json::json!({
+            "template": {
+                "type": "event_invite_reminder",
+                "event_id": event_id
+            }
+        }),
+        [
+            Expr::col(ScheduledEmailIden::Status).eq(EmailStatus::Pending),
+            Expr::col(ScheduledEmailIden::UserEmail).eq(recipient_email.clone()),
+        ],
+    )
+    .await?;
+
+    let reminder_offsets = [chrono::Duration::hours(24), chrono::Duration::hours(2)];
+    let email_config = serde_json::to_value(ScheduledEmailConfig {
+        template: EmailTemplate::EventInviteReminder {
+            event_id,
+            invite_id,
+            owner_id,
+            locale: locale.to_string(),
+        },
+    })?;
+
+    let mut insert = Query::insert()
+        .into_table(ScheduledEmailIden::Table)
+        .columns([
+            ScheduledEmailIden::UserEmail,
+            ScheduledEmailIden::SendAt,
+            ScheduledEmailIden::EmailConfig,
+        ])
+        .to_owned();
+
+    for offset in reminder_offsets {
+        insert.values([
+            recipient_email.clone().into(),
+            (event_start - offset).into(),
+            email_config.clone().into(),
+        ])?;
+    }
+
+    let (sql, values) = insert
+        .returning(Query::returning().columns(DEFAULT_COLUMNS))
+        .build_sqlx(PostgresQueryBuilder);
+
+    let reminders = query_as_with(&sql, values).fetch_all(&mut *db).await?;
+
+    Ok(reminders)
+}
+
 #[instrument(err(Debug), skip(db))]
 pub async fn delete(db: &PgPool, id: Uuid) -> Result<ScheduledEmail, ComhairleError> {
     let (sql, values) = Query::delete()
@@ -401,6 +509,7 @@ pub async fn delete_for_event(db: &mut PgConnection, event_id: Uuid) -> Result<(
     delete_matching(
         db,
         serde_json::json!({ "template": { "event_id": event_id }}),
+        [],
     )
     .await
 }
@@ -415,20 +524,27 @@ pub async fn delete_for_event_attendee(
     delete_matching(
         db,
         serde_json::json!({ "template": { "event_id": event_id, "recipient_id": user_id }}),
+        [],
     )
     .await
 }
 
 #[instrument(err(Debug), skip(db))]
-pub async fn delete_matching(
+async fn delete_matching(
     db: &mut PgConnection,
     template: serde_json::Value,
+    conditions: impl IntoIterator<Item = SimpleExpr> + std::fmt::Debug,
 ) -> Result<(), ComhairleError> {
-    let (sql, values) = Query::delete()
+    let mut query = Query::delete()
         .from_table(ScheduledEmailIden::Table)
         .and_where(Expr::cust_with_values("email_config @> $1", [template]))
-        .build_sqlx(PostgresQueryBuilder);
+        .to_owned();
 
+    for condition in conditions {
+        query.and_where(condition);
+    }
+
+    let (sql, values) = query.build_sqlx(PostgresQueryBuilder);
     sqlx::query_with(&sql, values).execute(db).await?;
 
     Ok(())
@@ -942,6 +1058,247 @@ mod tests {
             get_by_id(&pool, other_event_reminder.id).await?.send_at,
             other_event_reminder.send_at,
             "other event's reminder was rescheduled"
+        );
+
+        Ok(())
+    }
+
+    const INVITEE: &str = "invitee@test.com";
+
+    fn event_start() -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2030, 1, 10, 18, 0, 0).unwrap()
+    }
+
+    fn test_invite_reminder(
+        user_email: &str,
+        event_id: Uuid,
+        invite_id: Uuid,
+    ) -> CreateScheduledEmail {
+        CreateScheduledEmail {
+            user_email: user_email.to_string(),
+            send_at: event_start() - chrono::Duration::hours(24),
+            email_config: ScheduledEmailConfig {
+                template: EmailTemplate::EventInviteReminder {
+                    event_id,
+                    invite_id,
+                    owner_id: Uuid::new_v4(),
+                    locale: "en".to_string(),
+                },
+            },
+        }
+    }
+
+    async fn replace_for(
+        pool: &PgPool,
+        email: &str,
+        event_id: Uuid,
+        invite_id: Uuid,
+    ) -> Result<Vec<ScheduledEmail>, ComhairleError> {
+        let mut conn = pool.acquire().await?;
+        replace_event_invite_reminders(
+            &mut conn,
+            email,
+            event_id,
+            event_start(),
+            invite_id,
+            Uuid::new_v4(),
+            "en",
+        )
+        .await
+    }
+
+    async fn count_for_email(pool: &PgPool, email: &str) -> Result<i64, sqlx::Error> {
+        sqlx::query_scalar("SELECT count(*) FROM scheduled_email WHERE user_email = $1")
+            .bind(email)
+            .fetch_one(pool)
+            .await
+    }
+
+    fn invite_id_of(reminder: &ScheduledEmail) -> Uuid {
+        let EmailTemplate::EventInviteReminder { invite_id, .. } = reminder.email_config.template
+        else {
+            panic!("expected an EventInviteReminder template")
+        };
+        invite_id
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_only_delete_matching_rows_meeting_extra_conditions(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let event_id = Uuid::new_v4();
+        let pending = create(
+            &pool,
+            test_event_reminder("a@test.com", event_id, Uuid::new_v4()),
+        )
+        .await?;
+        let sent = create(
+            &pool,
+            test_event_reminder("b@test.com", event_id, Uuid::new_v4()),
+        )
+        .await?
+        .sent(&pool)
+        .await?;
+
+        let mut conn = pool.acquire().await?;
+        delete_matching(
+            &mut conn,
+            serde_json::json!({ "template": { "event_id": event_id } }),
+            [Expr::col(ScheduledEmailIden::Status).eq(EmailStatus::Pending)],
+        )
+        .await?;
+
+        assert!(
+            get_by_id(&pool, pending.id).await.is_err(),
+            "pending reminder not deleted"
+        );
+        assert!(
+            get_by_id(&pool, sent.id).await.is_ok(),
+            "sent reminder was deleted"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_create_invite_reminders_before_event(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let invite_id = Uuid::new_v4();
+
+        let mut reminders =
+            replace_for(&pool, "Invitee@Test.com", Uuid::new_v4(), invite_id).await?;
+        reminders.sort_by_key(|r| r.send_at);
+
+        let send_times: Vec<_> = reminders.iter().map(|r| r.send_at).collect();
+        assert_eq!(
+            send_times,
+            vec![
+                event_start() - chrono::Duration::hours(24),
+                event_start() - chrono::Duration::hours(2),
+            ],
+            "reminders not scheduled 24h and 2h before the event"
+        );
+        for reminder in &reminders {
+            assert_eq!(reminder.user_email, INVITEE, "email not lowercased");
+            assert_eq!(
+                reminder.status,
+                EmailStatus::Pending,
+                "reminder not pending"
+            );
+            assert_eq!(
+                invite_id_of(reminder),
+                invite_id,
+                "reminder not tied to invite"
+            );
+        }
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_replace_pending_invite_reminders_for_repeat_invite(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let event_id = Uuid::new_v4();
+        let first_invite = Uuid::new_v4();
+        let second_invite = Uuid::new_v4();
+
+        let first = replace_for(&pool, INVITEE, event_id, first_invite).await?;
+        let second = replace_for(&pool, INVITEE, event_id, second_invite).await?;
+
+        for reminder in &first {
+            assert!(
+                get_by_id(&pool, reminder.id).await.is_err(),
+                "old reminder not replaced"
+            );
+        }
+        assert_eq!(
+            count_for_email(&pool, INVITEE).await?,
+            2,
+            "duplicate reminders scheduled"
+        );
+        assert!(
+            second.iter().all(|r| invite_id_of(r) == second_invite),
+            "reminders not tied to the latest invite"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_treat_email_case_insensitively_when_replacing(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let event_id = Uuid::new_v4();
+
+        replace_for(&pool, "INVITEE@test.com", event_id, Uuid::new_v4()).await?;
+        replace_for(&pool, "invitee@TEST.com", event_id, Uuid::new_v4()).await?;
+
+        assert_eq!(
+            count_for_email(&pool, INVITEE).await?,
+            2,
+            "mixed-case email not matched"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_keep_sent_invite_reminders_when_replacing(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let event_id = Uuid::new_v4();
+        let sent = create(
+            &pool,
+            test_invite_reminder(INVITEE, event_id, Uuid::new_v4()),
+        )
+        .await?
+        .sent(&pool)
+        .await?;
+
+        replace_for(&pool, INVITEE, event_id, Uuid::new_v4()).await?;
+
+        assert!(
+            get_by_id(&pool, sent.id).await.is_ok(),
+            "sent reminder was deleted"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_not_replace_unrelated_reminders(pool: PgPool) -> Result<(), Box<dyn Error>> {
+        let event_id = Uuid::new_v4();
+        let other_recipient = create(
+            &pool,
+            test_invite_reminder("other@test.com", event_id, Uuid::new_v4()),
+        )
+        .await?;
+        let other_event = create(
+            &pool,
+            test_invite_reminder(INVITEE, Uuid::new_v4(), Uuid::new_v4()),
+        )
+        .await?;
+        let attendee_reminder = create(
+            &pool,
+            test_event_reminder(INVITEE, event_id, Uuid::new_v4()),
+        )
+        .await?;
+
+        replace_for(&pool, INVITEE, event_id, Uuid::new_v4()).await?;
+
+        assert!(
+            get_by_id(&pool, other_recipient.id).await.is_ok(),
+            "other recipient's reminder deleted"
+        );
+        assert!(
+            get_by_id(&pool, other_event.id).await.is_ok(),
+            "other event's reminder deleted"
+        );
+        assert!(
+            get_by_id(&pool, attendee_reminder.id).await.is_ok(),
+            "attendee EventReminder deleted"
         );
 
         Ok(())
