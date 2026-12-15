@@ -17,8 +17,7 @@
 		blankQuestion,
 		formsUsingQuestion,
 		type DemographicForm,
-		type DemographicQuestion,
-		type Tag
+		type DemographicQuestion
 	} from '../../demographicModel';
 	import type { PageProps } from './$types';
 	import type { FormEdit, QuestionEdit, QuestionSaveOptions } from '../types';
@@ -27,6 +26,7 @@
 	import SectionHeader from '$lib/components/SectionHeader.svelte';
 	import TabContent from '$lib/components/TabContent.svelte';
 	import Tabs from '../Tabs.svelte';
+	import type { Tag } from '../../types';
 
 	let { data, params }: PageProps = $props();
 

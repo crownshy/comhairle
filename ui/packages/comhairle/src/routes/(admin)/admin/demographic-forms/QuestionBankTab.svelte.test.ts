@@ -4,6 +4,15 @@ import { flushSync, mount, unmount } from 'svelte';
 import QuestionBankTab from './QuestionBankTab.svelte';
 import { blankQuestion, type SavedQuestion } from './demographicModel';
 
+vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/') } }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+// jsdom has no matchMedia, which IsMobile needs for the FilterBadges layout.
+vi.mock('$lib/hooks/is-mobile.svelte', () => ({
+	IsMobile: class {
+		current = false;
+	}
+}));
+
 let component: ReturnType<typeof mount> | undefined;
 
 afterEach(async () => {

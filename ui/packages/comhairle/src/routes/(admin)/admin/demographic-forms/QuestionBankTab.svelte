@@ -1,17 +1,19 @@
 <script lang="ts">
 	import Copy from '@lucide/svelte/icons/copy';
 	import { Badge } from '$lib/components/ui/badge';
-	import TagBadge from './TagBadge.svelte';
+	import TagBadge, { SPECIAL_CATEGORY_ID, SPECIAL_CATEGORY_NAME } from './TagBadge.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import * as Table from '$lib/components/ui/table';
-	import {
-		QUESTION_KIND_LABELS,
-		SPECIAL_CATEGORY_TAG,
-		type SavedQuestion
-	} from './demographicModel';
+	import { QUESTION_KIND_LABELS, type SavedQuestion } from './demographicModel';
 	import Callout from '$lib/components/Callout.svelte';
 	import { Plus } from '@lucide/svelte';
+	import FilterBadges from '$lib/components/FilterBadges.svelte';
+	import QueryParams from '$lib/interfaces/QueryParams.svelte';
+	import type { DemographicFormsParams } from '$lib/interfaces/QueryParams.types';
+	import type { Option } from '$lib/components/EasyForm';
+	import BinaryTree from '$lib/data-structures/BinaryTree';
+	import { typed } from '$lib/utils/types';
 
 	type Props = {
 		questions: SavedQuestion[];
@@ -31,41 +33,42 @@
 		canEditDefaults = false,
 		onNew,
 		onEdit,
-		onDuplicate,
-		highlightId = null
+		onDuplicate
 	}: Props = $props();
 
-	$effect(() => {
-		if (!highlightId) return;
-		const id = highlightId;
-		const timer = setTimeout(() => {
-			document
-				.querySelector(`[data-row-id="${id}"]`)
-				?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-		}, 50);
-		return () => clearTimeout(timer);
+	let search = $state('');
+
+	const options = $derived.by<Option[]>(() => {
+		const binaryTree = new BinaryTree<string, Option>();
+		for (const question of questions) {
+			for (const tag of question.tags) {
+				binaryTree.insert(tag.name, [tag.id, tag.name]);
+			}
+			if (question.specialCategory) {
+				binaryTree.insert(SPECIAL_CATEGORY_ID, [
+					SPECIAL_CATEGORY_ID,
+					SPECIAL_CATEGORY_NAME
+				]);
+			}
+		}
+		return typed<Option[]>([['', 'All']]).concat(binaryTree.toArray());
 	});
 
-	let search = $state('');
-	let filter = $state<string | null>(null);
-
-	const tagNames = (question: SavedQuestion) => question.tags.map((tag) => tag.name);
-	const matchesFilter = (question: SavedQuestion, option: string) =>
-		option === SPECIAL_CATEGORY_TAG
-			? question.specialCategory
-			: tagNames(question).includes(option);
-
-	const filterOptions = $derived([...new Set(questions.flatMap(tagNames)), SPECIAL_CATEGORY_TAG]);
-	const countFor = (option: string) =>
-		questions.filter((question) => matchesFilter(question, option)).length;
-	const visible = $derived(
-		questions.filter((question) => {
-			const passesFilter = filter === null || matchesFilter(question, filter);
-			return (
-				passesFilter && question.text.toLowerCase().includes(search.trim().toLowerCase())
-			);
-		})
-	);
+	const visible = $derived.by(() => {
+		const filter = QueryParams.get<DemographicFormsParams>('filter');
+		return questions.filter((question) => {
+			if (filter) {
+				if (filter === SPECIAL_CATEGORY_ID) {
+					if (!question.specialCategory) {
+						return false;
+					}
+				} else if (question.tags.find((tag) => tag.id === filter) === undefined) {
+					return false;
+				}
+			}
+			return question.text.toLowerCase().includes(search.trim().toLowerCase());
+		});
+	});
 </script>
 
 {#if questions.length === 0}
@@ -82,28 +85,11 @@
 	{/if}
 {:else}
 	<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-		<div class="flex flex-wrap gap-2">
-			<button type="button" aria-pressed={filter === null} onclick={() => (filter = null)}>
-				<Badge variant={filter === null ? 'primary' : 'default'} class="px-3 py-1">
-					All ({questions.length})
-				</Badge>
-			</button>
-			{#each filterOptions as option (option)}
-				<button
-					type="button"
-					aria-pressed={filter === option}
-					onclick={() => (filter = option)}
-				>
-					<TagBadge
-						tag={option}
-						label={`${option} (${countFor(option)})`}
-						class="px-3 py-1 {filter === option
-							? 'ring-foreground font-semibold ring-2 ring-offset-2'
-							: 'opacity-80 hover:opacity-100'}"
-					/>
-				</button>
-			{/each}
-		</div>
+		<FilterBadges param="filter" {options} label="Question filter">
+			{#snippet children(label, isActive)}
+				<TagBadge tag={label} selected={isActive} />
+			{/snippet}
+		</FilterBadges>
 		<Input
 			class="w-64"
 			bind:value={search}
@@ -174,18 +160,18 @@
 					</Table.Cell>
 					<Table.Cell>
 						<div class="flex flex-wrap gap-1">
-							{#each tagNames(question) as tag (tag)}
-								<TagBadge {tag} />
+							{#each question.tags as tag (tag.id)}
+								<TagBadge tag={tag.name} />
 							{/each}
 							{#if question.specialCategory}
-								<TagBadge tag={SPECIAL_CATEGORY_TAG} />
+								<TagBadge tag={SPECIAL_CATEGORY_NAME} />
 							{/if}
 						</div>
 					</Table.Cell>
 					{#if canEdit}
 						<Table.Cell>
 							{#if question.isDefault}
-								<Badge variant="secondary" class="text-sm">Default</Badge>
+								<Badge variant="secondary" class="text-xs">Default</Badge>
 							{/if}
 						</Table.Cell>
 					{/if}
