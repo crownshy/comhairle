@@ -16,7 +16,7 @@
 	import BinaryTree from '$lib/data-structures/BinaryTree';
 	import { typed } from '$lib/utils/types';
 	import QuestionSheet from '../../QuestionSheet.svelte';
-	import { archiveQuestion, createDemographicTag, persistQuestion } from '../../demographicApi';
+	import { createDemographicTag, persistQuestion } from '../../demographicApi';
 	import {
 		blankQuestion,
 		duplicateQuestionDraft,
@@ -32,6 +32,7 @@
 	import SectionHeader from '$lib/components/SectionHeader.svelte';
 	import Tabs from '../Tabs.svelte';
 	import type { Tag } from '../../types';
+	import { tryCatchAsync } from '$lib/utils/errorHandling';
 
 	let { data, params }: PageProps = $props();
 
@@ -155,7 +156,14 @@
 	async function deleteQuestion() {
 		const id = questionEdit?.question.id;
 		if (!id || params.organization_id === null) return;
-		const result = await archiveQuestion(apiClient, params.organization_id, id);
+
+		const result = await tryCatchAsync(() =>
+			apiClient.ArchiveDemographicQuestion(undefined, {
+				params: { question_id: id },
+				queries: { organization_id: params.organization_id }
+			})
+		);
+
 		if (result.err !== null) {
 			notifications.send({
 				message: 'Could not delete the question, please try again',

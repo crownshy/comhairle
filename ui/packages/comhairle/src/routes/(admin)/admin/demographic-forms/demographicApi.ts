@@ -15,9 +15,9 @@ import {
 	type SavedQuestion,
 	type DemographicForm,
 	type DemographicQuestion,
-	type QuestionKind,
-	type Tag
+	type QuestionKind
 } from './demographicModel';
+import type { Tag } from './types';
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 
@@ -130,7 +130,7 @@ export async function loadDemographics(api: ApiClient, organizationId: string | 
 	return {
 		questions: questions.map(questionFromDto).filter((q) => !q.archived),
 		forms: forms.map(formFromDto).filter((f) => !f.archived),
-		tags: tags.map((tag): Tag => ({ id: tag.id, name: tag.name }))
+		tags: tags.map((tag) => ({ id: tag.id, name: tag.name }))
 	};
 }
 
@@ -213,24 +213,6 @@ export function persistForm(
 			await api.PublishDemographicForm(undefined, { params: { form_id: formId }, queries });
 		}
 		return formId;
-	});
-}
-
-export function archiveForm(api: ApiClient, organizationId: string, formId: string) {
-	return tryCatchAsync<void, ErrorType>(async () => {
-		await api.ArchiveDemographicForm(undefined, {
-			params: { form_id: formId },
-			queries: { organization_id: organizationId }
-		});
-	});
-}
-
-export function archiveQuestion(api: ApiClient, organizationId: string, questionId: string) {
-	return tryCatchAsync<void, ErrorType>(async () => {
-		await api.ArchiveDemographicQuestion(undefined, {
-			params: { question_id: questionId },
-			queries: { organization_id: organizationId }
-		});
 	});
 }
 
