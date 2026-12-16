@@ -54,6 +54,11 @@
 
 	let transcriptEvents = $state<TranscriptEvent[]>([]);
 	let reportResult = $state<ReportResult>({});
+	// True when the report genuinely doesn't exist yet (a 404 on `reportUrl`),
+	// as opposed to a transient fetch failure - kept separate from
+	// `fetchError` so a missing report doesn't drag down the transcript
+	// rail/download menu, which only need the transcript to have loaded.
+	let reportMissing = $state(false);
 	let rail = $state<TranscriptRail | undefined>();
 	// `$effect` never runs during SSR, so statuses that need no fetch (awaiting
 	// upload, transcribing, transcription failed) must start as "not loading"
@@ -71,6 +76,7 @@
 		void retryToken;
 		loading = transcriptAvailable;
 		fetchError = false;
+		reportMissing = false;
 		transcriptEvents = [];
 		reportResult = {};
 
@@ -86,8 +92,13 @@
 
 				if (reportAvailable) {
 					const reportResponse = await fetch(reportUrl);
-					if (!reportResponse.ok) throw new Error('Failed to load report');
-					reportResult = normalizeReport(await reportResponse.json());
+					if (reportResponse.status === 404) {
+						reportMissing = true;
+					} else if (!reportResponse.ok) {
+						throw new Error('Failed to load report');
+					} else {
+						reportResult = normalizeReport(await reportResponse.json());
+					}
 				}
 			} catch {
 				fetchError = true;
@@ -145,7 +156,7 @@
 	</div>
 {/snippet}
 
-<Card.Root class="flex rounded-[30px] max-lg:flex-col lg:h-[600px]">
+<Card.Root class="flex flex-col overflow-hidden rounded-[30px] lg:h-[600px] lg:flex-row">
 	{#if loading}
 		<div
 			class="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-4 py-24"
@@ -177,11 +188,12 @@
 							{reportUrl}
 							{analysisUrl}
 							recordingUrl={audioUrl}
+							reportAvailable={reportAvailable && !reportMissing}
 						/>
 					{/if}
 				</div>
 
-				{#if reportAvailable && !fetchError && topics.length > 0}
+				{#if reportAvailable && !reportMissing && !fetchError && topics.length > 0}
 					<div class="mt-4 flex flex-wrap gap-2">
 						{#each topics as topic (topic.id)}
 							<span
@@ -217,6 +229,13 @@
 					'Loading this recording failed. This may be temporary.',
 					'Try again',
 					() => (retryToken += 1)
+				)}
+			{:else if reportAvailable && reportMissing}
+				{@render message(
+					'Report not generated yet.',
+					"This recording's theme report hasn't been generated, or the file is missing. Generate it from the existing transcript.",
+					'Generate report',
+					onRetry
 				)}
 			{:else if reportAvailable}
 				<div class="min-h-0 flex-1 overflow-y-auto">

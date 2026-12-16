@@ -16,9 +16,18 @@
 		reportUrl: string;
 		analysisUrl: string;
 		recordingUrl: string;
+		/** Hides the Report option when no report has been generated yet. */
+		reportAvailable?: boolean;
 	}
 
-	let { name, transcriptUrl, reportUrl, analysisUrl, recordingUrl }: Props = $props();
+	let {
+		name,
+		transcriptUrl,
+		reportUrl,
+		analysisUrl,
+		recordingUrl,
+		reportAvailable = true
+	}: Props = $props();
 
 	let open = $state(false);
 	let busy = $state<'transcript' | 'report' | 'analysis' | null>(null);
@@ -93,15 +102,17 @@
 			<FileText class="text-primary size-4" />
 			{busy === 'transcript' ? 'Preparing…' : 'Transcript'}
 		</button>
-		<button
-			type="button"
-			onclick={downloadReport}
-			disabled={busy !== null}
-			class="text-foreground hover:bg-muted flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-base font-medium disabled:opacity-50"
-		>
-			<FileBarChart2 class="text-primary size-4" />
-			{busy === 'report' ? 'Preparing…' : 'Report'}
-		</button>
+		{#if reportAvailable}
+			<button
+				type="button"
+				onclick={downloadReport}
+				disabled={busy !== null}
+				class="text-foreground hover:bg-muted flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-base font-medium disabled:opacity-50"
+			>
+				<FileBarChart2 class="text-primary size-4" />
+				{busy === 'report' ? 'Preparing…' : 'Report'}
+			</button>
+		{/if}
 		<button
 			type="button"
 			onclick={downloadAnalysis}
