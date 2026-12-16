@@ -1,6 +1,13 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use apalis::prelude::*;
+use language_tags::LanguageTag;
+use sensemakar::statement_extraction::StatementExtractor;
+use sensemakar::statement_theme_assigner::StatementThemeAssigner;
+use sensemakar::theme_extraction::ThemeExtractor;
+use sensemakar_types::statement_extraction::ExtractedStatement;
+use sensemakar_types::{Statement as SensemakarStatement, Theme as SensemakarTheme};
 use serde::{Deserialize, Serialize};
 use tracing::info;
 use uuid::Uuid;
@@ -8,10 +15,42 @@ use uuid::Uuid;
 use super::error::{RecordWorkerError, Result, WorkerServiceError};
 use super::process_conversation_analysis::AnalyzeConversation;
 use crate::ComhairleState;
-use crate::categorization_service::Comment;
+use crate::bulk_storage_service::FileMetadata;
 use crate::models::audio_recording::{self, AudioRecordingStatus};
 use crate::models::job;
 use crate::transcription_service::Transcription;
+
+/// Statements per model call for claim extraction, theme discovery and
+/// assignment. Keeps each call's context small so a slow/oversized response
+/// can't stall the whole job. Mirrors `process_theme_extraction.rs`'s
+/// constant of the same name/value.
+const SENSEMAKER_BATCH_SIZE: usize = 50;
+
+#[derive(Debug, Serialize)]
+struct SensemakarReportTheme {
+    id: String,
+    title: String,
+    description: String,
+}
+
+#[derive(Debug, Serialize)]
+struct SensemakarReportStatement {
+    id: String,
+    text: String,
+    speaker_id: String,
+    theme_ids: Vec<String>,
+    /// Indices into the transcript's `events` array this claim was drawn
+    /// from - the frontend seeks the audio by indexing directly into the
+    /// transcript it already has, the same way conversation analysis's
+    /// `utterance_index` works.
+    source_utterance_indices: Vec<usize>,
+}
+
+#[derive(Debug, Serialize)]
+struct SensemakarReport {
+    themes: Vec<SensemakarReportTheme>,
+    statements: Vec<SensemakarReportStatement>,
+}
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct TranscribeRecording {
@@ -160,34 +199,51 @@ pub async fn generate_sensemaking_report(
     let recording_id = req.recording_id;
     let db = state.db.clone();
     let outcome = generate_sensemaking_report_inner(req, state).await;
-    if outcome.is_err() {
-        let _ = audio_recording::update_status(
-            &db,
-            &recording_id,
-            AudioRecordingStatus::CategorizationFailed,
-        )
-        .await;
-    }
+    // Unlike the old webhook-driven categorization service, this pipeline
+    // runs synchronously within the job itself, so success needs to flip
+    // the recording to `Complete` here - nothing else will.
+    let status = if outcome.is_ok() {
+        AudioRecordingStatus::Complete
+    } else {
+        AudioRecordingStatus::CategorizationFailed
+    };
+    let _ = audio_recording::update_status(&db, &recording_id, status).await;
     outcome
+}
+
+fn new_english_statement(
+    id: String,
+    speaker_id: Option<String>,
+    text: String,
+) -> SensemakarStatement {
+    #[expect(clippy::expect_used, reason = "'en' is a valid language tag")]
+    let lang = LanguageTag::parse("en").expect("'en' is a valid language tag");
+    SensemakarStatement {
+        id,
+        speaker_id,
+        statement_type: None,
+        text,
+        lang,
+    }
 }
 
 async fn generate_sensemaking_report_inner(
     req: GenerateReport,
     state: Data<Arc<ComhairleState>>,
 ) -> Result<GoTo<&'static str>> {
-    let categorization_service = state
-        .required_categorization_service()
-        .map_err(|_| WorkerServiceError::NoCategorizationServiceError)
+    let model_cfg = state
+        .config
+        .sensemaker_model
+        .as_ref()
+        .ok_or(WorkerServiceError::NoSensemakerModelConfigured)
         .ok_or_record_failure(&req.job_id, &state.db)
         .await?;
-    let webhook_secret = &state
-        .config
-        .categorization_service
-        .as_ref()
-        .ok_or(WorkerServiceError::NoCategorizationServiceError)
+    let model_config = crate::sensemakar_service::build_model_config(model_cfg)
+        .map_err(WorkerServiceError::ExternalServiceFailure)
         .ok_or_record_failure(&req.job_id, &state.db)
-        .await?
-        .webhook_secret;
+        .await?;
+    let model = sensemakar::model_config::build_model(&model_config);
+
     let bulk_storage_service = state
         .required_bulk_storage_service()
         .map_err(|_| WorkerServiceError::NoBulkStorageServiceConfigured)
@@ -197,7 +253,7 @@ async fn generate_sensemaking_report_inner(
     info!(
         transcription_key = %req.transcription_key,
         job_id = %req.job_id,
-        "Sending audio transcription to categorization service"
+        "Running sensemakar statement/theme pipeline against transcript"
     );
 
     let bytes = bulk_storage_service
@@ -209,41 +265,142 @@ async fn generate_sensemaking_report_inner(
 
     let transcription: Transcription = serde_json::from_slice(&bytes)?;
 
-    // `idx` is the event's position in the original transcript, taken before
-    // filtering out speakerless events, so a claim's `commentId` can be
-    // mapped straight back to `transcriptEvents[idx]` on the frontend.
-    let comments: Vec<Comment> = transcription
+    // Every event is kept, index-keyed - no filtering, unlike the old TTTC
+    // `Comment` mapping - so a claim's `source_statement_ids` always map
+    // straight back to `transcriptEvents[idx]` on the frontend.
+    let raw_statements: Vec<SensemakarStatement> = transcription
         .events
         .iter()
         .enumerate()
-        .filter_map(|(idx, event)| {
-            event.speaker_id.as_ref().map(|speaker| Comment {
-                id: idx.to_string(),
-                comment: event.text.clone(),
-                speaker: speaker.to_owned(),
-            })
+        .map(|(idx, event)| {
+            new_english_statement(
+                idx.to_string(),
+                event.speaker_id.clone(),
+                event.text.clone(),
+            )
         })
         .collect();
 
-    let analysis_job = categorization_service
-        .create_analysis_job(
-            comments,
-            format!(
-                "{}/api/conversation/{}/events/{}/audio_recordings/{}/report",
-                state.config.domain, req.conversation_id, req.event_id, req.recording_id
-            ),
-            webhook_secret.to_string(),
-        )
+    let extractor = StatementExtractor::builder().build();
+    let extracted_claims = extractor
+        .run_in_batches_with_model(raw_statements, model.clone(), SENSEMAKER_BATCH_SIZE)
         .await
-        .map_err(|e| WorkerServiceError::CategorizationServiceError(e.to_string()))
+        .map_err(|e| WorkerServiceError::ExternalServiceFailure(e.to_string()))
         .ok_or_record_failure(&req.job_id, &state.db)
         .await?;
 
-    info!(
-        job_id = %req.job_id,
-        categorization_job_id = %analysis_job.id,
-        "Report job created in categorization service"
-    );
+    // Fresh ids for the extracted claims, discarding whatever the model put
+    // in that field - same philosophy as `theme_extraction_handler`
+    // discarding model-invented theme ids.
+    let claims_with_ids: Vec<(String, ExtractedStatement)> = extracted_claims
+        .into_iter()
+        .map(|claim| (Uuid::new_v4().to_string(), claim))
+        .collect();
+
+    let claim_statements: Vec<SensemakarStatement> = claims_with_ids
+        .iter()
+        .map(|(id, claim)| {
+            new_english_statement(
+                id.clone(),
+                Some(claim.speaker_id.clone()),
+                claim.text.clone(),
+            )
+        })
+        .collect();
+
+    let mut theme_extractor = ThemeExtractor::builder()
+        .allow_additional_themes(true)
+        .build();
+    let themes = theme_extractor
+        .run_in_batches_with_model(
+            claim_statements.clone(),
+            model.clone(),
+            SENSEMAKER_BATCH_SIZE,
+        )
+        .await
+        .map_err(|e| WorkerServiceError::ExternalServiceFailure(e.to_string()))
+        .ok_or_record_failure(&req.job_id, &state.db)
+        .await?;
+
+    let themes_with_ids: Vec<SensemakarTheme> = themes
+        .into_iter()
+        .map(|theme| SensemakarTheme {
+            id: Uuid::new_v4().to_string(),
+            name: theme.name,
+            description: theme.description,
+        })
+        .collect();
+
+    let mut theme_ids_by_statement: HashMap<String, Vec<String>> = HashMap::new();
+    if !themes_with_ids.is_empty() {
+        let assigner = StatementThemeAssigner::builder()
+            .themes(themes_with_ids.clone().into())
+            .build();
+        let assignment_result = assigner
+            .run_in_batches_with_model(claim_statements, model, SENSEMAKER_BATCH_SIZE)
+            .await
+            .map_err(|e| WorkerServiceError::ExternalServiceFailure(e.to_string()))
+            .ok_or_record_failure(&req.job_id, &state.db)
+            .await?;
+
+        for assignment in assignment_result.statement_assignments {
+            theme_ids_by_statement
+                .entry(assignment.statement_id)
+                .or_default()
+                .push(assignment.theme_id);
+        }
+    }
+
+    let report = SensemakarReport {
+        themes: themes_with_ids
+            .into_iter()
+            .map(|theme| SensemakarReportTheme {
+                id: theme.id,
+                title: theme.name,
+                description: theme.description,
+            })
+            .collect(),
+        statements: claims_with_ids
+            .into_iter()
+            .map(|(id, claim)| {
+                let theme_ids = theme_ids_by_statement.get(&id).cloned().unwrap_or_default();
+                SensemakarReportStatement {
+                    source_utterance_indices: claim
+                        .source_statement_ids
+                        .iter()
+                        .filter_map(|raw_id| raw_id.parse().ok())
+                        .collect(),
+                    id,
+                    text: claim.text,
+                    speaker_id: claim.speaker_id,
+                    theme_ids,
+                }
+            })
+            .collect(),
+    };
+
+    // `transcription_key` is always `{prefix}/transcript.json` (see
+    // `transcribe_recording_inner` above), so the prefix for the report is
+    // recovered from it rather than re-fetching the recording row.
+    let prefix = req
+        .transcription_key
+        .strip_suffix("/transcript.json")
+        .unwrap_or(&req.transcription_key);
+
+    let report_bytes = serde_json::to_vec(&report)?;
+    bulk_storage_service
+        .upload_file(
+            &format!("{prefix}/report.json"),
+            report_bytes,
+            FileMetadata {
+                is_public: false,
+                content_type: "application/json".to_string(),
+            },
+        )
+        .await
+        .map_err(|e| WorkerServiceError::BulkStorageServiceError(e.to_string()))
+        .ok_or_record_failure(&req.job_id, &state.db)
+        .await?;
 
     job::complete(
         &state.db,
