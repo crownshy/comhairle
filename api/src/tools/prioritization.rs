@@ -28,7 +28,9 @@ use crate::models::{user_progress, workflow_step};
 use crate::routes::auth::{RequiredAdminUser, RequiredUser, is_user_admin};
 use crate::routes::translations::LocaleExtractor;
 use crate::schema_helpers::{example_localized_text, example_uuid};
-use crate::tools::{ToolConfig, ToolConfigSanitize, ToolImpl};
+use crate::tools::{
+    ToolConfig, ToolConfigSanitize, ToolExportContext, ToolImpl, ToolImportContext,
+};
 use crate::{ComhairleError, ComhairleState};
 
 mod public_report;
@@ -266,7 +268,11 @@ impl ToolImpl for PrioritizationTool {
         config.sanitize()
     }
 
-    async fn export_tool(_config: &Self::Config) -> Result<Self::ExportImport, ComhairleError> {
+    async fn export_tool(
+        _config: &Self::Config,
+        _context: &ToolExportContext,
+        _state: &Arc<ComhairleState>,
+    ) -> Result<Self::ExportImport, ComhairleError> {
         Err(ComhairleError::NotImplemented(
             "Not implemented for this tool".to_string(),
         ))
@@ -274,6 +280,7 @@ impl ToolImpl for PrioritizationTool {
 
     async fn import_tool(
         _config: &Self::ExportImport,
+        _context: &ToolImportContext,
         _state: &Arc<ComhairleState>,
     ) -> Result<Self::Config, ComhairleError> {
         Err(ComhairleError::NotImplemented(

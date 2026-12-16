@@ -38,6 +38,7 @@ use crate::models::polis_statement_translation::PolisStatementTranslation;
 use crate::models::wikipoll_conversation_summary::WikiPollConversationSummary;
 use crate::models::{self, polis_statement_aux};
 use crate::routes::auth::{RequiredAdminUser, RequiredUser};
+use crate::tools::{ToolExportContext, ToolImportContext};
 use crate::wiki_poll_service::polis_service::WikiPollReport;
 use crate::wiki_poll_service::{
     ModerationStatus, ReportScope, WikiPoll, WikiPollComment, WikiPollConfigUpdate, WikiPollLogin,
@@ -299,7 +300,11 @@ impl ToolImpl for PolisTool {
         Ok(())
     }
 
-    async fn export_tool(_config: &Self::Config) -> Result<Self::ExportImport, ComhairleError> {
+    async fn export_tool(
+        _config: &Self::Config,
+        _context: &ToolExportContext,
+        _state: &Arc<ComhairleState>,
+    ) -> Result<Self::ExportImport, ComhairleError> {
         Err(ComhairleError::NotImplemented(
             "Not implemented for this tool".to_string(),
         ))
@@ -307,6 +312,7 @@ impl ToolImpl for PolisTool {
 
     async fn import_tool(
         _config: &Self::ExportImport,
+        _context: &ToolImportContext,
         _state: &Arc<ComhairleState>,
     ) -> Result<Self::Config, ComhairleError> {
         Err(ComhairleError::NotImplemented(

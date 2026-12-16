@@ -37,7 +37,18 @@ use crate::routes::workflow_steps::dto::{
     WorkflowStepDto, WorkflowStepWithTranslationsDto,
 };
 use crate::routes::workflows::{SourcePathCtx, WorkflowPathCtx, WorkflowRouterContext};
-use crate::tools::ToolSetup;
+use crate::tools::{ToolExIm, ToolExportContext, ToolImportContext, ToolSetup};
+
+const MAX_EXPORTED_STEP_BYTES: usize = 500 * 1024 * 1024 - 64 * 1024;
+
+fn validate_export_size(size: usize) -> Result<(), ComhairleError> {
+    if size > MAX_EXPORTED_STEP_BYTES {
+        return Err(ComhairleError::BadRequest(
+            "Step export exceeds the import size limit".into(),
+        ));
+    }
+    Ok(())
+}
 
 #[derive(Deserialize, JsonSchema, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -400,7 +411,19 @@ async fn delete_workflow_step(
     Ok((StatusCode::OK, Json(workflow)))
 }
 
-/// Export a specific workflow to JSON
+async fn require_workflow_conversation(
+    db: &sqlx::PgPool,
+    workflow_id: Uuid,
+    conversation_id: Uuid,
+) -> Result<(), ComhairleError> {
+    let scope = workflow_step::translation_scope_for_workflow(db, workflow_id).await?;
+    if scope != TranslationScope::Conversation(conversation_id) {
+        return Err(ComhairleError::ResourceNotFound("Workflow".into()));
+    }
+    Ok(())
+}
+
+/// Export a workflow step to JSON
 #[instrument(err(Debug), skip(state))]
 async fn export_workflow_step(
     State(state): State<Arc<ComhairleState>>,
@@ -409,10 +432,11 @@ async fn export_workflow_step(
         event_id: _,
     }: SourcePathCtx,
     WorkflowStepPathCtx {
-        workflow_id: _,
+        workflow_id,
         workflow_step_id,
     }: WorkflowStepPathCtx,
 ) -> Result<Response, ComhairleError> {
+    require_workflow_conversation(&state.db, workflow_id, conversation_id).await?;
     let conversation = conversation::get_by_id(&state.db, &conversation_id).await?;
     let workflow_step = workflow_step::get_localised_by_id(
         &state.db,
@@ -420,11 +444,17 @@ async fn export_workflow_step(
         &conversation.primary_locale,
     )
     .await?;
+    if workflow_step.workflow_id != workflow_id {
+        return Err(ComhairleError::ResourceNotFound("Workflow Step".into()));
+    }
 
     let tool_config = workflow_step
         .tool_config
         .unwrap_or(workflow_step.preview_tool_config);
-    let tool_config_export = tool_config.export_tool().await?;
+    let tool_export_context = ToolExportContext { workflow_step_id };
+    let tool_config_export = tool_config
+        .export_tool(&tool_export_context, &state)
+        .await?;
 
     let content_disposition = HeaderValue::from_str(&format!(
         "attachment; filename=\"workflow-step-{}.json\"",
@@ -445,6 +475,7 @@ async fn export_workflow_step(
     };
 
     let bytes = serde_json::to_vec(&export_step)?;
+    validate_export_size(bytes.len())?;
     let response = Response::builder()
         .status(StatusCode::OK)
         .header(CONTENT_TYPE, "application/json")
@@ -454,10 +485,11 @@ async fn export_workflow_step(
     Ok(response)
 }
 
-/// Export a specific workflow to JSON
-#[instrument(err(Debug), skip(state))]
+/// Import a workflow step from JSON
+#[instrument(err(Debug), skip(state, form_data))]
 async fn import_workflow_step(
     State(state): State<Arc<ComhairleState>>,
+    RequiredUser(user): RequiredUser,
     SourcePathCtx {
         conversation_id,
         event_id: _,
@@ -476,35 +508,80 @@ async fn import_workflow_step(
     }
 
     let export: ExImWorkflowStep = serde_json::from_slice(&bytes)?;
+    drop(bytes);
 
+    require_workflow_conversation(&state.db, workflow_id, conversation_id).await?;
     let conversation = conversation::get_by_id(&state.db, &conversation_id).await?;
-    let existing_steps = workflow_step::list(&state.db, &workflow_id).await?;
-    let tool_config = export.preview_tool_config.import_tool(&state).await?;
+    if matches!(&export.preview_tool_config, ToolExIm::Learn(_))
+        && export.primary_locale != conversation.primary_locale
+    {
+        return Err(ComhairleError::BadRequest(format!(
+            "The Step's primary locale ({}) does not match the destination ({})",
+            export.primary_locale, conversation.primary_locale
+        )));
+    }
+    let mut transaction = state.db.begin().await?;
+    let result: Result<_, ComhairleError> = async {
+        let tool_import_context = ToolImportContext {
+            workflow_id,
+            user_id: user.id,
+        };
+        let tool_config = export
+            .preview_tool_config
+            .import_tool(&tool_import_context, &state)
+            .await?;
+        sqlx::query("SELECT id FROM workflow WHERE id = $1 FOR UPDATE")
+            .bind(workflow_id)
+            .fetch_one(&mut *transaction)
+            .await?;
+        let last_order: i32 = sqlx::query_scalar(
+            "SELECT COALESCE(MAX(step_order), 0) FROM workflow_step WHERE workflow_id = $1",
+        )
+        .bind(workflow_id)
+        .fetch_one(&mut *transaction)
+        .await?;
 
-    let new_step = CreateWorkflowStep {
-        name: export.name,
-        description: export.description,
-        tool_config,
-        step_order: existing_steps.len() as i32 + 1,
-        activation_rule: export.activation_rule,
-        is_offline: export.is_offline,
-        required: export.required,
-        can_revisit: Some(export.can_revisit),
-        request_user_share_permission: Some(export.request_user_share_permission),
-        data_protocol: export.data_protocol,
-    };
+        let new_step = CreateWorkflowStep {
+            name: export.name,
+            description: export.description,
+            tool_config,
+            step_order: last_order
+                .checked_add(1)
+                .ok_or_else(|| ComhairleError::BadRequest("Workflow has too many Steps".into()))?,
+            activation_rule: export.activation_rule,
+            is_offline: export.is_offline,
+            required: export.required,
+            can_revisit: Some(export.can_revisit),
+            request_user_share_permission: Some(export.request_user_share_permission),
+            data_protocol: export.data_protocol,
+        };
 
-    let workflow_step = workflow_step::create(
-        &state,
-        &new_step,
-        workflow_id,
-        &conversation.primary_locale,
-        conversation.is_live,
-        conversation.organization_id,
-    )
-    .await?;
+        let workflow_step = workflow_step::create_in_transaction(
+            &state,
+            &mut transaction,
+            &new_step,
+            workflow_id,
+            &conversation.primary_locale,
+            conversation.is_live,
+            conversation.organization_id,
+        )
+        .await?;
+        Ok(workflow_step)
+    }
+    .await;
 
-    Ok((StatusCode::CREATED, Json(workflow_step.into())))
+    match result {
+        Ok(step) => {
+            transaction.commit().await?;
+            Ok((StatusCode::CREATED, Json(step.into())))
+        }
+        Err(error) => {
+            if let Err(rollback_error) = transaction.rollback().await {
+                tracing::error!(%rollback_error, "Failed to roll back Step import");
+            }
+            Err(error)
+        }
+    }
 }
 
 pub fn router(ctx: WorkflowRouterContext) -> ApiRouter<Arc<ComhairleState>> {
@@ -583,7 +660,7 @@ Use query param withUserProgress=true to get the active user's progress status f
                 op.id(&format!("Export{ctx}WorkflowStep"))
                     .tag("Workflow step")
                     .summary("Export a workflow step to JSON")
-                    .description("Export a workflow step to JSON")
+                    .description("Export a workflow step to JSON. Learn exports contain primary-locale content and referenced Media Library files, and must fit within the import size limit.")
                     .security_requirement("JWT")
                     .response::<200, Json<ExImWorkflowStep>>()
             })
@@ -598,9 +675,7 @@ Use query param withUserProgress=true to get the active user's progress status f
                 op.tag("Workflow step")
                     .summary("Import a workflow step from exported JSON file")
                     .description(
-                        "This endpoint requires multipart/form-data.\
-                        Generated API clients may not support file uploads.\
-                        Use FormData and a raw HTTP request.",
+                        "This endpoint requires multipart/form-data. Generated API clients may not support file uploads; use FormData and a raw HTTP request. Learn imports require matching primary locales. Reusing media requires Conversation update access; creating missing Media Library files also requires system administrator access.",
                     )
                     .security_requirement("JWT")
                     .response::<201, Json<WorkflowStepDto>>()
@@ -622,18 +697,28 @@ mod tests {
     use axum::http::StatusCode;
     use serde_json::json;
     use sqlx::PgPool;
+    use uuid::Uuid;
 
+    use crate::bulk_storage_service::{MockBulkStorageService, UploadResult};
+    use crate::config::BulkStorageServiceConfig;
+    use crate::models::media::{self, CreateMedia, Media, MediaContentType};
     use crate::models::model_test_helpers::{
-        get_random_conversation_id, setup_default_app_and_session,
+        get_random_conversation_id, get_random_workflow_id, setup_default_app_and_session,
     };
     use crate::routes::events::dto::EventDto;
     use crate::routes::workflow_steps::dto::{LocalizedWorkflowStepDto, WorkflowStepDto};
     use crate::routes::workflows::dto::WorkflowDto;
     use crate::setup_server;
     use crate::test_helpers::{
-        UserSession, extract, learn_tool_config, polis_tool_config, test_state,
-        thinking_space_tool_config,
+        MultipartBodyBuilder, UserSession, extract, learn_tool_config, polis_tool_config,
+        test_config, test_state, thinking_space_tool_config,
     };
+
+    #[test]
+    fn export_size_reserves_multipart_overhead() {
+        assert!(super::validate_export_size(super::MAX_EXPORTED_STEP_BYTES).is_ok());
+        assert!(super::validate_export_size(super::MAX_EXPORTED_STEP_BYTES + 1).is_err());
+    }
 
     /// Sets the `COMHAIRLE_LOCALE` cookie on the session so subsequent
     /// requests resolve translations for `locale` instead of the default `en`.
@@ -642,6 +727,335 @@ mod tests {
             "COMHAIRLE_LOCALE".to_string(),
             format!("COMHAIRLE_LOCALE={locale}"),
         );
+    }
+
+    async fn create_learn_test_media(
+        pool: &PgPool,
+        owner_id: &Uuid,
+        file: &str,
+        content_type: MediaContentType,
+        store: &str,
+    ) -> Result<Media, crate::error::ComhairleError> {
+        media::create(
+            pool,
+            &CreateMedia {
+                store_name: store.to_owned(),
+                storage_key: file.to_owned(),
+                filename: file.to_owned(),
+                name: format!("Library {file}"),
+                alt: format!("Alt for {file}"),
+                size: 3,
+                content_type,
+            },
+            owner_id,
+        )
+        .await
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn learn_step_round_trips_primary_pages_and_media(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        use crate::models::translations::{self, TextFormat, TranslationScope};
+
+        let mut source_config = test_config()?;
+        source_config.bulk_storage_service = Some(BulkStorageServiceConfig {
+            store_name: "source".into(),
+        });
+        let mut source_storage = MockBulkStorageService::new();
+        source_storage
+            .expect_get_file()
+            .withf(|key| key == "picture.png")
+            .once()
+            .returning(|_| Box::pin(async { Ok(vec![1, 2, 3]) }));
+        source_storage
+            .expect_get_file()
+            .withf(|key| key == "clip.mp4")
+            .once()
+            .returning(|_| Box::pin(async { Ok(vec![4, 5, 6]) }));
+        let source_state = test_state()
+            .db(pool.clone())
+            .config(source_config)
+            .bulk_storage_service(Arc::new(source_storage))
+            .call()?;
+        let source_app = setup_server(Arc::new(source_state)).await?;
+        let mut session = UserSession::new_admin();
+        session.signup(&source_app).await?;
+        let owner_id = session.id.unwrap();
+        let source_conversation = get_random_conversation_id(&source_app, &mut session).await?;
+        let source_workflow =
+            get_random_workflow_id(&source_app, &mut session, &source_conversation).await?;
+        let image = create_learn_test_media(
+            &pool,
+            &owner_id,
+            "picture.png",
+            MediaContentType::Png,
+            "source",
+        )
+        .await?;
+        let video = create_learn_test_media(
+            &pool,
+            &owner_id,
+            "clip.mp4",
+            MediaContentType::Mp4,
+            "source",
+        )
+        .await?;
+        let first = json!({
+            "type": "doc",
+            "content": [
+                {"type": "blockquote", "content": [
+                    {"type": "image", "attrs": {"src": image.url(), "alt": "In-page alt", "width": 50}}
+                ]},
+                {"type": "image", "attrs": {"src": "https://example.test/linked.png"}},
+                {"type": "paragraph", "content": [{"type": "text", "text": image.url()}]},
+                {"type": "sourceDocument", "attrs": {"documentId": "source-document"}}
+            ]
+        });
+        let second = json!({
+            "type": "doc",
+            "content": [
+                {"type": "iframe", "attrs": {"src": video.url(), "title": "Legacy video"}},
+                {"type": "image", "attrs": {"src": image.url()}},
+                {"type": "sourceDocument", "attrs": {"documentId": "translated-document"}}
+            ]
+        });
+        let mut conn = pool.acquire().await?;
+        let text = translations::new_translation(
+            &mut conn,
+            TranslationScope::Conversation(source_conversation),
+            "en",
+            &second.to_string(),
+            TextFormat::Rich,
+        )
+        .await?;
+        drop(conn);
+        let (status, step, _) = session
+            .create_workflow_step(
+                &source_app,
+                &source_conversation.to_string(),
+                &source_workflow.to_string(),
+                json!({
+                    "name": "Learn step", "step_order": 1, "activation_rule": "manual",
+                    "description": "A portable lesson", "is_offline": false, "required": true,
+                    "tool_setup": {"type": "learn", "pages": [
+                        [
+                            {"lang": "fr", "type": "markdown", "content": "Not exported"},
+                            {"lang": "en", "type": "markdown", "content": first.to_string()}
+                        ],
+                        {"text_content_id": text.id},
+                        [{"lang": "en", "type": "markdown",
+                          "content": format!("![Picture]({})", image.url())}]
+                    ]}
+                }),
+            )
+            .await?;
+        assert_eq!(status, StatusCode::CREATED, "{step}");
+        let original: WorkflowStepDto = serde_json::from_value(step)?;
+        set_locale(&mut session, "fr");
+        let export_url = format!(
+            "/conversation/{source_conversation}/workflow/{source_workflow}/workflow_step/{}/export",
+            original.id
+        );
+        let (status, export, _) = session.get(&source_app, &export_url).await?;
+        assert_eq!(status, StatusCode::OK, "{export}");
+        assert_eq!(export["primary_locale"], "en");
+        let tool = &export["preview_tool_config"];
+        let mut exported_first = first.clone();
+        exported_first["content"].as_array_mut().unwrap().pop();
+        let mut exported_second = second.clone();
+        exported_second["content"].as_array_mut().unwrap().pop();
+        assert_eq!(
+            tool["pages"],
+            json!([
+                exported_first.to_string(),
+                exported_second.to_string(),
+                format!("![Picture]({})", image.url())
+            ])
+        );
+        let original_step = crate::models::workflow_step::get_by_id(&pool, &original.id).await?;
+        let original_pages = serde_json::to_value(original_step.preview_tool_config)?;
+        assert_eq!(original_pages["pages"][0][1]["content"], first.to_string());
+        let original_translation =
+            translations::get_text_content_with_translations(&pool, vec![text.id]).await?;
+        assert_eq!(
+            original_translation[&text.id].text_translations[0].content,
+            second.to_string()
+        );
+        assert_eq!(tool["media"].as_object().unwrap().len(), 2);
+        assert_eq!(tool["media"][image.url()]["data"], "AQID");
+        assert_eq!(tool["media"][video.url()]["data"], "BAUG");
+
+        let mut target_config = test_config()?;
+        target_config.bulk_storage_service = Some(BulkStorageServiceConfig {
+            store_name: "target".into(),
+        });
+        let mut target_storage = MockBulkStorageService::new();
+        target_storage
+            .expect_get_file()
+            .withf(|key| key == "renamed.png")
+            .times(2)
+            .returning(|_| Box::pin(async { Ok(vec![1, 2, 3]) }));
+        target_storage
+            .expect_get_file()
+            .withf(|key| key == "clip.mp4")
+            .times(2)
+            .returning(|_| Box::pin(async { Ok(vec![6, 5, 4]) }));
+        target_storage
+            .expect_upload_file()
+            .withf(|key, data, metadata| {
+                key.ends_with(".mp4")
+                    && data == &[4, 5, 6]
+                    && metadata.content_type == "video/mp4"
+                    && metadata.is_public
+            })
+            .times(2)
+            .returning(|_, _, _| Box::pin(async { Ok(UploadResult { url: String::new() }) }));
+        target_storage
+            .expect_delete_file()
+            .withf(|key| key.starts_with("imported-media/"))
+            .once()
+            .returning(|_| Box::pin(async { Ok(()) }));
+        let target_state = test_state()
+            .db(pool.clone())
+            .config(target_config)
+            .bulk_storage_service(Arc::new(target_storage))
+            .call()?;
+        let target_app = setup_server(Arc::new(target_state)).await?;
+        let (_, target, _) = session
+            .create_conversation(
+                &target_app,
+                json!({
+                    "title": "Destination", "short_description": "", "description": "",
+                    "image_url": "https://example.test/cover.png", "tags": [],
+                    "is_public": true, "is_live": false, "is_invite_only": false,
+                    "primary_locale": "en", "supported_languages": ["fr", "en"]
+                }),
+            )
+            .await?;
+        let target_conversation: Uuid = extract("id", &target);
+        let target_workflow =
+            get_random_workflow_id(&target_app, &mut session, &target_conversation).await?;
+        let matching = create_learn_test_media(
+            &pool,
+            &owner_id,
+            "renamed.png",
+            MediaContentType::Png,
+            "target",
+        )
+        .await?;
+        sqlx::query("UPDATE media SET size = 99 WHERE id = $1")
+            .bind(matching.id)
+            .execute(&pool)
+            .await?;
+        let different = create_learn_test_media(
+            &pool,
+            &owner_id,
+            "clip.mp4",
+            MediaContentType::Mp4,
+            "target",
+        )
+        .await?;
+        // A different MIME type of the same size must not be a checksum candidate.
+        create_learn_test_media(
+            &pool,
+            &owner_id,
+            "wrong-type.webm",
+            MediaContentType::Webm,
+            "target",
+        )
+        .await?;
+
+        let import_url = format!(
+            "/conversation/{target_conversation}/workflow/{target_workflow}/workflow_step/import"
+        );
+        let boundary = "import-boundary";
+        let multipart = |file: &serde_json::Value| {
+            MultipartBodyBuilder::new(boundary.to_string())
+                .add_file("step.json", Some("application/json"), &file.to_string())
+                .build()
+                .into()
+        };
+        let mut wrong_locale = export.clone();
+        wrong_locale["primary_locale"] = json!("fr");
+        let (status, error, _) = session
+            .post_multipart(&target_app, &import_url, boundary, multipart(&wrong_locale))
+            .await?;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+
+        let mut corrupted = export.clone();
+        corrupted["preview_tool_config"]["media"][image.url()]["data"] = json!("AAAA");
+        let (status, error, _) = session
+            .post_multipart(&target_app, &import_url, boundary, multipart(&corrupted))
+            .await?;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+        assert!(
+            crate::models::workflow_step::list(&pool, &target_workflow)
+                .await?
+                .is_empty()
+        );
+
+        sqlx::query(
+            "ALTER TABLE workflow_step ADD CONSTRAINT fail_import_test CHECK (false) NOT VALID",
+        )
+        .execute(&pool)
+        .await?;
+        let (status, error, _) = session
+            .post_multipart(&target_app, &import_url, boundary, multipart(&export))
+            .await?;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{error}");
+        sqlx::query("ALTER TABLE workflow_step DROP CONSTRAINT fail_import_test")
+            .execute(&pool)
+            .await?;
+        let stored: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM media WHERE store_name = 'target'")
+                .fetch_one(&pool)
+                .await?;
+        assert_eq!(stored, 3, "failed import must roll back its media row");
+
+        let (status, imported, _) = session
+            .post_multipart(&target_app, &import_url, boundary, multipart(&export))
+            .await?;
+        assert_eq!(status, StatusCode::CREATED, "{imported}");
+        let imported: WorkflowStepDto = serde_json::from_value(imported)?;
+        assert_ne!(original.id, imported.id);
+        let persisted = crate::models::workflow_step::get_by_id(&pool, &imported.id).await?;
+        let pages = serde_json::to_value(persisted.preview_tool_config)?["pages"].clone();
+        assert_eq!(pages.as_array().unwrap().len(), 3);
+        for page in pages.as_array().unwrap() {
+            assert_eq!(page.as_array().unwrap().len(), 1);
+            assert_eq!(page[0]["lang"], "en");
+        }
+        let actual_first: serde_json::Value =
+            serde_json::from_str(pages[0][0]["content"].as_str().unwrap())?;
+        let actual_second: serde_json::Value =
+            serde_json::from_str(pages[1][0]["content"].as_str().unwrap())?;
+        let mut expected_first = exported_first;
+        expected_first["content"][0]["content"][0]["attrs"]["src"] = json!(matching.url());
+        assert_eq!(actual_first, expected_first);
+        let new_video_url = actual_second["content"][0]["attrs"]["src"]
+            .as_str()
+            .unwrap();
+        assert_ne!(new_video_url, different.url());
+        let key = new_video_url
+            .strip_prefix("https://target.s3.amazonaws.com/")
+            .unwrap();
+        let new_video = media::find_by_storage_key(&pool, "target", key)
+            .await?
+            .unwrap();
+        assert_eq!(new_video.owner_id, owner_id);
+        assert_eq!(new_video.name, video.name);
+        assert_eq!(new_video.alt, video.alt);
+        assert_eq!(new_video.content_type, MediaContentType::Mp4);
+        let mut expected_second = exported_second;
+        expected_second["content"][0]["attrs"]["src"] = json!(new_video.url());
+        expected_second["content"][1]["attrs"]["src"] = json!(matching.url());
+        assert_eq!(actual_second, expected_second);
+        assert_eq!(
+            pages[2][0]["content"],
+            format!("![Picture]({})", matching.url())
+        );
+        Ok(())
     }
 
     #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]

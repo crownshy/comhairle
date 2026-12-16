@@ -67,6 +67,31 @@ impl Media {
             self.store_name, self.storage_key
         )
     }
+
+    pub fn storage_location(url: &str) -> Option<(String, String)> {
+        let url = reqwest::Url::parse(url).ok()?;
+        if url.scheme() != "https" || url.port().is_some() {
+            return None;
+        }
+        let host = url.host_str()?;
+        let path = url.path().strip_prefix('/')?;
+        let (store, key) = if let Some((store, region)) = host.split_once(".s3.") {
+            if region != "amazonaws.com" && !region.ends_with(".amazonaws.com") {
+                return None;
+            }
+            (store, path)
+        } else if host == "s3.amazonaws.com"
+            || (host.starts_with("s3.") && host.ends_with(".amazonaws.com"))
+        {
+            path.split_once('/')?
+        } else {
+            return None;
+        };
+        Some((
+            store.to_owned(),
+            urlencoding::decode(key).ok()?.into_owned(),
+        ))
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize, PartialEq, sqlx::Type, Clone, JsonSchema)]
@@ -319,8 +344,8 @@ impl CreateMedia {
 /// Returns a `Result` containing the created `Media` record if successful or a
 /// `ComhairleError` if the query fails.
 #[instrument(err(Debug), skip(db))]
-pub async fn create(
-    db: &PgPool,
+pub async fn create<'connection>(
+    db: impl sqlx::Executor<'connection, Database = sqlx::Postgres>,
     create_media: &CreateMedia,
     user_id: &Uuid,
 ) -> Result<Media, ComhairleError> {
@@ -368,6 +393,39 @@ pub async fn get_by_id(db: &PgPool, id: &Uuid) -> Result<Media, ComhairleError> 
         .resolve_db_err("Media")?;
 
     Ok(media)
+}
+
+pub async fn find_by_storage_key(
+    db: &PgPool,
+    store_name: &str,
+    storage_key: &str,
+) -> Result<Option<Media>, ComhairleError> {
+    let (sql, values) = Query::select()
+        .columns(DEFAULT_COLUMNS)
+        .from(MediaIden::Table)
+        .and_where(Expr::col(MediaIden::StoreName).eq(store_name))
+        .and_where(Expr::col(MediaIden::StorageKey).eq(storage_key))
+        .order_by(MediaIden::CreatedAt, sea_query::Order::Desc)
+        .limit(1)
+        .build_sqlx(PostgresQueryBuilder);
+
+    Ok(sqlx::query_as_with(&sql, values).fetch_optional(db).await?)
+}
+
+/// Finds candidates to check for identical file bytes.
+pub async fn list_checksum_candidates(
+    db: &mut sqlx::PgConnection,
+    store_name: &str,
+    content_type: &MediaContentType,
+) -> Result<Vec<Media>, ComhairleError> {
+    let (sql, values) = Query::select()
+        .columns(DEFAULT_COLUMNS)
+        .from(MediaIden::Table)
+        .and_where(Expr::col(MediaIden::StoreName).eq(store_name))
+        .and_where(Expr::col(MediaIden::ContentType).eq(content_type.clone()))
+        .build_sqlx(PostgresQueryBuilder);
+
+    Ok(sqlx::query_as_with(&sql, values).fetch_all(db).await?)
 }
 
 #[derive(Serialize, Deserialize, Debug, JsonSchema, Default)]
@@ -542,6 +600,32 @@ mod tests {
     use crate::models::model_test_helpers::setup_default_app_and_session;
     use crate::models::users;
     use crate::test_helpers::TEST_PASSWORD;
+
+    #[test]
+    fn resolves_s3_media_url_variants() {
+        for url in [
+            "https://bucket.s3.amazonaws.com/images/a%20b.png",
+            "https://bucket.s3.eu-west-1.amazonaws.com/images/a%20b.png?versionId=1",
+            "https://s3.eu-west-1.amazonaws.com/bucket/images/a%20b.png",
+        ] {
+            assert_eq!(
+                Media::storage_location(url),
+                Some(("bucket".to_owned(), "images/a b.png".to_owned()))
+            );
+        }
+        assert_eq!(
+            Media::storage_location("https://example.com/image.png"),
+            None
+        );
+        assert_eq!(
+            Media::storage_location("http://bucket.s3.amazonaws.com/key"),
+            None
+        );
+        assert_eq!(
+            Media::storage_location("https://bucket.s3.evilamazonaws.com/key"),
+            None
+        );
+    }
 
     #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
     async fn should_create_media_record(pool: PgPool) -> Result<(), Box<dyn Error>> {

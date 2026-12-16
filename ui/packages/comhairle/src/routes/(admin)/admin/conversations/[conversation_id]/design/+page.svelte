@@ -31,7 +31,7 @@
 	import { getAddStepDialogContext } from './context';
 	import { key } from '$lib/utils/invalidationKey';
 	import { DEFAULT_LOCALE } from '$lib/utils/constants';
-	import { tryCatchAsync } from '$lib/utils/errorHandling';
+	import { tryCatchAsync, tryFetch } from '$lib/utils/errorHandling';
 	import { permissions } from '$lib/permissions.svelte';
 	import ErrorMessage from '$lib/components/ErrorMessage.svelte';
 	import { useTour } from '$lib/tours/useTour.svelte';
@@ -354,36 +354,31 @@
 	let importing = $state(false);
 
 	async function importWorkflowStep(file: File) {
+		if (importing) return;
 		importing = true;
 		const formData = new FormData();
 		formData.append('file', file);
 
-		const response = await tryCatchAsync(() =>
-			fetch(
-				`/api/conversation/${conversation.id}/workflow/${workflow.id}/workflow_step/import`,
-				{
-					method: 'POST',
-					credentials: 'include',
-					body: formData,
-					headers: {
-						enctype: 'multipart/form-data'
-					}
-				}
-			)
+		const response = await tryFetch(
+			`/api/conversation/${conversation.id}/workflow/${workflow.id}/workflow_step/import`,
+			{ method: 'POST', body: formData }
 		);
 
 		if (response.err !== null) {
-			console.error(response.err);
 			importing = false;
 			return notifications.send({
 				priority: 'ERROR',
-				message: 'Something went wrong importing step from JSON file'
+				message: response.err.message
 			});
 		}
 
-		await invalidate(key('admin/conversation/workflow'));
 		importing = false;
 		openImportModal = false;
+		importFile = null;
+		const refreshed = await tryCatchAsync(() => invalidate(key('admin/conversation/workflow')));
+		if (refreshed.err !== null) {
+			notifications.send({ priority: 'ERROR', message: 'Step imported, but refresh failed' });
+		}
 	}
 </script>
 
@@ -591,7 +586,7 @@
 													>
 														<Pencil class="size-4" /> Rename
 													</DropdownMenu.Item>
-													{#if type === 'heyform'}
+													{#if type === 'heyform' || type === 'learn'}
 														<DropdownMenu.Item>
 															<!-- eslint-disable svelte/no-navigation-without-resolve -- toolInfoUrl returns a resolved path -->
 															<a
@@ -678,15 +673,28 @@
 	onConfirm={(template) => chooseTemplate({ kind: 'template', template })}
 />
 
-<Dialog.Root open={openImportModal} onOpenChange={() => (openImportModal = !openImportModal)}>
+<Dialog.Root
+	open={openImportModal}
+	onOpenChange={(open) => {
+		if (importing) return;
+		openImportModal = open;
+		if (!open) importFile = null;
+	}}
+>
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>Select a file to import from</Dialog.Title>
 		</Dialog.Header>
-		<FileInput name="import_files" accept=".json" onfile={(file) => (importFile = file)} />
+		<FileInput
+			name="import_files"
+			accept=".json"
+			disabled={importing}
+			onfile={(file) => (importFile = file)}
+			oninvalidfile={() => (importFile = null)}
+		/>
 		<Dialog.Footer class="gap-2 sm:gap-2">
 			<Button
-				disabled={!importFile}
+				disabled={!importFile || importing}
 				onclick={() => importFile && importWorkflowStep(importFile)}
 				>{#if importing}<Spinner />{:else}Import{/if}</Button
 			>

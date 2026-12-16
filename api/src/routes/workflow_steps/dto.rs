@@ -254,6 +254,10 @@ impl LocalizedWorkflowStepWithProgress {
 ///
 /// IDs, credentials and anything recreated on import (such as `step_order`) are left
 /// out. Translatable fields hold the text for `primary_locale` only.
+/// Learn pages include referenced Media Library files as base64 with SHA-256
+/// checksums. Other embeds and links are retained as URLs. The source and destination
+/// primary locales must match for Learn imports. Matching local media is reused;
+/// creating missing media requires Media Library upload permission.
 #[derive(Serialize, Deserialize, JsonSchema, Debug)]
 pub struct ExImWorkflowStep {
     pub primary_locale: String,

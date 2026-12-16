@@ -33,6 +33,7 @@ use crate::models::translations::{
 use crate::models::workflow_step;
 use crate::routes::auth::{RequiredAdminUser, RequiredUser};
 use crate::routes::translations::LocaleExtractor;
+use crate::tools::{ToolExportContext, ToolImportContext};
 use crate::{ComhairleError, ComhairleState, sensemakar_service};
 
 /// Mirrors MAX_SUMMARY_WORDS in
@@ -188,7 +189,11 @@ impl ToolImpl for ThinkingSpaceTool {
         Ok(())
     }
 
-    async fn export_tool(_config: &Self::Config) -> Result<Self::ExportImport, ComhairleError> {
+    async fn export_tool(
+        _config: &Self::Config,
+        _context: &ToolExportContext,
+        _state: &Arc<ComhairleState>,
+    ) -> Result<Self::ExportImport, ComhairleError> {
         Err(ComhairleError::NotImplemented(
             "Not implemented for this tool".to_string(),
         ))
@@ -196,6 +201,7 @@ impl ToolImpl for ThinkingSpaceTool {
 
     async fn import_tool(
         _config: &Self::ExportImport,
+        _context: &ToolImportContext,
         _state: &Arc<ComhairleState>,
     ) -> Result<Self::Config, ComhairleError> {
         Err(ComhairleError::NotImplemented(

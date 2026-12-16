@@ -27,6 +27,7 @@ use crate::middleware::permissions::{PermissionRequirement, authorize as permiss
 use crate::models::permissions::ConversationResource;
 use crate::models::permissions::conversation::Action;
 use crate::routes::auth::RequiredAdminUser;
+use crate::tools::{ToolExportContext, ToolImportContext};
 use crate::{ComhairleState, models};
 
 mod public_report;
@@ -313,7 +314,11 @@ impl ToolImpl for HeyFormTool {
         Ok(())
     }
 
-    async fn export_tool(config: &Self::Config) -> Result<Self::ExportImport, ComhairleError> {
+    async fn export_tool(
+        config: &Self::Config,
+        _context: &ToolExportContext,
+        _state: &Arc<ComhairleState>,
+    ) -> Result<Self::ExportImport, ComhairleError> {
         let form = fetch_form(config).await?;
 
         Ok(Self::ExportImport {
@@ -324,6 +329,7 @@ impl ToolImpl for HeyFormTool {
 
     async fn import_tool(
         config: &Self::ExportImport,
+        _context: &ToolImportContext,
         state: &Arc<ComhairleState>,
     ) -> Result<Self::Config, ComhairleError> {
         create_form(

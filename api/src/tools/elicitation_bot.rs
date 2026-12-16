@@ -20,7 +20,7 @@ use crate::error::ComhairleError;
 use crate::models::bot_service_user_session::{self, BotServiceSessionContext};
 use crate::models::workflow_step;
 use crate::routes::auth::RequiredUser;
-use crate::tools::ToolConfig;
+use crate::tools::{ToolConfig, ToolExportContext, ToolImportContext};
 
 #[derive(Clone, Deserialize, Serialize, Debug, JsonSchema, PartialEq)]
 pub struct ElicitationBotToolConfig {
@@ -122,7 +122,11 @@ impl ToolImpl for ElicitationBotTool {
         Ok(())
     }
 
-    async fn export_tool(_config: &Self::Config) -> Result<Self::ExportImport, ComhairleError> {
+    async fn export_tool(
+        _config: &Self::Config,
+        _context: &ToolExportContext,
+        _state: &Arc<ComhairleState>,
+    ) -> Result<Self::ExportImport, ComhairleError> {
         Err(ComhairleError::NotImplemented(
             "Not implemented for this tool".to_string(),
         ))
@@ -130,6 +134,7 @@ impl ToolImpl for ElicitationBotTool {
 
     async fn import_tool(
         _config: &Self::ExportImport,
+        _context: &ToolImportContext,
         _state: &Arc<ComhairleState>,
     ) -> Result<Self::Config, ComhairleError> {
         Err(ComhairleError::NotImplemented(

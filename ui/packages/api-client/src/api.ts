@@ -2963,6 +2963,32 @@ export const PartialWorkflowStep = z
   .partial()
   .passthrough();
 export type PartialWorkflowStep = z.infer<typeof PartialWorkflowStep>;
+export const MediaContentType = z.enum([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "video/mp4",
+  "video/mpeg",
+  "video/webm",
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/webm",
+  "audio/wav",
+  "audio/ogg",
+]);
+export type MediaContentType = z.infer<typeof MediaContentType>;
+export const LearnMediaExIm = z
+  .object({
+    alt: z.string(),
+    content_type: MediaContentType,
+    data: z.string(),
+    filename: z.string(),
+    name: z.string(),
+    sha256: z.string(),
+  })
+  .passthrough();
+export type LearnMediaExIm = z.infer<typeof LearnMediaExIm>;
 export const ToolExIm = z.union([
   z.object({ type: z.literal("polis") }).passthrough(),
   z
@@ -2972,7 +2998,13 @@ export const ToolExIm = z.union([
       type: z.literal("heyform"),
     })
     .passthrough(),
-  z.object({ type: z.literal("learn") }).passthrough(),
+  z
+    .object({
+      media: z.record(LearnMediaExIm),
+      pages: z.array(z.string()),
+      type: z.literal("learn"),
+    })
+    .passthrough(),
   z.object({ type: z.literal("stories") }).passthrough(),
   z.object({ type: z.literal("elicitationbot") }).passthrough(),
   z.object({ type: z.literal("prioritization") }).passthrough(),
@@ -4066,21 +4098,6 @@ export const PartialRegionArea = z
   .partial()
   .passthrough();
 export type PartialRegionArea = z.infer<typeof PartialRegionArea>;
-export const MediaContentType = z.enum([
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-  "video/mp4",
-  "video/mpeg",
-  "video/webm",
-  "audio/mpeg",
-  "audio/mp4",
-  "audio/webm",
-  "audio/wav",
-  "audio/ogg",
-]);
-export type MediaContentType = z.infer<typeof MediaContentType>;
 export const content_type = z.union([MediaContentType, z.null()]).optional();
 export type content_type = z.infer<typeof content_type>;
 export const MediaDto = z
@@ -4662,6 +4679,8 @@ export const schemas: Record<string, z.ZodType<any>> = {
   CreateWorkflowStepRequest,
   WorkflowStepDto,
   PartialWorkflowStep,
+  MediaContentType,
+  LearnMediaExIm,
   ToolExIm,
   ExImWorkflowStep,
   CreateThemeCollection,
@@ -4799,7 +4818,6 @@ export const schemas: Record<string, z.ZodType<any>> = {
   CreateRegionArea,
   ImportRegionAreasRequest,
   PartialRegionArea,
-  MediaContentType,
   content_type,
   MediaDto,
   PaginatedResults_for_MediaDto,

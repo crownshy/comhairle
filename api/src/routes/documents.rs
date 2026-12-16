@@ -304,10 +304,11 @@ async fn get_knowledge_base_id(
 /// JSON (`is_rich = true`) which the frontend renders through the normal rich-text
 /// renderer (and converts to a PDF at sync time); legacy pages carry inline markdown
 /// (`is_rich = false`). Returns `None` when the page has no text for this locale.
-async fn resolve_page_raw(
+pub(crate) async fn resolve_page_raw(
     db: &sqlx::PgPool,
     entry: &LearnPageEntry,
     locale: &str,
+    fallback: bool,
 ) -> Result<Option<LearnContentPage>, ComhairleError> {
     match entry {
         LearnPageEntry::TextContent(page) => {
@@ -323,7 +324,7 @@ async fn resolve_page_raw(
         LearnPageEntry::Legacy(localized_pages) => Ok(localized_pages
             .iter()
             .find(|page| page.lang == locale)
-            .or_else(|| localized_pages.first())
+            .or_else(|| fallback.then(|| localized_pages.first()).flatten())
             .map(|page| match &page.content {
                 PageContent::Markdown(markdown) => LearnContentPage {
                     content: markdown.clone(),
@@ -432,7 +433,7 @@ async fn sync_learning_content(
 #[derive(Serialize, JsonSchema, Debug)]
 pub struct LearnContentPage {
     /// Raw page content: TipTap ProseMirror JSON when `is_rich`, else plain markdown.
-    content: String,
+    pub(crate) content: String,
     is_rich: bool,
 }
 
@@ -484,7 +485,7 @@ async fn learn_content(
 
             let mut pages: Vec<LearnContentPage> = Vec::new();
             for entry in &config.pages {
-                if let Some(page) = resolve_page_raw(&state.db, entry, locale).await?
+                if let Some(page) = resolve_page_raw(&state.db, entry, locale, true).await?
                     && !page.content.trim().is_empty()
                 {
                     pages.push(page);

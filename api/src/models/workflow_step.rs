@@ -717,6 +717,12 @@ pub async fn create_in_transaction(
 ) -> Result<WorkflowStep, ComhairleError> {
     let translation_scope = translation_scope_for_workflow(&state.db, workflow_id).await?;
 
+    // Lock the workflow row in the transaction to prevent concurrent modifications while creating a new workflow step.
+    sqlx::query("SELECT id FROM workflow WHERE id = $1 FOR UPDATE")
+        .bind(workflow_id)
+        .fetch_one(&mut **transaction)
+        .await?;
+
     // Generate Translations
     let name_translation = new_translation(
         transaction,

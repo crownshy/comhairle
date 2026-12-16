@@ -32,6 +32,7 @@ use crate::models::users::User;
 use crate::models::{conversation, user_group, workflow, workflow_step};
 use crate::routes::auth::RequiredUser;
 use crate::routes::translations::LocaleExtractor;
+use crate::tools::{ToolExportContext, ToolImportContext};
 
 /// Which version of a demographic question or form a step asks.
 #[derive(Clone, Copy, Deserialize, Serialize, Debug, JsonSchema, PartialEq, Eq)]
@@ -117,7 +118,11 @@ impl ToolImpl for DemographicQuestionTool {
     fn sanitize(config: Self::Config) -> Self::Config {
         config.sanitize()
     }
-    async fn export_tool(_config: &Self::Config) -> Result<Self::ExportImport, ComhairleError> {
+    async fn export_tool(
+        _config: &Self::Config,
+        _context: &ToolExportContext,
+        _state: &Arc<ComhairleState>,
+    ) -> Result<Self::ExportImport, ComhairleError> {
         Err(ComhairleError::NotImplemented(
             "Not implemented for this tool".to_string(),
         ))
@@ -125,6 +130,7 @@ impl ToolImpl for DemographicQuestionTool {
 
     async fn import_tool(
         _config: &Self::ExportImport,
+        _context: &ToolImportContext,
         _state: &Arc<ComhairleState>,
     ) -> Result<Self::Config, ComhairleError> {
         Err(ComhairleError::NotImplemented(
@@ -365,7 +371,11 @@ impl ToolImpl for DemographicFormTool {
         config.sanitize()
     }
 
-    async fn export_tool(_config: &Self::Config) -> Result<Self::ExportImport, ComhairleError> {
+    async fn export_tool(
+        _config: &Self::Config,
+        _context: &ToolExportContext,
+        _state: &Arc<ComhairleState>,
+    ) -> Result<Self::ExportImport, ComhairleError> {
         Err(ComhairleError::NotImplemented(
             "Not implemented for this tool".to_string(),
         ))
@@ -373,6 +383,7 @@ impl ToolImpl for DemographicFormTool {
 
     async fn import_tool(
         _config: &Self::ExportImport,
+        _context: &ToolImportContext,
         _state: &Arc<ComhairleState>,
     ) -> Result<Self::Config, ComhairleError> {
         Err(ComhairleError::NotImplemented(

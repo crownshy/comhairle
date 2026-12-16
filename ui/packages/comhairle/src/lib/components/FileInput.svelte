@@ -7,6 +7,7 @@
 	interface Props extends FileAttr {
 		disabled?: boolean;
 		onfile?: (file: File) => Promise<unknown> | unknown;
+		oninvalidfile?: () => void;
 		multiple?: boolean;
 		class?: string;
 	}
@@ -15,6 +16,7 @@
 		name,
 		disabled = false,
 		onfile,
+		oninvalidfile,
 		required,
 		accept,
 		maxSize,
@@ -72,6 +74,7 @@
 		status = message ? 'error' : 'idle';
 		input?.setCustomValidity(message);
 		errorMessage = message;
+		if (message) oninvalidfile?.();
 	}
 
 	export function clear() {
