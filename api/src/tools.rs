@@ -162,6 +162,21 @@ pub enum ToolConfig {
 }
 
 impl ToolConfig {
+    /// The serde `type` tag, for responses that name the tool without exposing its config.
+    pub fn tool_type(&self) -> &'static str {
+        match self {
+            ToolConfig::Polis(_) => "polis",
+            ToolConfig::Learn(_) => "learn",
+            ToolConfig::HeyForm(_) => "heyform",
+            ToolConfig::Stories(_) => "stories",
+            ToolConfig::ElicitationBot(_) => "elicitationbot",
+            ToolConfig::Prioritization(_) => "prioritization",
+            ToolConfig::ThinkingSpace(_) => "thinkingspace",
+            ToolConfig::DemographicQuestion(_) => "demographicquestion",
+            ToolConfig::DemographicForm(_) => "demographicform",
+        }
+    }
+
     /// The moderation policy the step points at. Only Polis moderates statements today.
     pub fn moderation_policy_id(&self) -> Option<Uuid> {
         match self {

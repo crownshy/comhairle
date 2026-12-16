@@ -13,6 +13,7 @@ use crate::models::workflow_step::{
     WorkflowStepTranslations, WorkflowStepWithTranslations,
 };
 use crate::schema_helpers::{example_localized_text, example_uuid};
+use crate::tools::polis::PolisToolConfig;
 use crate::tools::{LocalizedToolConfig, ToolConfig, ToolConfigWithTranslations, ToolExIm};
 
 /// Data transfer object (public API representation) for a WorkflowStep.
@@ -86,6 +87,72 @@ pub struct LocalizedWorkflowStepDto {
     pub preview_tool_config: LocalizedToolConfig,
     pub request_user_share_permission: bool,
     pub data_protocol: Option<String>,
+}
+
+/// A workflow step as anyone may see it on a live conversation, before joining.
+///
+/// Built field by field from an allow-list, so a field added to the step or its tool config
+/// stays private until someone adds it here. Tool details come only from the live
+/// `tool_config`: the preview config names the draft poll, which must not leak before launch.
+#[derive(Serialize, Deserialize, JsonSchema, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicWorkflowStepDto {
+    #[schemars(example = "example_uuid")]
+    pub id: Uuid,
+    #[schemars(example = "example_uuid")]
+    pub workflow_id: Uuid,
+    #[schemars(example = "example_localized_text")]
+    pub name: String,
+    pub step_order: i32,
+    #[schemars(example = "example_localized_text")]
+    pub description: String,
+    pub required: bool,
+    /// The tool's `type` tag, e.g. `polis`.
+    pub tool_type: String,
+    /// Set for a launched Polis step. Polis serves the poll's statements anonymously, so
+    /// these ids are not secret.
+    pub polis: Option<PublicPolisStepDto>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicPolisStepDto {
+    pub poll_id: String,
+    pub server_url: String,
+    pub topic: Option<String>,
+    pub description: Option<String>,
+    pub is_active: Option<bool>,
+}
+
+impl From<&PolisToolConfig> for PublicPolisStepDto {
+    fn from(config: &PolisToolConfig) -> Self {
+        Self {
+            poll_id: config.poll_id.clone(),
+            server_url: config.server_url.clone(),
+            topic: config.topic.clone(),
+            description: config.description.clone(),
+            is_active: config.is_active,
+        }
+    }
+}
+
+impl From<LocalizedWorkflowStep> for PublicWorkflowStepDto {
+    fn from(step: LocalizedWorkflowStep) -> Self {
+        let polis = match &step.tool_config {
+            Some(ToolConfig::Polis(config)) => Some(config.into()),
+            _ => None,
+        };
+        Self {
+            id: step.id,
+            workflow_id: step.workflow_id,
+            name: step.name,
+            step_order: step.step_order,
+            description: step.description,
+            required: step.required,
+            tool_type: step.preview_tool_config.tool_type().to_string(),
+            polis,
+        }
+    }
 }
 
 /// Data transfer object (public API representation) for a LocalizedWorkflowStepWithProgress.
