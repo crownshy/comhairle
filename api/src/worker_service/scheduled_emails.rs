@@ -8,12 +8,13 @@ use uuid::Uuid;
 use super::error::{RecordWorkerError, Result, WorkerServiceError};
 use crate::ComhairleState;
 use crate::models::job::{self, CreateJob};
-use crate::models::scheduled_email::{ScheduledEmail, list_upcoming_scheduled_emails};
+use crate::models::scheduled_email::{self, EmailStatus, list_upcoming_scheduled_emails};
+use crate::worker_service::log_and_complete;
 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct SendScheduledEmailJob {
     pub job_id: Uuid,
-    pub scheduled_email: ScheduledEmail,
+    pub scheduled_email_id: Uuid,
 }
 
 pub async fn send_scheduled_email(
@@ -21,23 +22,42 @@ pub async fn send_scheduled_email(
     state: Data<Arc<ComhairleState>>,
 ) -> Result<()> {
     info!(
-        scheduled_email_id = %req.scheduled_email.id,
+        scheduled_email_id = %req.scheduled_email_id,
         job_id = %req.job_id,
         "Sending scheduled email to recipient"
     );
 
-    let outcome = req
-        .scheduled_email
-        .clone()
-        .email_config
-        .template
-        .mailer_send(&req.scheduled_email.user_email, &state)
+    let scheduled_email = scheduled_email::get_by_id(&state.db, req.scheduled_email_id)
         .await
         .map_err(|e| WorkerServiceError::MailerError(e.to_string()))
         .ok_or_record_failure(&req.job_id, &state.db)
         .await?;
 
-    req.scheduled_email
+    if scheduled_email.status != EmailStatus::Pending {
+        log_and_complete(
+            req.job_id,
+            &state.db,
+            &format!(
+                "Scheduled email no longer pending: {}",
+                req.scheduled_email_id
+            ),
+        )
+        .await?;
+
+        return Ok(());
+    }
+
+    let outcome = scheduled_email
+        .clone()
+        .email_config
+        .template
+        .mailer_send(&scheduled_email.user_email, &state)
+        .await
+        .map_err(|e| WorkerServiceError::MailerError(e.to_string()))
+        .ok_or_record_failure(&req.job_id, &state.db)
+        .await?;
+
+    scheduled_email
         .set_status(&state.db, outcome)
         .await
         .map_err(|e| WorkerServiceError::DbError(e.to_string()))?;
@@ -51,7 +71,7 @@ pub async fn send_scheduled_email(
     .map_err(|e| WorkerServiceError::DbError(e.to_string()))?;
 
     info!(
-        scheduled_email_id = %req.scheduled_email.id,
+        scheduled_email_id = %req.scheduled_email_id,
         job_id = %req.job_id,
         "Scheduled email successfully sent to recipient"
     );
@@ -72,7 +92,7 @@ pub async fn retrieve_and_enqueue_scheduled_emails(
         .required_worker_service()
         .map_err(|_| WorkerServiceError::NoWorkerServiceConfigured)?;
 
-    let scheduled_emails = list_upcoming_scheduled_emails(&state.db, chrono::Duration::minutes(10))
+    let scheduled_emails = list_upcoming_scheduled_emails(&state.db, chrono::Duration::minutes(5))
         .await
         .map_err(|e| WorkerServiceError::DbError(e.to_string()))?;
 
@@ -91,11 +111,15 @@ pub async fn retrieve_and_enqueue_scheduled_emails(
         .await
         .map_err(|e| WorkerServiceError::DbError(e.to_string()))?;
 
+        let run_on = scheduled_email.send_at.timestamp();
         worker_service
-            .push_send_scheduled_email_job(SendScheduledEmailJob {
-                job_id: job.id,
-                scheduled_email,
-            })
+            .schedule_send_scheduled_email_job(
+                SendScheduledEmailJob {
+                    job_id: job.id,
+                    scheduled_email_id: scheduled_email.id,
+                },
+                run_on,
+            )
             .await
             .map_err(|_| WorkerServiceError::BackgroundJobFailedToQueue)?;
     }

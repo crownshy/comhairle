@@ -72,9 +72,10 @@ pub trait WorkerService: Send + Sync {
 
     async fn push_transcription_job(&self, job: TranscribeRecording) -> Result<(), ComhairleError>;
 
-    async fn push_send_scheduled_email_job(
+    async fn schedule_send_scheduled_email_job(
         &self,
         job: SendScheduledEmailJob,
+        on: i64,
     ) -> Result<(), ComhairleError>;
 
     async fn push_wiki_poll_summary_job(
@@ -146,12 +147,13 @@ impl WorkerService for ComhairleWorkerService {
     }
 
     #[instrument(err(Debug), skip(self))]
-    async fn push_send_scheduled_email_job(
+    async fn schedule_send_scheduled_email_job(
         &self,
         job: SendScheduledEmailJob,
+        on: i64,
     ) -> Result<(), ComhairleError> {
         let mut lock = self.send_scheduled_email.lock().await;
-        lock.push(job)
+        lock.schedule(job, on)
             .await
             .map_err(|_| ComhairleError::BackgroundJobFailedToQueue)?;
 
@@ -277,7 +279,11 @@ pub async fn init_worker_service(
         documents: namespaced_storage(&redis_connection, "documents"),
         transcriptions: namespaced_storage(&redis_connection, "transcriptions"),
         scheduled_emails: namespaced_storage(&redis_connection, "scheduled_emails"),
-        send_scheduled_email: namespaced_storage(&redis_connection, "send_scheduled_email"),
+        send_scheduled_email: RedisStorage::new_with_config(
+            redis_connection.clone(),
+            namespaced_config("send_scheduled_email")
+                .set_enqueue_scheduled(SCHEDULED_JOB_POLL_INTERVAL),
+        ),
         wiki_poll_summary: namespaced_storage(&redis_connection, "wiki_poll_summary"),
         theme_extraction: namespaced_storage(&redis_connection, "theme_extraction"),
         analyze_conversation: namespaced_storage(&redis_connection, "analyze_conversation"),
@@ -466,8 +472,8 @@ impl MockWorkerService {
             .returning(|_| Box::pin(async move { Ok(()) }));
 
         worker_service
-            .expect_push_send_scheduled_email_job()
-            .returning(|_| Box::pin(async move { Ok(()) }));
+            .expect_schedule_send_scheduled_email_job()
+            .returning(|_, _| Box::pin(async move { Ok(()) }));
 
         worker_service
             .expect_push_wiki_poll_summary_job()
