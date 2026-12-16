@@ -3,10 +3,16 @@ import {
 	normalizeReport,
 	topicsFromTree,
 	subtopicsFromTree,
+	topicsFromThemes,
+	subtopicsFromThemes,
+	topicsFromReport,
+	subtopicsFromReport,
 	resolveSeekableQuotes,
 	formatTranscriptMarkdown,
 	formatReportMarkdown,
-	type ReportTopicNode
+	type ReportTopicNode,
+	type ReportTheme,
+	type ReportStatement
 } from './report';
 
 // Mirrors the real webhook payload comhairle persists for a completed
@@ -148,6 +154,106 @@ describe('resolveSeekableQuotes', () => {
 	});
 });
 
+// New sensemakar shape: flat themes + statements, written directly by
+// `generate_sensemaking_report_inner` (no webhook envelope).
+const themeShapeReport = {
+	title: 'Town Hall Analysis',
+	description: 'Themes extracted from the recording',
+	themes: [
+		{ id: 'theme-1', title: 'Transport', description: 'Getting around town' },
+		{ id: 'theme-2', title: 'Housing' }
+	] satisfies ReportTheme[],
+	statements: [
+		{
+			id: 'stmt-1',
+			text: 'The bus service needs to run later into the evening.',
+			speaker_id: 'spk_0',
+			theme_ids: ['theme-1'],
+			source_utterance_indices: [3]
+		},
+		{
+			id: 'stmt-2',
+			text: 'Rent control would help long-term residents.',
+			speaker_id: 'spk_1',
+			theme_ids: ['theme-2'],
+			source_utterance_indices: [7, 8]
+		},
+		{
+			id: 'stmt-3',
+			text: 'Something vague that did not get a theme.',
+			speaker_id: 'spk_0',
+			theme_ids: [],
+			source_utterance_indices: [12]
+		}
+	] satisfies ReportStatement[]
+};
+
+describe('topicsFromThemes', () => {
+	it('maps each theme to a topic chip', () => {
+		expect(topicsFromThemes(themeShapeReport.themes)).toEqual([
+			{ id: 'theme-1', title: 'Transport' },
+			{ id: 'theme-2', title: 'Housing' }
+		]);
+	});
+});
+
+describe('subtopicsFromThemes', () => {
+	it('groups statements under their assigned theme, one quote per statement', () => {
+		const subtopics = subtopicsFromThemes(themeShapeReport.themes, themeShapeReport.statements);
+		const transport = subtopics.find((s) => s.id === 'theme-1');
+		expect(transport?.claims).toEqual([
+			{
+				title: '',
+				quotes: [
+					{
+						text: 'The bus service needs to run later into the evening.',
+						reference: { sourceId: '3' }
+					}
+				]
+			}
+		]);
+	});
+
+	it('seeks to the first source utterance when a statement cites more than one', () => {
+		const subtopics = subtopicsFromThemes(themeShapeReport.themes, themeShapeReport.statements);
+		const housing = subtopics.find((s) => s.id === 'theme-2');
+		expect(housing?.claims?.[0]?.quotes?.[0]?.reference?.sourceId).toBe('7');
+	});
+
+	it('puts statements with no theme_ids into a trailing Unsorted section instead of dropping them', () => {
+		const subtopics = subtopicsFromThemes(themeShapeReport.themes, themeShapeReport.statements);
+		const unsorted = subtopics.find((s) => s.title === 'Unsorted');
+		expect(unsorted?.claims?.[0]?.quotes?.[0]?.text).toBe(
+			'Something vague that did not get a theme.'
+		);
+		expect(subtopics[subtopics.length - 1]).toBe(unsorted);
+	});
+
+	it('omits the Unsorted section when every statement has a theme', () => {
+		const subtopics = subtopicsFromThemes(themeShapeReport.themes, [
+			themeShapeReport.statements[0]
+		]);
+		expect(subtopics.some((s) => s.title === 'Unsorted')).toBe(false);
+	});
+});
+
+describe('topicsFromReport / subtopicsFromReport shape detection', () => {
+	it('dispatches to the legacy tree adapter for TTTC-shaped reports', () => {
+		const result = normalizeReport(webhookPayload);
+		expect(topicsFromReport(result)).toEqual(topicsFromTree(result.tree));
+		expect(subtopicsFromReport(result)).toEqual(subtopicsFromTree(result.tree));
+	});
+
+	it('dispatches to the theme adapter for the new flat shape', () => {
+		expect(topicsFromReport(themeShapeReport)).toEqual(
+			topicsFromThemes(themeShapeReport.themes)
+		);
+		expect(subtopicsFromReport(themeShapeReport)).toEqual(
+			subtopicsFromThemes(themeShapeReport.themes, themeShapeReport.statements)
+		);
+	});
+});
+
 describe('formatTranscriptMarkdown', () => {
 	it('groups consecutive same-speaker events into one paragraph with a leading timestamp', () => {
 		const md = formatTranscriptMarkdown({
@@ -163,7 +269,7 @@ describe('formatTranscriptMarkdown', () => {
 });
 
 describe('formatReportMarkdown', () => {
-	it('renders topics, subtopics, claims and speaker-attributed quotes', () => {
+	it('renders legacy topics, subtopics, claims and speaker-attributed quotes', () => {
 		const md = formatReportMarkdown(webhookPayload);
 		expect(md).toContain('# My Analysis');
 		expect(md).toContain('## Pet Ownership');
@@ -171,5 +277,17 @@ describe('formatReportMarkdown', () => {
 		expect(md).toContain('**Dogs are amazing companions.**');
 		expect(md).toContain('"I think dogs are amazing"');
 		expect(md).toContain('*spk_0*');
+	});
+
+	it('renders the new flat themes/statements shape, including an Unsorted section', () => {
+		const md = formatReportMarkdown(themeShapeReport);
+		expect(md).toContain('# Town Hall Analysis');
+		expect(md).toContain('## Transport');
+		expect(md).toContain('"The bus service needs to run later into the evening."');
+		expect(md).toContain('*spk_0*');
+		expect(md).toContain('## Housing');
+		expect(md).toContain('"Rent control would help long-term residents."');
+		expect(md).toContain('## Unsorted');
+		expect(md).toContain('"Something vague that did not get a theme."');
 	});
 });

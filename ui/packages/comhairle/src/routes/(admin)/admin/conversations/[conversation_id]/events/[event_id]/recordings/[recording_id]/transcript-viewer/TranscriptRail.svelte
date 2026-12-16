@@ -103,7 +103,7 @@
 	}
 </script>
 
-<div class="border-border flex w-80 shrink-0 flex-col border-l">
+<div class="border-border flex w-80 shrink-0 flex-col overflow-hidden border-l">
 	<audio
 		bind:this={audio}
 		src={audioSrc}

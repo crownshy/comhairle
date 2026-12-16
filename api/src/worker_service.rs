@@ -2,6 +2,7 @@ pub mod config;
 
 pub mod conversation_schedule;
 pub mod error;
+pub mod process_conversation_analysis;
 pub mod process_documents;
 pub mod process_theme_extraction;
 pub mod process_video_call_transcriptions;
@@ -40,12 +41,16 @@ use crate::worker_service::conversation_schedule::{
     CloseConversationJob, ConversationScheduleRequest, LaunchConversationJob, close_conversation,
     launch_conversation, retrieve_and_enqueue_scheduled_conversations,
 };
+use crate::worker_service::process_conversation_analysis::{
+    AnalyzeConversation, analyze_conversation,
+};
 use crate::worker_service::process_documents::{DocumentJob, process_document_handler};
 use crate::worker_service::process_theme_extraction::{
     ThemeExtractionJob, theme_extraction_handler,
 };
 use crate::worker_service::process_video_call_transcriptions::{
-    TranscribeRecording, generate_sensemaking_report, transcribe_recording,
+    GenerateReport, TranscribeRecording, generate_sensemaking_report, regenerate_report,
+    transcribe_recording,
 };
 use crate::worker_service::process_wiki_poll_summary::wiki_poll_summary_handler;
 use crate::worker_service::scheduled_emails::{
@@ -83,6 +88,13 @@ pub trait WorkerService: Send + Sync {
         job: ThemeExtractionJob,
     ) -> Result<(), ComhairleError>;
 
+    async fn push_analyze_conversation_job(
+        &self,
+        job: AnalyzeConversation,
+    ) -> Result<(), ComhairleError>;
+
+    async fn push_regenerate_report_job(&self, job: GenerateReport) -> Result<(), ComhairleError>;
+
     async fn push_send_wiki_poll_moderation_notify_job(
         &self,
         job: SendWikiPollModerationNotifyJob,
@@ -108,6 +120,8 @@ pub struct ComhairleWorkerService {
     pub send_scheduled_email: Arc<Mutex<RedisStorage<SendScheduledEmailJob>>>,
     pub wiki_poll_summary: Arc<Mutex<RedisStorage<WikiPollSummaryJob>>>,
     pub theme_extraction: Arc<Mutex<RedisStorage<ThemeExtractionJob>>>,
+    pub analyze_conversation: Arc<Mutex<RedisStorage<AnalyzeConversation>>>,
+    pub regenerate_report: Arc<Mutex<RedisStorage<GenerateReport>>>,
     pub send_wiki_poll_moderation_notify: Arc<Mutex<RedisStorage<SendWikiPollModerationNotifyJob>>>,
     pub launch_conversation: Arc<Mutex<RedisStorage<LaunchConversationJob>>>,
     pub close_conversation: Arc<Mutex<RedisStorage<CloseConversationJob>>>,
@@ -175,6 +189,29 @@ impl WorkerService for ComhairleWorkerService {
     }
 
     #[instrument(err(Debug), skip(self))]
+    async fn push_analyze_conversation_job(
+        &self,
+        job: AnalyzeConversation,
+    ) -> Result<(), ComhairleError> {
+        let mut lock = self.analyze_conversation.lock().await;
+        lock.push(job)
+            .await
+            .map_err(|_| ComhairleError::BackgroundJobFailedToQueue)?;
+
+        Ok(())
+    }
+
+    #[instrument(err(Debug), skip(self))]
+    async fn push_regenerate_report_job(&self, job: GenerateReport) -> Result<(), ComhairleError> {
+        let mut lock = self.regenerate_report.lock().await;
+        lock.push(job)
+            .await
+            .map_err(|_| ComhairleError::BackgroundJobFailedToQueue)?;
+
+        Ok(())
+    }
+
+    #[instrument(err(Debug), skip(self))]
     async fn push_send_wiki_poll_moderation_notify_job(
         &self,
         job: SendWikiPollModerationNotifyJob,
@@ -223,6 +260,8 @@ pub struct WorkerStorage {
     pub send_scheduled_email: RedisStorage<SendScheduledEmailJob>,
     pub wiki_poll_summary: RedisStorage<WikiPollSummaryJob>,
     pub theme_extraction: RedisStorage<ThemeExtractionJob>,
+    pub analyze_conversation: RedisStorage<AnalyzeConversation>,
+    pub regenerate_report: RedisStorage<GenerateReport>,
     pub wiki_poll_moderation_notify: RedisStorage<WikiPollModerationNotifyRequest>,
     pub send_wiki_poll_moderation_notify: RedisStorage<SendWikiPollModerationNotifyJob>,
     pub conversation_schedule: RedisStorage<ConversationScheduleRequest>,
@@ -256,6 +295,8 @@ pub async fn init_worker_service(
         send_scheduled_email: namespaced_storage(&redis_connection, "send_scheduled_email"),
         wiki_poll_summary: namespaced_storage(&redis_connection, "wiki_poll_summary"),
         theme_extraction: namespaced_storage(&redis_connection, "theme_extraction"),
+        analyze_conversation: namespaced_storage(&redis_connection, "analyze_conversation"),
+        regenerate_report: namespaced_storage(&redis_connection, "regenerate_report"),
         wiki_poll_moderation_notify: namespaced_storage(
             &redis_connection,
             "wiki_poll_moderation_notify",
@@ -283,6 +324,8 @@ pub async fn init_worker_service(
         send_scheduled_email: Arc::new(Mutex::new(storage.send_scheduled_email.clone())),
         wiki_poll_summary: Arc::new(Mutex::new(storage.wiki_poll_summary.clone())),
         theme_extraction: Arc::new(Mutex::new(storage.theme_extraction.clone())),
+        analyze_conversation: Arc::new(Mutex::new(storage.analyze_conversation.clone())),
+        regenerate_report: Arc::new(Mutex::new(storage.regenerate_report.clone())),
         send_wiki_poll_moderation_notify: Arc::new(Mutex::new(
             storage.send_wiki_poll_moderation_notify.clone(),
         )),
@@ -369,6 +412,16 @@ pub fn init_monitor(
                 .build_fn(theme_extraction_handler),
         )
         .register(
+            base_worker("analyze_conversation_worker", state)
+                .backend(storage.analyze_conversation.clone())
+                .build_fn(analyze_conversation),
+        )
+        .register(
+            base_worker("regenerate_report_worker", state)
+                .backend(storage.regenerate_report.clone())
+                .build_fn(regenerate_report),
+        )
+        .register(
             base_worker("wiki_poll_moderation_notify_worker", state)
                 .backend(wp_mod_notify_backend)
                 .build_fn(retrieve_and_enqueue_wiki_poll_moderation_notify_jobs),
@@ -444,6 +497,14 @@ impl MockWorkerService {
 
         worker_service
             .expect_push_theme_extraction_job()
+            .returning(|_| Box::pin(async move { Ok(()) }));
+
+        worker_service
+            .expect_push_analyze_conversation_job()
+            .returning(|_| Box::pin(async move { Ok(()) }));
+
+        worker_service
+            .expect_push_regenerate_report_job()
             .returning(|_| Box::pin(async move { Ok(()) }));
 
         worker_service

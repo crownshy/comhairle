@@ -54,7 +54,14 @@ pub struct CreateRecordingResponse {
     pub upload_url: String,
 }
 
-/// Signed URLs for downloading a recording's audio, transcript, and report.
+/// Signed URLs for downloading a recording's audio, transcript, report, and
+/// sensemakar conversation analysis.
+///
+/// `analysis_url` is always presigned regardless of whether `analysis.json`
+/// has been written yet, same as the other three — a recording's analysis
+/// is independent of its transcription/categorization status, so the
+/// frontend treats a 404 here as "not generated yet" rather than checking
+/// a status field.
 #[cfg_attr(test, derive(Deserialize))]
 #[derive(Serialize, JsonSchema, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -62,6 +69,7 @@ pub struct RecordingDownloadUrls {
     pub recording_url: String,
     pub transcript_url: String,
     pub report_url: String,
+    pub analysis_url: String,
 }
 
 /// A recording's details together with its signed download URLs.
@@ -71,6 +79,23 @@ pub struct RecordingDownloadUrls {
 pub struct RecordingDetailResponse {
     pub recording: AudioRecordingDto,
     pub downloads: RecordingDownloadUrls,
+}
+
+/// Request body for renaming an audio recording.
+#[cfg_attr(test, derive(Serialize))]
+#[derive(Deserialize, JsonSchema, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct RenameRecordingRequest {
+    /// New name for the recording, unique within the event.
+    pub name: String,
+}
+
+/// Response after renaming a recording.
+#[cfg_attr(test, derive(Deserialize))]
+#[derive(Serialize, JsonSchema, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct RenameRecordingResponse {
+    pub recording: AudioRecordingDto,
 }
 
 /// Response after enqueuing processing for a recording.
