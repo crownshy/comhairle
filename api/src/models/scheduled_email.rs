@@ -82,7 +82,7 @@ impl EmailTemplate {
                 locale,
             } => {
                 // Skip if the invite is no longer pending or the invitee has
-                // registered, since attendees get their own reminders.
+                // registered, since attendees get their own reminders. See ADR-0076.
                 let invite = invites::get_by_id(&state.db, invite_id).await?;
 
                 if invite.status != InviteStatus::Pending {

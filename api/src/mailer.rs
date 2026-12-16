@@ -128,7 +128,7 @@ pub trait ComhairleMailer: Send + Sync {
     /// Sends the event reminder to someone invited who has not accepted yet.
     /// Uses the same email template config as `send_event_reminder`, so admins
     /// configure one reminder per event. Only the link differs: it opens the
-    /// invite page, where accepting registers them.
+    /// invite page, where accepting registers them. See ADR-0076.
     async fn send_event_invite_reminder(
         &self,
         state: &Arc<ComhairleState>,
@@ -333,7 +333,7 @@ impl Mailer {
     }
 
     /// Renders and sends the event reminder email with the given link, using
-    /// the event's `EventReminder` email template config.
+    /// the event's `EventReminder` email template config. See ADR-0076.
     async fn send_event_reminder_with_link(
         &self,
         state: &Arc<ComhairleState>,
