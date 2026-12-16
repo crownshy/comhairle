@@ -38,11 +38,7 @@ impl WikiPollGroupDescriber {
 
         let statement_json: String = serde_json::to_string(wiki_poll_report)?;
 
-        let result = extractor
-            .extract(statement_json)
-            .await
-            .map_err(Box::new)?
-            .output;
+        let result = extractor.extract(statement_json).await.map_err(Box::new)?.output;
         Ok(result)
     }
 }

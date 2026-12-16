@@ -43,11 +43,7 @@ impl StatementTypeClassifier {
         let list: StatementList = statement_list.into();
         let statement_text = list.to_model_embed()?;
 
-        let result = extractor
-            .extract(statement_text)
-            .await
-            .map_err(Box::new)?
-            .output;
+        let result = extractor.extract(statement_text).await.map_err(Box::new)?.output;
 
         Ok(result.statements)
     }
@@ -74,11 +70,7 @@ impl StatementTypeClassifier {
         for chunk in list.statements.chunks(batch_size) {
             let statement_text = StatementList::from(chunk.to_vec()).to_model_embed()?;
 
-            let result = extractor
-                .extract(statement_text)
-                .await
-                .map_err(Box::new)?
-                .output;
+            let result = extractor.extract(statement_text).await.map_err(Box::new)?.output;
             results.extend(result.statements);
         }
         Ok(results)

@@ -108,14 +108,6 @@ impl ComhairleState {
             .ok_or(ComhairleError::NoWorkerServiceConfigured)
     }
 
-    fn required_categorization_service(
-        &self,
-    ) -> Result<&Arc<dyn CategorizationService>, ComhairleError> {
-        self.categorization_service
-            .as_ref()
-            .ok_or(ComhairleError::NoCategorizationServiceConfigured)
-    }
-
     fn required_bulk_storage_service(
         &self,
     ) -> Result<&Arc<dyn BulkStorageService>, ComhairleError> {

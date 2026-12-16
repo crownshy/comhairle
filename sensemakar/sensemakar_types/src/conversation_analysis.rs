@@ -2,7 +2,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone)]
-#[schemars(description = "A pointer to the utterance in the transcript that supports a finding")]
+#[schemars(
+    description = "A pointer to the utterance in the transcript that supports a finding"
+)]
 pub struct TranscriptReference {
     /// The zero-based index of the referenced utterance within the transcript's `parts` array
     pub utterance_index: usize,
