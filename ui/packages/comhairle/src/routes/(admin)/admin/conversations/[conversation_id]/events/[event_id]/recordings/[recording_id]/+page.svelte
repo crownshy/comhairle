@@ -42,6 +42,26 @@
 			notifications.send({ message: 'Failed to restart processing', priority: 'ERROR' });
 		}
 	}
+
+	async function generateAnalysis() {
+		if (!canEdit) return;
+		try {
+			await apiClient.AnalyzeAudioRecording(undefined, {
+				params: {
+					conversation_id: conversation.id,
+					event_id: event.id,
+					recording_id: recording.id
+				}
+			});
+			notifications.send({ message: 'Conversation analysis started', priority: 'INFO' });
+		} catch (e) {
+			console.error(e);
+			notifications.send({
+				message: 'Failed to start conversation analysis',
+				priority: 'ERROR'
+			});
+		}
+	}
 </script>
 
 <div class="py-6">
@@ -52,7 +72,9 @@
 		audioUrl={downloads.recordingUrl}
 		transcriptionUrl={downloads.transcriptUrl}
 		reportUrl={downloads.reportUrl}
+		analysisUrl={downloads.analysisUrl}
 		{backHref}
 		onRetry={canEdit ? retryProcessing : undefined}
+		onGenerateAnalysis={canEdit ? generateAnalysis : undefined}
 	/>
 </div>

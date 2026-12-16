@@ -6,6 +6,7 @@ use tracing::info;
 use uuid::Uuid;
 
 use super::error::{RecordWorkerError, Result, WorkerServiceError};
+use super::process_conversation_analysis::AnalyzeConversation;
 use crate::ComhairleState;
 use crate::categorization_service::Comment;
 use crate::models::audio_recording::{self, AudioRecordingStatus};
@@ -109,8 +110,42 @@ async fn transcribe_recording_inner(
         "Transcription from bulk storage completed successfully"
     );
 
+    let transcription_key = format!("{recording_location}/transcript.json");
+
+    // Independent of the report chain below: pushed as a side effect so
+    // analysis still runs even when the categorization service (the next
+    // step) is unavailable or fails. Logged, not propagated, since losing
+    // this push shouldn't fail the transcription step itself.
+    let analysis_job = job::create(&state.db, job::CreateJob::default())
+        .await
+        .map_err(|e| WorkerServiceError::DbError(e.to_string()));
+    match analysis_job {
+        Ok(analysis_job) => match state.required_worker_service() {
+            Ok(worker_service) => {
+                if let Err(e) = worker_service
+                    .push_analyze_conversation_job(AnalyzeConversation {
+                        transcription_key: transcription_key.clone(),
+                        event_id: req.event_id,
+                        conversation_id: req.conversation_id,
+                        recording_id: req.recording_id,
+                        job_id: analysis_job.id,
+                    })
+                    .await
+                {
+                    tracing::warn!(recording_id = %req.recording_id, "Failed to queue conversation analysis: {e}");
+                }
+            }
+            Err(e) => {
+                tracing::warn!(recording_id = %req.recording_id, "No worker service configured, skipping conversation analysis: {e}");
+            }
+        },
+        Err(e) => {
+            tracing::warn!(recording_id = %req.recording_id, "Failed to create conversation analysis job record: {e}");
+        }
+    }
+
     Ok::<_, _>(GoTo::Next(GenerateReport {
-        transcription_key: format!("{recording_location}/transcript.json"),
+        transcription_key,
         event_id: req.event_id,
         conversation_id: req.conversation_id,
         recording_id: req.recording_id,

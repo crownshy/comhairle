@@ -32,6 +32,7 @@ use crate::routes::audio_recordings::dto::{
 use crate::routes::auth::{
     RequiredAdminUser, derive_recorder_webhook_secret, verify_webhook_signature,
 };
+use crate::worker_service::process_conversation_analysis::AnalyzeConversation;
 use crate::worker_service::process_video_call_transcriptions::TranscribeRecording;
 
 /// Create an audio recording and return a presigned URL for uploading its audio.
@@ -128,6 +129,9 @@ async fn get_recording(
         report_url: bulk_storage_service
             .get_read_file_url(&format!("{prefix}/report.json"))
             .await?,
+        analysis_url: bulk_storage_service
+            .get_read_file_url(&format!("{prefix}/analysis.json"))
+            .await?,
     };
 
     Ok((
@@ -187,6 +191,55 @@ async fn process_recording(
         StatusCode::OK,
         Json(ProcessRecordingResponse {
             message: "Recording processing moved to a background job".to_string(),
+            job_id: job.id,
+        }),
+    ))
+}
+
+/// (Re-)run sensemakar conversation analysis for a single recording.
+///
+/// Independent of transcription/categorization: this only needs the
+/// recording's transcript, which it re-reads from storage, so it can
+/// backfill recordings that predate this feature or retry after a failure,
+/// without re-transcribing or re-categorizing.
+///
+/// # Errors
+/// * `ComhairleError::ResourceNotFound` if the recording does not exist for this event.
+/// * `ComhairleError::NoWorkerServiceConfigured` if no worker service is configured.
+#[instrument(err(Debug), skip(state))]
+async fn analyze_recording(
+    State(state): State<Arc<ComhairleState>>,
+    Path((conversation_id, event_id, recording_id)): Path<(Uuid, Uuid, Uuid)>,
+    RequiredAdminUser(_user): RequiredAdminUser,
+) -> Result<(StatusCode, Json<ProcessRecordingResponse>), ComhairleError> {
+    let worker_service = state.required_worker_service()?;
+
+    let recording =
+        audio_recording::get_by_id_and_event(&state.db, &recording_id, &event_id).await?;
+
+    let job = job::create(
+        &state.db,
+        CreateJob {
+            progress: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .await?;
+
+    worker_service
+        .push_analyze_conversation_job(AnalyzeConversation {
+            transcription_key: format!("{}/transcript.json", recording.s3_key_prefix),
+            event_id,
+            conversation_id,
+            recording_id,
+            job_id: job.id,
+        })
+        .await?;
+
+    Ok((
+        StatusCode::OK,
+        Json(ProcessRecordingResponse {
+            message: "Conversation analysis moved to a background job".to_string(),
             job_id: job.id,
         }),
     ))
@@ -541,6 +594,17 @@ pub fn router() -> ApiRouter<Arc<ComhairleState>> {
                     .tag("Audio Recordings")
                     .summary("Start processing an audio recording")
                     .description("Enqueue a background job to transcribe and categorize a single audio recording.")
+                    .security_requirement("JWT")
+                    .response::<200, Json<ProcessRecordingResponse>>()
+            }),
+        )
+        .api_route(
+            "/{recording_id}/analyze",
+            post_with(analyze_recording, |op| {
+                op.id("AnalyzeAudioRecording")
+                    .tag("Audio Recordings")
+                    .summary("(Re-)run conversation analysis for an audio recording")
+                    .description("Enqueue a background job to run sensemakar conversation analysis against a recording's existing transcript, independent of transcription/categorization.")
                     .security_requirement("JWT")
                     .response::<200, Json<ProcessRecordingResponse>>()
             }),

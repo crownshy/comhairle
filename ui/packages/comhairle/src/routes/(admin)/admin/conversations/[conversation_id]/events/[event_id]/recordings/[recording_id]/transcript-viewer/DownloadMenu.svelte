@@ -5,20 +5,23 @@
 	import Download from '@lucide/svelte/icons/download';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import FileBarChart2 from '@lucide/svelte/icons/file-bar-chart-2';
+	import FileSearch from '@lucide/svelte/icons/file-search';
 	import FileAudio from '@lucide/svelte/icons/file-audio';
 	import { formatTranscriptMarkdown, formatReportMarkdown, downloadMarkdown } from './report';
+	import { formatConversationAnalysisMarkdown } from './conversationAnalysis';
 
 	interface Props {
 		name: string;
 		transcriptUrl: string;
 		reportUrl: string;
+		analysisUrl: string;
 		recordingUrl: string;
 	}
 
-	let { name, transcriptUrl, reportUrl, recordingUrl }: Props = $props();
+	let { name, transcriptUrl, reportUrl, analysisUrl, recordingUrl }: Props = $props();
 
 	let open = $state(false);
-	let busy = $state<'transcript' | 'report' | null>(null);
+	let busy = $state<'transcript' | 'report' | 'analysis' | null>(null);
 
 	async function downloadTranscript() {
 		busy = 'transcript';
@@ -42,6 +45,21 @@
 			if (!res.ok) throw new Error('Failed to fetch report');
 			const data = await res.json();
 			downloadMarkdown(`${name} - Report`, formatReportMarkdown(data));
+			open = false;
+		} catch (err) {
+			console.error(err);
+		} finally {
+			busy = null;
+		}
+	}
+
+	async function downloadAnalysis() {
+		busy = 'analysis';
+		try {
+			const res = await fetch(analysisUrl);
+			if (!res.ok) throw new Error('Failed to fetch conversation analysis');
+			const data = await res.json();
+			downloadMarkdown(`${name} - Analysis`, formatConversationAnalysisMarkdown(data));
 			open = false;
 		} catch (err) {
 			console.error(err);
@@ -83,6 +101,15 @@
 		>
 			<FileBarChart2 class="text-primary size-4" />
 			{busy === 'report' ? 'Preparing…' : 'Report'}
+		</button>
+		<button
+			type="button"
+			onclick={downloadAnalysis}
+			disabled={busy !== null}
+			class="text-foreground hover:bg-muted flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-base font-medium disabled:opacity-50"
+		>
+			<FileSearch class="text-primary size-4" />
+			{busy === 'analysis' ? 'Preparing…' : 'Analysis'}
 		</button>
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- external presigned S3 URL, not an app route -->
 		<a
