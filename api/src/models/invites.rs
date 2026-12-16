@@ -13,7 +13,7 @@ use uuid::Uuid;
 use super::invite_response;
 use super::users::User;
 use crate::error::ComhairleError;
-use crate::models::SqlxResultExt;
+use crate::models::{SqlxResultExt, scheduled_email};
 
 #[derive(Partial, Debug, Deserialize, Serialize, FromRow, Clone, JsonSchema)]
 #[enum_def(table_name = "invite")]
@@ -304,6 +304,8 @@ pub async fn update(
 
 #[instrument(err(Debug), skip(db))]
 pub async fn delete(db: &PgPool, id: &Uuid) -> Result<Invite, ComhairleError> {
+    let mut transaction = db.begin().await?;
+
     let (sql, values) = Query::delete()
         .from_table(InviteIden::Table)
         .and_where(Expr::col(InviteIden::Id).eq(id.to_owned()))
@@ -311,9 +313,20 @@ pub async fn delete(db: &PgPool, id: &Uuid) -> Result<Invite, ComhairleError> {
         .build_sqlx(PostgresQueryBuilder);
 
     let invite = sqlx::query_as_with::<_, Invite, _>(&sql, values)
-        .fetch_one(db)
+        .fetch_one(&mut *transaction)
         .await
         .resolve_db_err("Invite")?;
+
+    scheduled_email::delete_matching(
+        &mut transaction,
+        serde_json::json!({
+            "template": { "invite_id": id }
+        }),
+        [],
+    )
+    .await?;
+
+    transaction.commit().await?;
 
     Ok(invite)
 }

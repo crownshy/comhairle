@@ -21,7 +21,7 @@ use crate::models::SqlxResultExt;
 use crate::models::conversation::ConversationIden;
 use crate::models::pagination::{Order, PageOptions, PaginatedResults};
 use crate::models::scheduled_email::{
-    self, CreateScheduledEmail, EmailTemplate, ScheduledEmailConfig,
+    self, EmailTemplate, ScheduledEmailConfig, ScheduledEmailIden,
 };
 use crate::models::translations::{TextContentId, TextFormat, TranslationScope, new_translation};
 use crate::models::users::User;
@@ -327,8 +327,20 @@ impl LocalizedEvent {
         owner_id: Uuid,
         locale: &str,
     ) -> Result<(), ComhairleError> {
-        if self.start_time <= Utc::now() {
+        let now = Utc::now();
+        if self.start_time <= now {
             warn!("Event has past");
+            return Ok(());
+        }
+
+        let send_times: Vec<DateTime<Utc>> =
+            [chrono::Duration::hours(24), chrono::Duration::hours(2)]
+                .into_iter()
+                .map(|offset| self.start_time - offset)
+                .filter(|send_at| *send_at > now)
+                .collect();
+
+        if send_times.is_empty() {
             return Ok(());
         }
 
@@ -337,27 +349,34 @@ impl LocalizedEvent {
             .as_ref()
             .ok_or(ComhairleError::WrongUserType)?;
 
-        let email_config = ScheduledEmailConfig {
+        let email_config = serde_json::to_value(ScheduledEmailConfig {
             template: EmailTemplate::EventReminder {
                 event_id: self.id,
                 recipient_id: recipient.id,
                 owner_id,
                 locale: locale.to_string(),
             },
-        };
-        let params_24_hours = CreateScheduledEmail {
-            user_email: email.to_string(),
-            email_config: email_config.clone(),
-            send_at: self.start_time - chrono::Duration::days(1),
-        };
-        scheduled_email::create(db, params_24_hours).await?;
+        })?;
 
-        let params_2_hours = CreateScheduledEmail {
-            user_email: email.to_string(),
-            email_config,
-            send_at: self.start_time - chrono::Duration::hours(2),
-        };
-        scheduled_email::create(db, params_2_hours).await?;
+        let mut insert = Query::insert()
+            .into_table(ScheduledEmailIden::Table)
+            .columns([
+                ScheduledEmailIden::UserEmail,
+                ScheduledEmailIden::SendAt,
+                ScheduledEmailIden::EmailConfig,
+            ])
+            .to_owned();
+
+        for send_at in send_times {
+            insert.values([
+                email.to_lowercase().into(),
+                send_at.into(),
+                email_config.clone().into(),
+            ])?;
+        }
+
+        let (sql, values) = insert.build_sqlx(PostgresQueryBuilder);
+        sqlx::query_with(&sql, values).fetch_all(db).await?;
 
         Ok(())
     }

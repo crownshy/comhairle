@@ -456,7 +456,17 @@ pub async fn replace_event_invite_reminders(
     )
     .await?;
 
-    let reminder_offsets = [chrono::Duration::hours(24), chrono::Duration::hours(2)];
+    let now = Utc::now();
+    let send_times: Vec<DateTime<Utc>> = [chrono::Duration::hours(24), chrono::Duration::hours(2)]
+        .into_iter()
+        .map(|offset| event_start - offset)
+        .filter(|send_time| *send_time > now)
+        .collect();
+
+    if send_times.is_empty() {
+        return Ok(vec![]);
+    }
+
     let email_config = serde_json::to_value(ScheduledEmailConfig {
         template: EmailTemplate::EventInviteReminder {
             event_id,
@@ -475,10 +485,10 @@ pub async fn replace_event_invite_reminders(
         ])
         .to_owned();
 
-    for offset in reminder_offsets {
+    for send_at in send_times {
         insert.values([
             recipient_email.clone().into(),
-            (event_start - offset).into(),
+            send_at.into(),
             email_config.clone().into(),
         ])?;
     }
@@ -532,7 +542,7 @@ pub async fn delete_for_event_attendee(
 }
 
 #[instrument(err(Debug), skip(db))]
-async fn delete_matching(
+pub async fn delete_matching(
     db: &mut PgConnection,
     template: serde_json::Value,
     conditions: impl IntoIterator<Item = SimpleExpr> + std::fmt::Debug,
