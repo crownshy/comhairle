@@ -3,6 +3,9 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Plus from '@lucide/svelte/icons/plus';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import Check from '@lucide/svelte/icons/check';
+	import X from '@lucide/svelte/icons/x';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Badge } from '$lib/components/ui/badge';
@@ -65,6 +68,9 @@
 	let isDraggingOver = $state<string | null>(null);
 
 	let deletingIds = $state<Set<string>>(new Set());
+	let renamingId = $state<string | null>(null);
+	let renameValue = $state('');
+	let isRenaming = $state(false);
 
 	const isInFlight = (s: AudioRecordingStatus) => s === 'transcribing' || s === 'categorizing';
 	const hasInFlight = $derived(recordings.some((r) => isInFlight(r.status)));
@@ -250,6 +256,55 @@
 		}
 	}
 
+	function startRename(recording: AudioRecordingDto) {
+		if (!editable) return;
+		renamingId = recording.id;
+		renameValue = recording.name;
+	}
+
+	function cancelRename() {
+		renamingId = null;
+		renameValue = '';
+	}
+
+	async function submitRename(recording: AudioRecordingDto) {
+		if (!editable) return;
+		const name = renameValue.trim();
+		if (!name) {
+			notifications.send({ message: 'Recording name cannot be empty', priority: 'ERROR' });
+			return;
+		}
+		if (name === recording.name) {
+			cancelRename();
+			return;
+		}
+		isRenaming = true;
+		try {
+			await apiClient.RenameAudioRecording(
+				{ name },
+				{ params: { conversation_id, event_id, recording_id: recording.id } }
+			);
+			notifications.send({ message: 'Recording renamed', priority: 'INFO' });
+			cancelRename();
+			await invalidate(key('admin/event'));
+		} catch (e) {
+			console.error(e);
+			const isConflict =
+				typeof e === 'object' &&
+				e !== null &&
+				'response' in e &&
+				(e as { response?: { status?: number } }).response?.status === 409;
+			notifications.send({
+				message: isConflict
+					? `"${name}" is already used by another recording in this event`
+					: 'Failed to rename recording',
+				priority: 'ERROR'
+			});
+		} finally {
+			isRenaming = false;
+		}
+	}
+
 	async function retryProcessing(recordingId: string) {
 		if (!editable) return;
 		try {
@@ -394,19 +449,69 @@
 							{@const isDeleting = deletingIds.has(recording.id)}
 							<tr class="border-t" class:opacity-50={isDeleting}>
 								<td class="px-4 py-3 font-medium">
-									<a
-										href={resolve(
-											'/(admin)/admin/conversations/[conversation_id]/events/[event_id]/recordings/[recording_id]',
-											{
-												conversation_id,
-												event_id,
-												recording_id: recording.id
-											}
-										)}
-										class="text-primary hover:underline"
-									>
-										{recording.name}
-									</a>
+									{#if renamingId === recording.id}
+										<div class="flex items-center gap-1">
+											<Input
+												class="h-8 max-w-xs"
+												bind:value={renameValue}
+												disabled={isRenaming}
+												onkeydown={(e) => {
+													if (e.key === 'Enter') submitRename(recording);
+													if (e.key === 'Escape') cancelRename();
+												}}
+											/>
+											<Button
+												variant="ghost"
+												size="sm"
+												title="Save name"
+												aria-label="Save name"
+												disabled={isRenaming}
+												onclick={() => submitRename(recording)}
+											>
+												<Check class="h-4 w-4" />
+											</Button>
+											<Button
+												variant="ghost"
+												size="sm"
+												title="Cancel"
+												aria-label="Cancel rename"
+												disabled={isRenaming}
+												onclick={cancelRename}
+											>
+												<X class="h-4 w-4" />
+											</Button>
+										</div>
+									{:else}
+										<div class="group flex items-center gap-1">
+											<a
+												href={resolve(
+													'/(admin)/admin/conversations/[conversation_id]/events/[event_id]/recordings/[recording_id]',
+													{
+														conversation_id,
+														event_id,
+														recording_id: recording.id
+													}
+												)}
+												class="text-primary hover:underline"
+											>
+												{recording.name}
+											</a>
+											{#if editable}
+												<Button
+													variant="ghost"
+													size="sm"
+													title="Rename recording"
+													aria-label="Rename recording {recording.name}"
+													class="opacity-0 group-hover:opacity-100"
+													onclick={() => startRename(recording)}
+												>
+													<Pencil
+														class="text-muted-foreground h-3.5 w-3.5"
+													/>
+												</Button>
+											{/if}
+										</div>
+									{/if}
 								</td>
 								<td class="px-4 py-3">
 									<div class="flex items-center gap-2">

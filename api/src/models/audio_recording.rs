@@ -351,6 +351,44 @@ pub async fn update_status(
     Ok(recording.into())
 }
 
+/// Rename an audio recording.
+///
+/// # Errors
+/// * [`ComhairleError::DuplicateRecordingName`] if another recording in the
+///   same event already has this name.
+#[instrument(err(Debug), skip(db))]
+pub async fn update_name(
+    db: &PgPool,
+    recording_id: &Uuid,
+    name: &str,
+) -> Result<AudioRecording, ComhairleError> {
+    let (sql, values) = Query::update()
+        .table(RawAudioRecordingIden::Table)
+        .value(RawAudioRecordingIden::Name, name)
+        .value(RawAudioRecordingIden::UpdatedAt, Expr::cust("NOW()"))
+        .and_where(Expr::col(RawAudioRecordingIden::Id).eq(*recording_id))
+        .returning(Query::returning().columns(DEFAULT_COLUMNS))
+        .build_sqlx(PostgresQueryBuilder);
+
+    match sqlx::query_as_with::<_, RawAudioRecording, _>(&sql, values)
+        .fetch_optional(db)
+        .await
+    {
+        Ok(Some(recording)) => Ok(recording.into()),
+        Ok(None) => Err(ComhairleError::ResourceNotFound(
+            "Audio recording not found".to_string(),
+        )),
+        Err(sqlx::Error::Database(db_err)) => {
+            let pg_err = db_err.downcast_ref::<sqlx::postgres::PgDatabaseError>();
+            if pg_err.code() == "23505" {
+                return Err(ComhairleError::DuplicateRecordingName(name.to_string()));
+            }
+            Err(ComhairleError::DatabaseError(sqlx::Error::Database(db_err)))
+        }
+        Err(e) => Err(ComhairleError::DatabaseError(e)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -599,6 +637,73 @@ mod tests {
         assert_eq!(updated.status, AudioRecordingStatus::Complete);
         assert!(updated.updated_at > created.updated_at);
         assert!(updated.created_at == created.created_at);
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn test_update_name(pool: sqlx::PgPool) -> Result<(), Box<dyn std::error::Error>> {
+        let mut config = test_config()?;
+        config.bot_service = None;
+        let state = Arc::new(test_state().db(pool.clone()).config(config).call()?);
+        let app = setup_server(state.clone()).await?;
+
+        let mut session = UserSession::new_admin();
+        session.signup(&app).await?;
+
+        let event = create_random_event(&mut session, &app).await?;
+
+        let create_req = CreateAudioRecording {
+            id: Uuid::new_v4(),
+            event_id: event.id,
+            name: "Room 1".to_string(),
+            s3_key_prefix: "test/prefix".to_string(),
+            file_extension: AudioFormat::Wav,
+        };
+
+        let created = create(&pool, &create_req).await?;
+
+        let renamed = update_name(&pool, &created.id, "Main Hall").await?;
+        assert_eq!(renamed.name, "Main Hall");
+        assert!(renamed.updated_at > created.updated_at);
+        assert!(renamed.created_at == created.created_at);
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn test_update_name_duplicate_conflicts(
+        pool: sqlx::PgPool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut config = test_config()?;
+        config.bot_service = None;
+        let state = Arc::new(test_state().db(pool.clone()).config(config).call()?);
+        let app = setup_server(state.clone()).await?;
+
+        let mut session = UserSession::new_admin();
+        session.signup(&app).await?;
+
+        let event = create_random_event(&mut session, &app).await?;
+
+        let create_req = CreateAudioRecording {
+            id: Uuid::new_v4(),
+            event_id: event.id,
+            name: "Room A".to_string(),
+            s3_key_prefix: "test/prefix".to_string(),
+            file_extension: AudioFormat::Wav,
+        };
+        create(&pool, &create_req).await?;
+
+        let other = create(
+            &pool,
+            &CreateAudioRecording {
+                id: Uuid::new_v4(),
+                name: "Room B".to_string(),
+                ..create_req.clone()
+            },
+        )
+        .await?;
+
+        let err = update_name(&pool, &other.id, "Room A").await.unwrap_err();
+        assert!(matches!(err, ComhairleError::DuplicateRecordingName(_)));
         Ok(())
     }
 
