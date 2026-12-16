@@ -81,6 +81,23 @@ pub struct RecordingDetailResponse {
     pub downloads: RecordingDownloadUrls,
 }
 
+/// Request body for renaming an audio recording.
+#[cfg_attr(test, derive(Serialize))]
+#[derive(Deserialize, JsonSchema, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct RenameRecordingRequest {
+    /// New name for the recording, unique within the event.
+    pub name: String,
+}
+
+/// Response after renaming a recording.
+#[cfg_attr(test, derive(Deserialize))]
+#[derive(Serialize, JsonSchema, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct RenameRecordingResponse {
+    pub recording: AudioRecordingDto,
+}
+
 /// Response after enqueuing processing for a recording.
 #[derive(Serialize, Deserialize, JsonSchema, Debug)]
 #[serde(rename_all = "camelCase")]

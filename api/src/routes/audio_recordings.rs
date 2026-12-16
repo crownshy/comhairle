@@ -10,7 +10,7 @@ pub mod dto;
 use std::sync::Arc;
 
 use aide::axum::ApiRouter;
-use aide::axum::routing::{delete_with, get_with, post_with};
+use aide::axum::routing::{delete_with, get_with, post_with, put_with};
 use axum::extract::{Json, Path, State};
 use axum::http::StatusCode;
 use hyper::HeaderMap;
@@ -27,7 +27,7 @@ use crate::models::job::{self, CreateJob};
 use crate::routes::audio_recordings::dto::{
     AudioRecordingDto, CreateRecordingRequest, CreateRecordingResponse, DeleteRecordingResponse,
     ProcessRecordingResponse, RecorderWebhookResponse, RecordingDetailResponse,
-    RecordingDownloadUrls, SubmitReportResponse,
+    RecordingDownloadUrls, RenameRecordingRequest, RenameRecordingResponse, SubmitReportResponse,
 };
 use crate::routes::auth::{
     RequiredAdminUser, derive_recorder_webhook_secret, verify_webhook_signature,
@@ -141,6 +141,31 @@ async fn get_recording(
         Json(RecordingDetailResponse {
             recording: recording.into(),
             downloads,
+        }),
+    ))
+}
+
+/// Rename a recording.
+///
+/// # Errors
+/// * `ComhairleError::ResourceNotFound` if the recording does not exist for this event.
+/// * `ComhairleError::DuplicateRecordingName` if another recording in this event already has this name.
+#[instrument(err(Debug), skip(state))]
+async fn rename_recording(
+    State(state): State<Arc<ComhairleState>>,
+    Path((_conversation_id, event_id, recording_id)): Path<(Uuid, Uuid, Uuid)>,
+    RequiredAdminUser(_user): RequiredAdminUser,
+    Json(request): Json<RenameRecordingRequest>,
+) -> Result<(StatusCode, Json<RenameRecordingResponse>), ComhairleError> {
+    // Ensure the recording exists and belongs to this event before renaming it.
+    audio_recording::get_by_id_and_event(&state.db, &recording_id, &event_id).await?;
+
+    let recording = audio_recording::update_name(&state.db, &recording_id, &request.name).await?;
+
+    Ok((
+        StatusCode::OK,
+        Json(RenameRecordingResponse {
+            recording: recording.into(),
         }),
     ))
 }
@@ -629,6 +654,17 @@ pub fn router() -> ApiRouter<Arc<ComhairleState>> {
         )
         .api_route(
             "/{recording_id}",
+            put_with(rename_recording, |op| {
+                op.id("RenameAudioRecording")
+                    .tag("Audio Recordings")
+                    .summary("Rename an audio recording")
+                    .description("Rename an audio recording. The new name must be unique within the event.")
+                    .security_requirement("JWT")
+                    .response::<200, Json<RenameRecordingResponse>>()
+            }),
+        )
+        .api_route(
+            "/{recording_id}",
             delete_with(delete_recording, |op| {
                 op.id("DeleteAudioRecording")
                     .tag("Audio Recordings")
@@ -896,6 +932,115 @@ mod tests {
             .await?;
 
         assert_eq!(status, StatusCode::NOT_FOUND);
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn test_rename_recording_success(
+        pool: sqlx::PgPool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut config = test_config()?;
+        config.bot_service = None;
+        let state = Arc::new(test_state().db(pool.clone()).config(config).call()?);
+        let app = setup_server(state.clone()).await?;
+
+        let mut session = UserSession::new_admin();
+        session.signup(&app).await?;
+
+        let (conversation, event) = create_random_event(&mut session, &app).await?;
+
+        let recording = audio_recording::create(
+            &pool,
+            &CreateAudioRecording {
+                id: Uuid::new_v4(),
+                event_id: event.id,
+                name: "Main Room".to_string(),
+                s3_key_prefix: format!("events/{}/recordings/{}", event.id, Uuid::new_v4()),
+                file_extension: AudioFormat::Wav,
+            },
+        )
+        .await?;
+
+        let request = RenameRecordingRequest {
+            name: "Breakout 1".to_string(),
+        };
+
+        let (status, response, _) = session
+            .put(
+                &app,
+                &format!(
+                    "/conversation/{}/events/{}/audio_recordings/{}",
+                    conversation.id, event.id, recording.id
+                ),
+                json!(request).to_string().into(),
+            )
+            .await?;
+
+        assert_eq!(status, StatusCode::OK);
+        let body: RenameRecordingResponse = serde_json::from_value(response)?;
+        assert_eq!(body.recording.name, "Breakout 1");
+
+        let refreshed = audio_recording::get_by_id(&pool, &recording.id).await?;
+        assert_eq!(refreshed.name, "Breakout 1");
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn test_rename_recording_duplicate_name_conflicts(
+        pool: sqlx::PgPool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut config = test_config()?;
+        config.bot_service = None;
+        let state = Arc::new(test_state().db(pool.clone()).config(config).call()?);
+        let app = setup_server(state.clone()).await?;
+
+        let mut session = UserSession::new_admin();
+        session.signup(&app).await?;
+
+        let (conversation, event) = create_random_event(&mut session, &app).await?;
+
+        audio_recording::create(
+            &pool,
+            &CreateAudioRecording {
+                id: Uuid::new_v4(),
+                event_id: event.id,
+                name: "Main Room".to_string(),
+                s3_key_prefix: format!("events/{}/recordings/{}", event.id, Uuid::new_v4()),
+                file_extension: AudioFormat::Wav,
+            },
+        )
+        .await?;
+
+        let other = audio_recording::create(
+            &pool,
+            &CreateAudioRecording {
+                id: Uuid::new_v4(),
+                event_id: event.id,
+                name: "Breakout 1".to_string(),
+                s3_key_prefix: format!("events/{}/recordings/{}", event.id, Uuid::new_v4()),
+                file_extension: AudioFormat::Wav,
+            },
+        )
+        .await?;
+
+        let request = RenameRecordingRequest {
+            name: "Main Room".to_string(),
+        };
+
+        let (status, _, _) = session
+            .put(
+                &app,
+                &format!(
+                    "/conversation/{}/events/{}/audio_recordings/{}",
+                    conversation.id, event.id, other.id
+                ),
+                json!(request).to_string().into(),
+            )
+            .await?;
+
+        assert_eq!(status, StatusCode::CONFLICT);
+
         Ok(())
     }
 

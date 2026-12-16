@@ -3504,6 +3504,10 @@ export const CreateRecordingResponse = z
 	.object({ recording: AudioRecordingDto, uploadUrl: z.string() })
 	.passthrough();
 export type CreateRecordingResponse = z.infer<typeof CreateRecordingResponse>;
+export const RenameRecordingRequest = z.object({ name: z.string() }).passthrough();
+export type RenameRecordingRequest = z.infer<typeof RenameRecordingRequest>;
+export const RenameRecordingResponse = z.object({ recording: AudioRecordingDto }).passthrough();
+export type RenameRecordingResponse = z.infer<typeof RenameRecordingResponse>;
 export const RecordingDownloadUrls = z
 	.object({
 		analysisUrl: z.string(),
@@ -5328,6 +5332,21 @@ curl -X POST \
 		description: `Get an audio recording&#x27;s details and presigned S3 URLs for its audio, transcript, and report.`,
 		requestFormat: 'json',
 		response: RecordingDetailResponse
+	},
+	{
+		method: 'put',
+		path: '/conversation/:conversation_id/events/:event_id/audio_recordings/:recording_id',
+		alias: 'RenameAudioRecording',
+		description: `Rename an audio recording. The new name must be unique within the event.`,
+		requestFormat: 'json',
+		parameters: [
+			{
+				name: 'body',
+				type: 'Body',
+				schema: RenameRecordingRequest
+			}
+		],
+		response: RenameRecordingResponse
 	},
 	{
 		method: 'delete',
