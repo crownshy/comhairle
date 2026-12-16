@@ -12,6 +12,7 @@
 		resolveSeekableQuotes,
 		type ReportTopicNode
 	} from './report';
+	import ConversationAnalysisSection from './ConversationAnalysisSection.svelte';
 	import type { AudioRecordingStatus } from '@crownshy/api-client/api';
 
 	interface Props {
@@ -21,8 +22,10 @@
 		audioUrl: string;
 		transcriptionUrl: string;
 		reportUrl: string;
+		analysisUrl: string;
 		backHref: string;
 		onRetry?: () => void;
+		onGenerateAnalysis?: () => void;
 	}
 
 	let {
@@ -32,8 +35,10 @@
 		audioUrl,
 		transcriptionUrl,
 		reportUrl,
+		analysisUrl,
 		backHref,
-		onRetry
+		onRetry,
+		onGenerateAnalysis
 	}: Props = $props();
 
 	const awaitingUpload = $derived(status === 'awaiting_upload');
@@ -117,6 +122,17 @@
 			rail.play();
 		}
 	}
+
+	// Conversation analysis quotes carry a plain `utterance_index` (no id
+	// indirection needed, unlike the report's `commentId` workaround), so
+	// this reuses the same index-keyed map directly.
+	function seekToUtterance(utteranceIndex: number) {
+		const time = sourceIdToTime.get(String(utteranceIndex));
+		if (time != null && rail) {
+			rail.seekTo(time);
+			rail.play();
+		}
+	}
 </script>
 
 {#snippet message(heading: string, body: string, retryLabel?: string, onRetryClick?: () => void)}
@@ -159,6 +175,7 @@
 							{name}
 							transcriptUrl={transcriptionUrl}
 							{reportUrl}
+							{analysisUrl}
 							recordingUrl={audioUrl}
 						/>
 					{/if}
@@ -228,3 +245,9 @@
 		{/if}
 	{/if}
 </Card.Root>
+
+<ConversationAnalysisSection
+	{analysisUrl}
+	onSeekToUtterance={seekToUtterance}
+	{onGenerateAnalysis}
+/>
