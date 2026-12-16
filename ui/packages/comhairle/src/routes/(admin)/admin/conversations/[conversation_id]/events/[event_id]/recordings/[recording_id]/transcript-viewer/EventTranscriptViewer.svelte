@@ -191,6 +191,13 @@
 							reportAvailable={reportAvailable && !reportMissing}
 						/>
 					{/if}
+					{#if transcriptAvailable && onRetry}
+						<Button variant="outline" size="sm" onclick={onRetry}>
+							{reportAvailable && !reportMissing
+								? 'Regenerate report'
+								: 'Generate report'}
+						</Button>
+					{/if}
 				</div>
 
 				{#if reportAvailable && !reportMissing && !fetchError && topics.length > 0}
@@ -233,9 +240,7 @@
 			{:else if reportAvailable && reportMissing}
 				{@render message(
 					'Report not generated yet.',
-					"This recording's theme report hasn't been generated, or the file is missing. Generate it from the existing transcript.",
-					'Generate report',
-					onRetry
+					"This recording's theme report hasn't been generated, or the file is missing. Use the Generate report button above to build it from the existing transcript."
 				)}
 			{:else if reportAvailable}
 				<div class="min-h-0 flex-1 overflow-y-auto">
@@ -246,9 +251,7 @@
 			{:else if categorizationFailed}
 				{@render message(
 					'Report generation failed.',
-					'The transcript is ready, on the right, but building the report failed.',
-					'Retry',
-					onRetry
+					'The transcript is ready, on the right, but building the report failed. Use the Generate report button above to try again.'
 				)}
 			{:else}
 				{@render message(
