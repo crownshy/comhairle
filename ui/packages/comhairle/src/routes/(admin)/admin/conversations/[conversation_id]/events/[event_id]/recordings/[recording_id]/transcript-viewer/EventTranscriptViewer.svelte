@@ -25,6 +25,7 @@
 		analysisUrl: string;
 		backHref: string;
 		onRetry?: () => void;
+		onRegenerateReport?: () => void;
 		onGenerateAnalysis?: () => void;
 	}
 
@@ -38,6 +39,7 @@
 		analysisUrl,
 		backHref,
 		onRetry,
+		onRegenerateReport,
 		onGenerateAnalysis
 	}: Props = $props();
 
@@ -191,8 +193,8 @@
 							reportAvailable={reportAvailable && !reportMissing}
 						/>
 					{/if}
-					{#if transcriptAvailable && onRetry}
-						<Button variant="outline" size="sm" onclick={onRetry}>
+					{#if transcriptAvailable && onRegenerateReport}
+						<Button variant="outline" size="sm" onclick={onRegenerateReport}>
 							{reportAvailable && !reportMissing
 								? 'Regenerate report'
 								: 'Generate report'}

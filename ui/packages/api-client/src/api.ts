@@ -5355,6 +5355,14 @@ curl -X POST \
 	},
 	{
 		method: 'post',
+		path: '/conversation/:conversation_id/events/:event_id/audio_recordings/:recording_id/regenerate_report',
+		alias: 'RegenerateAudioRecordingReport',
+		description: `Enqueue a background job to run the sensemakar statement/theme pipeline against a recording&#x27;s existing transcript, without re-transcribing.`,
+		requestFormat: 'json',
+		response: ProcessRecordingResponse
+	},
+	{
+		method: 'post',
 		path: '/conversation/:conversation_id/events/:event_id/audio_recordings/:recording_id/recorder_webhook',
 		alias: 'RecorderWebhook',
 		description: `Webhook jitsi-recorder calls when a triggered recording session ends. Authenticated by an HMAC signature derived from the recording id.`,

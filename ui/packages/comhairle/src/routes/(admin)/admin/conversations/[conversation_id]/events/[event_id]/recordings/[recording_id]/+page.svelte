@@ -43,6 +43,23 @@
 		}
 	}
 
+	async function regenerateReport() {
+		if (!canEdit) return;
+		try {
+			await apiClient.RegenerateAudioRecordingReport(undefined, {
+				params: {
+					conversation_id: conversation.id,
+					event_id: event.id,
+					recording_id: recording.id
+				}
+			});
+			notifications.send({ message: 'Report generation started', priority: 'INFO' });
+		} catch (e) {
+			console.error(e);
+			notifications.send({ message: 'Failed to start report generation', priority: 'ERROR' });
+		}
+	}
+
 	async function generateAnalysis() {
 		if (!canEdit) return;
 		try {
@@ -75,6 +92,7 @@
 		analysisUrl={downloads.analysisUrl}
 		{backHref}
 		onRetry={canEdit ? retryProcessing : undefined}
+		onRegenerateReport={canEdit ? regenerateReport : undefined}
 		onGenerateAnalysis={canEdit ? generateAnalysis : undefined}
 	/>
 </div>

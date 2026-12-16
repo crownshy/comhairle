@@ -211,6 +211,25 @@ pub async fn generate_sensemaking_report(
     outcome
 }
 
+/// Standalone entry point for regenerating a report from an already-existing
+/// transcript, skipping transcription entirely. Runs the same core as the
+/// stepped pipeline's report stage, just outside a `GoTo` chain.
+pub async fn regenerate_report(
+    req: GenerateReport,
+    state: Data<Arc<ComhairleState>>,
+) -> Result<()> {
+    let recording_id = req.recording_id;
+    let db = state.db.clone();
+    let outcome = generate_sensemaking_report_inner(req, state).await;
+    let status = if outcome.is_ok() {
+        AudioRecordingStatus::Complete
+    } else {
+        AudioRecordingStatus::CategorizationFailed
+    };
+    let _ = audio_recording::update_status(&db, &recording_id, status).await;
+    outcome.map(|_| ())
+}
+
 fn new_english_statement(
     id: String,
     speaker_id: Option<String>,
