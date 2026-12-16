@@ -29,7 +29,8 @@ invite was rejected or expired.
 **3. Whether to send is decided at send time.** A reminder is skipped if its invite is no
 longer pending, or if a user with that email is registered for the event. Accepting an invite
 registers the person and schedules the attendee reminders, so nobody gets both. Nothing is
-deleted when an invite is accepted.
+deleted when an invite is accepted. A skipped reminder is marked `skipped`, so the
+`scheduled_email` table shows what was sent and what no longer applied.
 
 **4. Invitees get the attendee reminder email with a different link.** Both reminders render
 the `EventReminder` template with the event's email template config, so admins configure the
@@ -42,11 +43,10 @@ uses email link login. Invitees get a link to the invite page, where accepting r
   such as "you're registered" will be wrong for invitees, so the copy has to suit both.
 - Invitees also get the calendar attachment, so they can add the event to their calendar
   without accepting.
-- A skipped reminder is marked `sent`, because the worker marks every successful
-  `mailer_send` that way. The `scheduled_email` table can't distinguish emails that were
-  sent from ones that were skipped.
 - Moving an event shifts pending invite reminders along with attendee reminders. Deleting
   the event deletes them.
+- `mailer_send` reports whether it sent or skipped, and the worker records the status. Any
+  future scheduled email type with send-time conditions can use `skipped` the same way.
 - Two invites to the same email created at the same moment could both insert reminders,
   because nothing enforces uniqueness in the database. This is rare enough to accept.
 - For an event less than 24 hours away, the 24 hour reminder's send time is already past. The

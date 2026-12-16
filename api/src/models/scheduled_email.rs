@@ -62,7 +62,7 @@ impl EmailTemplate {
         &self,
         email: &str,
         state: &Arc<ComhairleState>,
-    ) -> Result<(), ComhairleError> {
+    ) -> Result<EmailStatus, ComhairleError> {
         match self {
             EmailTemplate::EventReminder {
                 event_id,
@@ -73,7 +73,9 @@ impl EmailTemplate {
                 state
                     .mailer
                     .send_event_reminder(state, email, *event_id, *recipient_id, *owner_id, locale)
-                    .await
+                    .await?;
+
+                Ok(EmailStatus::Sent)
             }
             EmailTemplate::EventInviteReminder {
                 event_id,
@@ -82,7 +84,8 @@ impl EmailTemplate {
                 locale,
             } => {
                 // Skip if the invite is no longer pending or the invitee has
-                // registered, since attendees get their own reminders. See ADR-0076.
+                // registered, since attendees get their own reminders. See
+                // ADR-0076.
                 let invite = invites::get_by_id(&state.db, invite_id).await?;
 
                 if invite.status != InviteStatus::Pending {
@@ -91,7 +94,7 @@ impl EmailTemplate {
                         status = %invite.status,
                         "Invite no longer pending, skipping reminder"
                     );
-                    return Ok(());
+                    return Ok(EmailStatus::Skipped);
                 }
 
                 if let Ok(user) = users::get_user_by_email(email, &state.db).await
@@ -99,7 +102,7 @@ impl EmailTemplate {
                         event_attendance::get_by_event_and_user(&state.db, event_id, &user.id).await
                 {
                     info!(attendance_id = %attendance.id, "User already registered for event, skipping invite reminder");
-                    return Ok(());
+                    return Ok(EmailStatus::Skipped);
                 }
 
                 state
@@ -107,7 +110,9 @@ impl EmailTemplate {
                     .send_event_invite_reminder(
                         state, email, *event_id, invite.id, *owner_id, locale,
                     )
-                    .await
+                    .await?;
+
+                Ok(EmailStatus::Sent)
             }
         }
     }
@@ -158,6 +163,8 @@ pub enum EmailStatus {
     Sent,
     #[sqlx(rename = "failed")]
     Failed,
+    #[sqlx(rename = "skipped")]
+    Skipped,
 }
 
 impl From<EmailStatus> for sea_query::Value {
@@ -172,6 +179,7 @@ impl std::fmt::Display for EmailStatus {
             EmailStatus::Pending => "pending",
             EmailStatus::Sent => "sent",
             EmailStatus::Failed => "failed",
+            EmailStatus::Skipped => "skipped",
         };
         write!(f, "{}", value)
     }
@@ -188,27 +196,15 @@ const DEFAULT_COLUMNS: [ScheduledEmailIden; 7] = [
 ];
 
 impl ScheduledEmail {
-    /// Convenience method for updating the status of a scheduled_email as sent
-    /// once email is sent.
-    pub async fn sent(&self, db: &PgPool) -> Result<Self, ComhairleError> {
+    /// Convenience method for updating the status of a scheduled_email.
+    pub async fn set_status(
+        &self,
+        db: &PgPool,
+        status: EmailStatus,
+    ) -> Result<Self, ComhairleError> {
         let (sql, values) = Query::update()
             .table(ScheduledEmailIden::Table)
-            .value(ScheduledEmailIden::Status, EmailStatus::Sent.to_string())
-            .and_where(Expr::col(ScheduledEmailIden::Id).eq(self.id))
-            .returning(Query::returning().columns(DEFAULT_COLUMNS))
-            .build_sqlx(PostgresQueryBuilder);
-
-        let scheduled_email = query_as_with(&sql, values).fetch_one(db).await?;
-
-        Ok(scheduled_email)
-    }
-
-    /// Convenience method for updating the status of a scheduled_email as failed
-    /// if an error occurs when sending.
-    pub async fn failed(&self, db: &PgPool) -> Result<Self, ComhairleError> {
-        let (sql, values) = Query::update()
-            .table(ScheduledEmailIden::Table)
-            .value(ScheduledEmailIden::Status, EmailStatus::Failed.to_string())
+            .value(ScheduledEmailIden::Status, status.to_string())
             .and_where(Expr::col(ScheduledEmailIden::Id).eq(self.id))
             .returning(Query::returning().columns(DEFAULT_COLUMNS))
             .build_sqlx(PostgresQueryBuilder);
@@ -814,7 +810,7 @@ mod tests {
         create(&pool, params_2_days).await?;
         create(&pool, params_past).await?;
         let email_sent = create(&pool, params_sent).await?;
-        email_sent.sent(&pool).await?;
+        email_sent.set_status(&pool, EmailStatus::Sent).await?;
 
         let email_30_mins = create(&pool, params_30_mins).await?;
 
@@ -1031,7 +1027,7 @@ mod tests {
             reminder_at(event_id, old_start - chrono::Duration::hours(24)),
         )
         .await?;
-        sent_reminder.sent(&pool).await?;
+        sent_reminder.set_status(&pool, EmailStatus::Sent).await?;
 
         let mut conn = pool.acquire().await?;
         let rescheduled = reschedule_for_event(&mut conn, event_id, old_start, new_start).await?;
@@ -1143,7 +1139,7 @@ mod tests {
             test_event_reminder("b@test.com", event_id, Uuid::new_v4()),
         )
         .await?
-        .sent(&pool)
+        .set_status(&pool, EmailStatus::Sent)
         .await?;
 
         let mut conn = pool.acquire().await?;
@@ -1260,7 +1256,7 @@ mod tests {
             test_invite_reminder(INVITEE, event_id, Uuid::new_v4()),
         )
         .await?
-        .sent(&pool)
+        .set_status(&pool, EmailStatus::Sent)
         .await?;
 
         replace_for(&pool, INVITEE, event_id, Uuid::new_v4()).await?;

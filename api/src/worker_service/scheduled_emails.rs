@@ -26,7 +26,8 @@ pub async fn send_scheduled_email(
         "Sending scheduled email to recipient"
     );
 
-    req.scheduled_email
+    let outcome = req
+        .scheduled_email
         .clone()
         .email_config
         .template
@@ -36,9 +37,8 @@ pub async fn send_scheduled_email(
         .ok_or_record_failure(&req.job_id, &state.db)
         .await?;
 
-    // Mark status as sent
     req.scheduled_email
-        .sent(&state.db)
+        .set_status(&state.db, outcome)
         .await
         .map_err(|e| WorkerServiceError::DbError(e.to_string()))?;
 
