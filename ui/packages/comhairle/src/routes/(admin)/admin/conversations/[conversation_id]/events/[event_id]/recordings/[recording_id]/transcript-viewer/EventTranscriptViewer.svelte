@@ -26,6 +26,7 @@
 		backHref: string;
 		onRetry?: () => void;
 		onRegenerateReport?: () => void;
+		regeneratingReport?: boolean;
 		onGenerateAnalysis?: () => void;
 	}
 
@@ -40,6 +41,7 @@
 		backHref,
 		onRetry,
 		onRegenerateReport,
+		regeneratingReport = false,
 		onGenerateAnalysis
 	}: Props = $props();
 
@@ -74,8 +76,13 @@
 	$effect(() => {
 		// Reset when navigating between recordings so the spinner shows instead of
 		// flashing the previous recording's data. Reading `retryToken` here makes
-		// "Try again" re-run this effect after a transient fetch failure.
+		// "Try again" re-run this effect after a transient fetch failure. Reading
+		// `status` here (not just derivations of it) guarantees a refetch once
+		// background report regeneration flips the status to `complete` (or back
+		// to `categorization_failed`), even when that transition doesn't change
+		// `transcriptAvailable`'s own value.
 		void retryToken;
+		void status;
 		loading = transcriptAvailable;
 		fetchError = false;
 		reportMissing = false;
@@ -194,10 +201,21 @@
 						/>
 					{/if}
 					{#if transcriptAvailable && onRegenerateReport}
-						<Button variant="outline" size="sm" onclick={onRegenerateReport}>
-							{reportAvailable && !reportMissing
-								? 'Regenerate report'
-								: 'Generate report'}
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={regeneratingReport}
+							onclick={onRegenerateReport}
+						>
+							{#if regeneratingReport}
+								{reportAvailable && !reportMissing
+									? 'Regenerating…'
+									: 'Generating…'}
+							{:else}
+								{reportAvailable && !reportMissing
+									? 'Regenerate report'
+									: 'Generate report'}
+							{/if}
 						</Button>
 					{/if}
 				</div>
@@ -215,7 +233,20 @@
 				{/if}
 			</div>
 
-			{#if awaitingUpload}
+			{#if regeneratingReport}
+				<div
+					class="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-4 py-24"
+				>
+					<div
+						class="border-muted border-t-primary size-10 animate-spin rounded-full border-4"
+					></div>
+					<p>
+						{reportAvailable && !reportMissing
+							? 'Regenerating report…'
+							: 'Generating report…'}
+					</p>
+				</div>
+			{:else if awaitingUpload}
 				{@render message(
 					'Upload in progress.',
 					"This recording is still uploading. Check back shortly, or add a new recording if it doesn't finish."
