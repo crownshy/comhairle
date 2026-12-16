@@ -78,9 +78,11 @@ impl EmailTemplate {
             EmailTemplate::EventInviteReminder {
                 event_id,
                 invite_id,
-                owner_id: _owner_id,
-                locale: _locale,
+                owner_id,
+                locale,
             } => {
+                // Skip if the invite is no longer pending or the invitee has
+                // registered, since attendees get their own reminders.
                 let invite = invites::get_by_id(&state.db, invite_id).await?;
 
                 if invite.status != InviteStatus::Pending {
@@ -100,8 +102,12 @@ impl EmailTemplate {
                     return Ok(());
                 }
 
-                // TODO:
-                Ok(())
+                state
+                    .mailer
+                    .send_event_invite_reminder(
+                        state, email, *event_id, invite.id, *owner_id, locale,
+                    )
+                    .await
             }
         }
     }

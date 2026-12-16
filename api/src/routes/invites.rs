@@ -399,6 +399,18 @@ async fn auto_register_event_attendance(
     Ok((jar, (StatusCode::OK, Json(invite.into()))))
 }
 
+pub fn event_invite_url(
+    domain: &str,
+    conversation_id: Uuid,
+    event_id: Uuid,
+    invite_id: Uuid,
+) -> String {
+    format!(
+        "{}/conversations/{}/events/{}/invite/{}",
+        domain, conversation_id, event_id, invite_id
+    )
+}
+
 pub fn router(rate_limiters: Option<&RateLimitLayers>) -> ApiRouter<Arc<ComhairleState>> {
     let auth_limit = option_layer(rate_limiters.map(|limiters| limiters.auth_rate_limiter()));
 

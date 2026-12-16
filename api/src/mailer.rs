@@ -31,6 +31,7 @@ use crate::models::{conversation, organization};
 use crate::routes::auth::generate_jwt;
 use crate::routes::conversations::dto::LocalizedConversationDto;
 use crate::routes::events::EventAccessClaims;
+use crate::routes::invites::event_invite_url;
 
 static MAILER_YEAR: LazyLock<i32> = LazyLock::new(|| chrono::Utc::now().year());
 
@@ -112,12 +113,28 @@ pub trait ComhairleMailer: Send + Sync {
         locale: &str,
     ) -> Result<(), ComhairleError>;
 
+    /// Sends the event reminder to a registered attendee. The link opens the
+    /// live event, with an access token when the event uses email link login.
     async fn send_event_reminder(
         &self,
         state: &Arc<ComhairleState>,
         email: &str,
         event_id: Uuid,
         recipient_id: Uuid,
+        sender_id: Uuid,
+        locale: &str,
+    ) -> Result<(), ComhairleError>;
+
+    /// Sends the event reminder to someone invited who has not accepted yet.
+    /// Uses the same email template config as `send_event_reminder`, so admins
+    /// configure one reminder per event. Only the link differs: it opens the
+    /// invite page, where accepting registers them.
+    async fn send_event_invite_reminder(
+        &self,
+        state: &Arc<ComhairleState>,
+        email: &str,
+        event_id: Uuid,
+        invite_id: Uuid,
         sender_id: Uuid,
         locale: &str,
     ) -> Result<(), ComhairleError>;
@@ -220,6 +237,9 @@ impl MockComhairleMailer {
             .expect_send_event_reminder()
             .returning(|_, _, _, _, _, _| Box::pin(async move { Ok(()) }));
         mailer
+            .expect_send_event_invite_reminder()
+            .returning(|_, _, _, _, _, _| Box::pin(async move { Ok(()) }));
+        mailer
             .expect_send_conversation_broadcast_email()
             .returning(|_, _, _| Ok(()));
         mailer
@@ -310,6 +330,66 @@ impl Mailer {
         }
 
         Ok(rendered_map)
+    }
+
+    /// Renders and sends the event reminder email with the given link, using
+    /// the event's `EventReminder` email template config.
+    async fn send_event_reminder_with_link(
+        &self,
+        state: &Arc<ComhairleState>,
+        email: &str,
+        event: &LocalizedEvent,
+        sender_id: Uuid,
+        event_link: &str,
+    ) -> Result<(), ComhairleError> {
+        let calendar_invite = create_calendar_invite_attachment(
+            &event.name,
+            &event.description,
+            event.start_time,
+            event.end_time,
+        )?;
+
+        let event_context = context! {
+            event_name => event.name,
+            event_time => event.format_date_with_time_zone(event.start_time, None),
+            event_link => event_link,
+        };
+
+        let email_config = email_template_config::get_effective(
+            &state.db,
+            sender_id,
+            &SCHEMA_EVENT_REMINDER.email_type,
+            EmailTemplateScope::Event(event.id),
+        )
+        .await?;
+
+        let subject = email_config
+            .as_ref()
+            .and_then(|ec| ec.subject.as_deref())
+            .unwrap_or(SCHEMA_EVENT_REMINDER.default_subject);
+        let subject = self.template_engine.render_str(subject, &event_context)?;
+
+        let slots_map = email_config
+            .as_ref()
+            .map(|ec| ec.slots.mailer_context_map())
+            .unwrap_or_else(|| SCHEMA_EVENT_REMINDER.slots.mailer_context_map());
+
+        let rendered_map = self.resolve_slots_map(&event_context, &slots_map)?;
+
+        let context = context! {
+            event_name => event.name,
+            event_time => event.format_date_with_time_zone(event.start_time, None),
+            event_link => event_link,
+            ..rendered_map
+        };
+
+        self.send_email(
+            email,
+            &subject,
+            SCHEMA_EVENT_REMINDER.template,
+            context,
+            Some(calendar_invite),
+        )
     }
 }
 
@@ -548,9 +628,11 @@ impl ComhairleMailer for Mailer {
     ) -> Result<(), ComhairleError> {
         let event = event::get_localized_by_id(&state.db, &event_id, locale).await?;
 
-        let invite_link = format!(
-            "{}/conversations/{}/events/{}/invite/{}",
-            state.config.domain, event.conversation_id, event.id, invite_id
+        let invite_link = event_invite_url(
+            &state.config.domain,
+            event.conversation_id,
+            event.id,
+            invite_id,
         );
         let calendar_invite = create_calendar_invite_attachment(
             &event.name,
@@ -698,54 +780,30 @@ impl ComhairleMailer for Mailer {
             event_link.push_str(&format!("?access={access_token}"));
         }
 
-        let calendar_invite = create_calendar_invite_attachment(
-            &event.name,
-            &event.description,
-            event.start_time,
-            event.end_time,
-        )?;
+        self.send_event_reminder_with_link(state, email, &event, sender_id, &event_link)
+            .await
+    }
 
-        let event_context = context! {
-            event_name => event.name,
-            event_time => event.format_date_with_time_zone(event.start_time, None),
-            event_link => event_link,
-        };
+    async fn send_event_invite_reminder(
+        &self,
+        state: &Arc<ComhairleState>,
+        email: &str,
+        event_id: Uuid,
+        invite_id: Uuid,
+        sender_id: Uuid,
+        locale: &str,
+    ) -> Result<(), ComhairleError> {
+        let event = event::get_localized_by_id(&state.db, &event_id, locale).await?;
 
-        let email_config = email_template_config::get_effective(
-            &state.db,
-            sender_id,
-            &SCHEMA_EVENT_REMINDER.email_type,
-            EmailTemplateScope::Event(event.id),
-        )
-        .await?;
+        let invite_link = event_invite_url(
+            &state.config.domain,
+            event.conversation_id,
+            event.id,
+            invite_id,
+        );
 
-        let subject = email_config
-            .as_ref()
-            .and_then(|ec| ec.subject.as_deref())
-            .unwrap_or(SCHEMA_EVENT_REMINDER.default_subject);
-        let subject = self.template_engine.render_str(subject, &event_context)?;
-
-        let slots_map = email_config
-            .as_ref()
-            .map(|ec| ec.slots.mailer_context_map())
-            .unwrap_or_else(|| SCHEMA_EVENT_REMINDER.slots.mailer_context_map());
-
-        let rendered_map = self.resolve_slots_map(&event_context, &slots_map)?;
-
-        let context = context! {
-            event_name => event.name,
-            event_time => event.format_date_with_time_zone(event.start_time, None),
-            event_link => event_link,
-            ..rendered_map
-        };
-
-        self.send_email(
-            email,
-            &subject,
-            SCHEMA_EVENT_REMINDER.template,
-            context,
-            Some(calendar_invite),
-        )
+        self.send_event_reminder_with_link(state, email, &event, sender_id, &invite_link)
+            .await
     }
 
     fn send_conversation_broadcast_email(
