@@ -90,7 +90,11 @@ mod tests {
             .iter()
             .flat_map(|g| g.merged_ids.iter().map(String::as_str))
             .collect();
-        assert_eq!(all_ids.len(), 3, "every candidate id should appear exactly once: {all_ids:?}");
+        assert_eq!(
+            all_ids.len(),
+            3,
+            "every candidate id should appear exactly once: {all_ids:?}"
+        );
 
         let bus_group = result
             .groups

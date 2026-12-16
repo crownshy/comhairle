@@ -6,6 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 pub mod conversation_analysis;
+pub mod statement_extraction;
 pub mod thinking_space;
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone)]

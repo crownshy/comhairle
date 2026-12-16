@@ -1,14 +1,20 @@
 /**
- * Adapts comhairle's categorization webhook payload (`result.tree`, see
- * `fixtures/tttc-report.json`) into the Topic/Subtopic/Claim/Quote shapes
- * `ThemeSection.svelte` renders, and formats transcript/report JSON as
- * markdown for download.
+ * Adapts a recording's `report.json` into the Topic/Subtopic/Claim/Quote
+ * shapes `ThemeSection.svelte` renders, and formats it as markdown for
+ * download.
  *
- * This is NOT the T3C shape (`{ data: [version, { topics, sources }] }`)
- * civic-os's equivalent assumes. Comhairle's claims are flat
- * (`{ claim, quote, commentId }`, one quote per claim) rather than nested
- * under `claim.quotes[]`, and topics live under `result.tree` rather than
- * `data[1].topics`.
+ * Two possible shapes on disk, detected at parse time:
+ *
+ * - **Legacy TTTC shape** (`result.tree`): the old categorization webhook
+ *   payload (see `fixtures/tttc-report.json`), nested topics -> subtopics ->
+ *   flat claims (`{ claim, quote, commentId }`, one quote per claim). Kept
+ *   working indefinitely since at least one production recording already has
+ *   a successfully-written report in this shape from before the
+ *   categorization service ran out of credits.
+ * - **New sensemakar shape** (`result.themes` / `result.statements`): flat
+ *   themes with statements carrying `theme_ids` and
+ *   `source_utterance_indices`, written directly by
+ *   `generate_sensemaking_report_inner` with no webhook envelope.
  */
 
 export interface ReportDataEntry {
@@ -42,6 +48,20 @@ export interface ReportTopicNode {
 	subtopics?: ReportSubtopicNode[];
 }
 
+export interface ReportTheme {
+	id: string;
+	title: string;
+	description?: string;
+}
+
+export interface ReportStatement {
+	id: string;
+	text: string;
+	speaker_id: string;
+	theme_ids: string[];
+	source_utterance_indices: number[];
+}
+
 export interface ReportResult {
 	title?: string;
 	description?: string;
@@ -49,16 +69,18 @@ export interface ReportResult {
 	date?: string;
 	data?: ReportDataEntry[];
 	tree?: ReportTopicNode[];
+	themes?: ReportTheme[];
+	statements?: ReportStatement[];
 }
 
 /**
  * Unwraps the stored report payload down to the `result` object.
  *
- * Handles the webhook envelope (`{ event, jobId, status, result, analytics }`)
- * and the fact that comhairle currently persists that envelope
- * double-JSON-encoded (`audio_recordings.rs`'s `submit_report` serializes an
- * already-stringified request body), so a fetch of `report.json` returns a
- * JSON string of JSON, not an object.
+ * Handles the legacy webhook envelope (`{ event, jobId, status, result,
+ * analytics }`) and the fact that comhairle used to persist that envelope
+ * double-JSON-encoded, so a fetch of an old `report.json` returns a JSON
+ * string of JSON, not an object. New-shape reports are written directly
+ * (no envelope, no double-encoding), so this is a no-op passthrough for them.
  */
 export function normalizeReport(raw: unknown): ReportResult {
 	let value: unknown = raw;
@@ -76,6 +98,11 @@ export function normalizeReport(raw: unknown): ReportResult {
 	}
 
 	return (value as ReportResult) ?? {};
+}
+
+/** True when `result` is the new flat themes/statements shape. */
+function isThemeShape(result: ReportResult): boolean {
+	return Array.isArray(result.themes) || Array.isArray(result.statements);
 }
 
 export interface Quote {
@@ -126,15 +153,84 @@ export function subtopicsFromTree(tree: ReportTopicNode[] = []): Subtopic[] {
 	);
 }
 
+const UNSORTED_THEME_ID = '__unsorted__';
+
+/** Topic chips for the new shape: one per theme. */
+export function topicsFromThemes(themes: ReportTheme[] = []): Topic[] {
+	return themes.map((theme) => ({ id: theme.id, title: theme.title }));
+}
+
+/**
+ * One section per theme (the new pipeline is flat, no topic/subtopic
+ * nesting), each claiming every statement assigned to it. A statement with
+ * no `theme_ids` lands in a trailing "Unsorted" section instead of silently
+ * disappearing. A claim's quote text doubles as its own label, so `title` is
+ * left blank - there's no separate short-claim-vs-verbatim-quote distinction
+ * in this shape the way there was in the legacy TTTC claims.
+ */
+export function subtopicsFromThemes(
+	themes: ReportTheme[] = [],
+	statements: ReportStatement[] = []
+): Subtopic[] {
+	const sections = new Map<string, Subtopic>(
+		themes.map((theme) => [
+			theme.id,
+			{ id: theme.id, title: theme.title, description: theme.description, claims: [] }
+		])
+	);
+	const unsorted: Subtopic = { id: UNSORTED_THEME_ID, title: 'Unsorted', claims: [] };
+
+	for (const statement of statements) {
+		const claim: Claim = {
+			title: '',
+			quotes: [
+				{
+					text: statement.text,
+					reference: {
+						sourceId:
+							statement.source_utterance_indices.length > 0
+								? String(statement.source_utterance_indices[0])
+								: undefined
+					}
+				}
+			]
+		};
+
+		const themeIds = statement.theme_ids.length > 0 ? statement.theme_ids : [UNSORTED_THEME_ID];
+		for (const themeId of themeIds) {
+			const section = sections.get(themeId) ?? unsorted;
+			section.claims?.push(claim);
+		}
+	}
+
+	const result = [...sections.values()];
+	if ((unsorted.claims?.length ?? 0) > 0) result.push(unsorted);
+	return result;
+}
+
+/** Topic chips, shape-detected. */
+export function topicsFromReport(result: ReportResult): Topic[] {
+	return isThemeShape(result) ? topicsFromThemes(result.themes) : topicsFromTree(result.tree);
+}
+
+/** Theme-section list, shape-detected. */
+export function subtopicsFromReport(result: ReportResult): Subtopic[] {
+	return isThemeShape(result)
+		? subtopicsFromThemes(result.themes, result.statements)
+		: subtopicsFromTree(result.tree);
+}
+
 /**
  * Clears a quote's `sourceId` if it doesn't resolve to a transcript
  * timestamp, so `ThemeSection` renders it as a plain quote instead of a
  * "VIEW IN CONTEXT" link that does nothing.
  *
- * Reports generated before `commentId` became the source event's index
- * (see process_video_call_transcriptions.rs) carry a random UUID instead,
- * which will never appear in `sourceIdToTime` — this is what keeps old
- * recordings' reports from showing a dead seek affordance.
+ * Legacy reports generated before `commentId` became the source event's
+ * index (see `process_video_call_transcriptions.rs`) carry a random UUID
+ * instead, which will never appear in `sourceIdToTime` - this is what keeps
+ * those old recordings' reports from showing a dead seek affordance. New
+ * reports' `sourceId`s are always a real transcript index, so this is a
+ * no-op for them as long as the transcript loaded successfully.
  */
 export function resolveSeekableQuotes(
 	subtopics: Subtopic[],
@@ -209,7 +305,7 @@ export function formatTranscriptMarkdown(transcript: TranscriptData): string {
 	return md;
 }
 
-/** Format a single claim with its quote and speaker attribution. */
+/** Format a single legacy claim with its quote and speaker attribution. */
 function formatClaim(claim: ReportClaim, commentById: Map<string, ReportDataEntry>): string {
 	let md = `- **${claim.claim ?? 'Untitled claim'}**\n\n`;
 
@@ -224,7 +320,7 @@ function formatClaim(claim: ReportClaim, commentById: Map<string, ReportDataEntr
 	return md;
 }
 
-/** Format a subtopic with its claims. */
+/** Format a legacy subtopic with its claims. */
 function formatSubtopic(
 	subtopic: ReportSubtopicNode,
 	commentById: Map<string, ReportDataEntry>
@@ -246,7 +342,7 @@ function formatSubtopic(
 	return md;
 }
 
-/** Format a topic with its subtopics. */
+/** Format a legacy topic with its subtopics. */
 function formatTopic(topic: ReportTopicNode, commentById: Map<string, ReportDataEntry>): string {
 	let md = '';
 
@@ -272,23 +368,9 @@ function formatTopic(topic: ReportTopicNode, commentById: Map<string, ReportData
 	return md;
 }
 
-/** Format the report (topics/subtopics/claims tree) as markdown. */
-export function formatReportMarkdown(raw: unknown): string {
-	const result = normalizeReport(raw);
-
+/** Format the legacy tree-shaped report as markdown. */
+function formatLegacyReportMarkdown(result: ReportResult): string {
 	let md = '';
-
-	const title = result.title ?? 'Event Report';
-	const description = result.description ?? '';
-
-	md += `# ${title}\n\n`;
-
-	if (description) {
-		md += `${description}\n\n`;
-	}
-
-	md += '---\n\n';
-
 	const commentById = new Map((result.data ?? []).map((entry) => [entry.id ?? '', entry]));
 
 	const tree = result.tree ?? [];
@@ -298,6 +380,73 @@ export function formatReportMarkdown(raw: unknown): string {
 			md += formatTopic(topic, commentById);
 		}
 	}
+
+	return md;
+}
+
+/** Format the new flat themes/statements report as markdown. */
+function formatThemeReportMarkdown(result: ReportResult): string {
+	const themes = result.themes ?? [];
+	const statements = result.statements ?? [];
+
+	const byTheme = new Map<string, ReportStatement[]>();
+	const unsorted: ReportStatement[] = [];
+	for (const statement of statements) {
+		if (statement.theme_ids.length === 0) {
+			unsorted.push(statement);
+			continue;
+		}
+		for (const themeId of statement.theme_ids) {
+			const list = byTheme.get(themeId) ?? [];
+			list.push(statement);
+			byTheme.set(themeId, list);
+		}
+	}
+
+	let md = '';
+	if (themes.length > 0) {
+		md += '# Analysis Themes\n\n';
+		for (const theme of themes) {
+			md += `## ${theme.title}\n\n`;
+			if (theme.description && theme.description !== theme.title) {
+				md += `*${theme.description}*\n\n`;
+			}
+			for (const statement of byTheme.get(theme.id) ?? []) {
+				md += `- "${statement.text}"\n`;
+				md += `  - *${statement.speaker_id}*\n\n`;
+			}
+			md += '---\n\n';
+		}
+	}
+
+	if (unsorted.length > 0) {
+		md += '## Unsorted\n\n';
+		for (const statement of unsorted) {
+			md += `- "${statement.text}"\n`;
+			md += `  - *${statement.speaker_id}*\n\n`;
+		}
+	}
+
+	return md;
+}
+
+/** Format the report as markdown, shape-detected. */
+export function formatReportMarkdown(raw: unknown): string {
+	const result = normalizeReport(raw);
+
+	let md = '';
+	const title = result.title ?? 'Event Report';
+	const description = result.description ?? '';
+
+	md += `# ${title}\n\n`;
+	if (description) {
+		md += `${description}\n\n`;
+	}
+	md += '---\n\n';
+
+	md += isThemeShape(result)
+		? formatThemeReportMarkdown(result)
+		: formatLegacyReportMarkdown(result);
 
 	return md;
 }

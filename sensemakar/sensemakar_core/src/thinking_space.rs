@@ -142,7 +142,10 @@ impl SummaryGenerator {
                 return Ok(summary);
             }
 
-            tracing::warn!(attempt, "thinking space summary looked suspicious, retrying");
+            tracing::warn!(
+                attempt,
+                "thinking space summary looked suspicious, retrying"
+            );
         }
 
         Err(ThinkingSpaceError::SuspiciousSummary {
@@ -176,10 +179,9 @@ mod tests {
     #[test]
     fn regression_insufficient_input_sentinel_is_not_mistaken_for_real_content() {
         let summary = InterviewSummary {
-            summary: "I think this policy would really help my community access resources."
+            summary: "I think this policy would really help my community access resources.".into(),
+            areas_of_uncertainty: "I am unsure whether older residents would take advantage of it."
                 .into(),
-            areas_of_uncertainty:
-                "I am unsure whether older residents would take advantage of it.".into(),
         };
 
         assert!(!summary.is_insufficient_input());
@@ -208,10 +210,9 @@ mod tests {
     #[test]
     fn regression_summary_with_real_content_is_not_suspicious() {
         let summary = InterviewSummary {
-            summary: "I think this policy would really help my community access resources."
+            summary: "I think this policy would really help my community access resources.".into(),
+            areas_of_uncertainty: "I am unsure whether older residents would take advantage of it."
                 .into(),
-            areas_of_uncertainty:
-                "I am unsure whether older residents would take advantage of it.".into(),
         };
 
         assert!(!summary.is_suspicious());

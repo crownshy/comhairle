@@ -7,10 +7,10 @@
 	import DownloadMenu from './DownloadMenu.svelte';
 	import {
 		normalizeReport,
-		topicsFromTree,
-		subtopicsFromTree,
+		topicsFromReport,
+		subtopicsFromReport,
 		resolveSeekableQuotes,
-		type ReportTopicNode
+		type ReportResult
 	} from './report';
 	import type { AudioRecordingStatus } from '@crownshy/api-client/api';
 
@@ -48,7 +48,7 @@
 	const reportAvailable = $derived(status === 'complete');
 
 	let transcriptEvents = $state<TranscriptEvent[]>([]);
-	let reportTree = $state<ReportTopicNode[]>([]);
+	let reportResult = $state<ReportResult>({});
 	let rail = $state<TranscriptRail | undefined>();
 	// `$effect` never runs during SSR, so statuses that need no fetch (awaiting
 	// upload, transcribing, transcription failed) must start as "not loading"
@@ -67,7 +67,7 @@
 		loading = transcriptAvailable;
 		fetchError = false;
 		transcriptEvents = [];
-		reportTree = [];
+		reportResult = {};
 
 		if (!transcriptAvailable) {
 			return;
@@ -82,7 +82,7 @@
 				if (reportAvailable) {
 					const reportResponse = await fetch(reportUrl);
 					if (!reportResponse.ok) throw new Error('Failed to load report');
-					reportTree = normalizeReport(await reportResponse.json()).tree ?? [];
+					reportResult = normalizeReport(await reportResponse.json());
 				}
 			} catch {
 				fetchError = true;
@@ -92,7 +92,7 @@
 		})();
 	});
 
-	const topics = $derived(topicsFromTree(reportTree));
+	const topics = $derived(topicsFromReport(reportResult));
 
 	// `commentId` on a claim's quote is the source event's index in the
 	// original transcript (see process_video_call_transcriptions.rs), so this
@@ -105,7 +105,7 @@
 
 	// Chips = topic titles; theme sections = every subtopic across topics.
 	const subtopics = $derived(
-		resolveSeekableQuotes(subtopicsFromTree(reportTree), sourceIdToTime)
+		resolveSeekableQuotes(subtopicsFromReport(reportResult), sourceIdToTime)
 	);
 
 	function onQuoteClick(quote: Quote) {
