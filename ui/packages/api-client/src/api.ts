@@ -8398,7 +8398,7 @@ Use a raw HTTP request and process the response body incrementally.
 		method: 'get',
 		path: '/tools/polis/statement_aux',
 		alias: 'PolisListStatementAux',
-		description: `Returns auxiliary statement data filtered by workflow_step_id and/or polis_conversation_id (at least one is required)`,
+		description: `Returns auxiliary statement data for a workflow step, optionally narrowed to one polis_conversation_id. Includes waiting and rejected statements and their authors, so the caller needs update or moderate rights on the conversation.`,
 		requestFormat: 'json',
 		parameters: [
 			{
@@ -8409,7 +8409,7 @@ Use a raw HTTP request and process the response body incrementally.
 			{
 				name: 'workflow_step_id',
 				type: 'Query',
-				schema: created_after
+				schema: z.string().uuid()
 			}
 		],
 		response: z.array(PolisStatementAux)
@@ -8508,7 +8508,7 @@ Use a raw HTTP request and process the response body incrementally.
 		method: 'get',
 		path: '/tools/polis/statement_aux/:id/translations',
 		alias: 'PolisListStatementTranslations',
-		description: `Returns the stored translations of a statement into the conversation&#x27;s supported languages. Each carries ai_generated and requires_validation flags.`,
+		description: `Returns the stored translations of a statement into the conversation&#x27;s supported languages. Each carries ai_generated and requires_validation flags. The caller needs update or moderate rights on the conversation.`,
 		requestFormat: 'json',
 		response: z.array(PolisStatementTranslation)
 	},

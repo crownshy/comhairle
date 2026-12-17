@@ -35,7 +35,10 @@ fn to_sensemakar_transcript(recording_id: Uuid, transcription: &Transcription) -
             .events
             .iter()
             .map(|event| Utterance {
-                speaker_id: event.speaker_id.clone().unwrap_or_else(|| "unknown".to_string()),
+                speaker_id: event
+                    .speaker_id
+                    .clone()
+                    .unwrap_or_else(|| "unknown".to_string()),
                 text: event.text.clone(),
                 started_offset: event.start_time as u32,
                 ended_offset: event.end_time as u32,
@@ -133,7 +136,7 @@ mod tests {
     use chrono::Utc;
 
     use super::to_sensemakar_transcript;
-    use crate::transcription_service::{Transcription, TranscriptEvent};
+    use crate::transcription_service::{TranscriptEvent, Transcription};
 
     #[test]
     fn maps_every_event_in_order_defaulting_missing_speakers() {
