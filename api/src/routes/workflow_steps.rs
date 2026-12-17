@@ -11,13 +11,14 @@ use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::from_fn_with_state;
 use axum::response::Response;
+use axum_extra::extract::cookie::CookieJar;
 use hyper::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tracing::instrument;
 use uuid::Uuid;
 
-use super::auth::RequiredUser;
+use super::auth::{OptionalUser, RequiredUser};
 use crate::ComhairleState;
 use crate::error::ComhairleError;
 use crate::middleware::permissions::{PermissionRequirement, authorize as permission_middleware};
@@ -31,10 +32,11 @@ use crate::models::workflow_step::{
     self, ActivationRule, CreateWorkflowStep, PartialWorkflowStep, WithToolConfig, setup_tool,
 };
 use crate::models::{self, conversation, demographics, user_participation};
+use crate::routes::conversations::ensure_can_read;
 use crate::routes::translations::LocaleExtractor;
 use crate::routes::workflow_steps::dto::{
     ExImWorkflowStep, LocalizedWorkflowStepDto, LocalizedWorkflowStepWithProgressDto,
-    WorkflowStepDto, WorkflowStepWithTranslationsDto,
+    PublicWorkflowStepDto, WorkflowStepDto, WorkflowStepWithTranslationsDto,
 };
 use crate::routes::workflows::{SourcePathCtx, WorkflowPathCtx, WorkflowRouterContext};
 use crate::tools::{ToolImportContext, ToolSetup};
@@ -331,6 +333,36 @@ async fn list_workflows_step(
     }
 }
 
+/// Lists a conversation's steps for anyone who can read the conversation, joined or not.
+#[instrument(err(Debug), skip(state, jar))]
+async fn list_public_workflow_steps(
+    State(state): State<Arc<ComhairleState>>,
+    OptionalUser(user): OptionalUser,
+    jar: CookieJar,
+    SourcePathCtx {
+        conversation_id,
+        event_id: _,
+    }: SourcePathCtx,
+    WorkflowPathCtx { workflow_id }: WorkflowPathCtx,
+    LocaleExtractor(locale): LocaleExtractor,
+) -> Result<(StatusCode, Json<Vec<PublicWorkflowStepDto>>), ComhairleError> {
+    let conversation = conversation::get_by_id(&state.db, &conversation_id).await?;
+    ensure_can_read(&state, &conversation, user.as_ref(), &jar).await?;
+
+    // Without this a live conversation's id would unlock any other conversation's workflow.
+    let workflow = models::workflow::get_by_id(&state.db, &workflow_id).await?;
+    if workflow.conversation_id != Some(conversation_id) {
+        return Err(ComhairleError::ResourceNotFound("Workflow".into()));
+    }
+
+    let steps = workflow_step::list_localized(&state.db, &workflow_id, &locale)
+        .await?
+        .into_iter()
+        .map(PublicWorkflowStepDto::from)
+        .collect();
+    Ok((StatusCode::OK, Json(steps)))
+}
+
 /// Get a specific workflow
 #[instrument(err(Debug), skip(state))]
 async fn get_workflow_step(
@@ -522,7 +554,7 @@ async fn import_workflow_step(
 }
 
 pub fn router(ctx: WorkflowRouterContext) -> ApiRouter<Arc<ComhairleState>> {
-    ApiRouter::new()
+    let router = ApiRouter::new()
         .api_route(
             "/",
             post_with(create_workflow_step, |op| {
@@ -623,7 +655,25 @@ Use query param withUserProgress=true to get the active user's progress status f
                 PermissionRequirement::<ConversationResource>::new(Action::Update),
                 permission_middleware::<ConversationResource>,
             )),
-        )
+        );
+
+    match ctx {
+        WorkflowRouterContext::Conversation => router.api_route(
+            "/public",
+            get_with(list_public_workflow_steps, |op| {
+                op.id(&format!("ListPublic{ctx}WorkflowSteps"))
+                    .tag("Workflow step")
+                    .summary("List workflow steps without joining")
+                    .description(
+                        "Lists the steps of a conversation anyone can read (live, or the caller \
+                         can read it, or holds a preview grant) without requiring a login. \
+                         Returns only public fields, and Polis ids only from the live config.",
+                    )
+                    .response::<200, Json<Vec<PublicWorkflowStepDto>>>()
+            }),
+        ),
+        WorkflowRouterContext::Event => router,
+    }
 }
 
 #[cfg(test)]
@@ -1491,6 +1541,165 @@ mod tests {
             ["2", "3", "4", "5", "6", "7", "8", "9", "1", "10"],
             "should get back the correct names"
         );
+        Ok(())
+    }
+
+    async fn create_polis_step(
+        app: &crate::App,
+        session: &mut UserSession,
+        conversation_id: &str,
+        workflow_id: &str,
+    ) -> Result<String, Box<dyn Error>> {
+        let (status, step, _) = session
+            .create_workflow_step(
+                app,
+                conversation_id,
+                workflow_id,
+                json!({
+                    "name": "Polis question",
+                    "step_order": 1,
+                    "activation_rule": "manual",
+                    "description": "What should we do?",
+                    "is_offline": false,
+                    "required": true,
+                    "tool_setup": polis_tool_config()
+                }),
+            )
+            .await?;
+        assert_eq!(status, StatusCode::CREATED, "should create the polis step");
+        Ok(extract("id", &step))
+    }
+
+    async fn conversation_with_polis_step(
+        app: &crate::App,
+        admin: &mut UserSession,
+        is_live: bool,
+    ) -> Result<(String, String, String), Box<dyn Error>> {
+        let (_, conversation, _) = if is_live {
+            admin.create_random_conversation(app).await?
+        } else {
+            admin.create_random_unlaunched_conversation(app).await?
+        };
+        let conversation_id: String = extract("id", &conversation);
+        let (_, workflow, _) = admin.create_random_workflow(app, &conversation_id).await?;
+        let workflow_id: String = extract("id", &workflow);
+        let step_id = create_polis_step(app, admin, &conversation_id, &workflow_id).await?;
+        Ok((conversation_id, workflow_id, step_id))
+    }
+
+    fn public_steps_url(conversation_id: &str, workflow_id: &str) -> String {
+        format!("/conversation/{conversation_id}/workflow/{workflow_id}/workflow_step/public")
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    fn should_list_public_steps_of_a_live_conversation_without_a_login(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut admin) = setup_default_app_and_session(&pool).await?;
+        let (conversation_id, workflow_id, step_id) =
+            conversation_with_polis_step(&app, &mut admin, true).await?;
+
+        let mut visitor = UserSession::new_guest();
+        let (status, steps, _) = visitor
+            .get(&app, &public_steps_url(&conversation_id, &workflow_id))
+            .await?;
+
+        assert_eq!(status, StatusCode::OK, "a visitor should see the steps");
+        let step = &steps.as_array().expect("a list of steps")[0];
+        assert_eq!(step["id"], step_id);
+        assert_eq!(step["tool"]["type"], "polis");
+        assert_eq!(step["tool"]["pollId"], "test_poll_id");
+        for private_field in [
+            "toolConfig",
+            "previewToolConfig",
+            "adminUser",
+            "adminPassword",
+        ] {
+            assert!(
+                !steps.to_string().contains(private_field),
+                "public steps should not carry {private_field}"
+            );
+        }
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    fn should_refuse_public_steps_of_a_draft_conversation(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut admin) = setup_default_app_and_session(&pool).await?;
+        let (conversation_id, workflow_id, _) =
+            conversation_with_polis_step(&app, &mut admin, false).await?;
+
+        let mut visitor = UserSession::new_guest();
+        let (status, _, _) = visitor
+            .get(&app, &public_steps_url(&conversation_id, &workflow_id))
+            .await?;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+        let (status, _, _) = admin
+            .get(&app, &public_steps_url(&conversation_id, &workflow_id))
+            .await?;
+        assert_eq!(status, StatusCode::OK, "the team can still read a draft");
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    fn should_not_expose_the_draft_poll_in_public_steps(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut admin) = setup_default_app_and_session(&pool).await?;
+        let (conversation_id, workflow_id, step_id) =
+            conversation_with_polis_step(&app, &mut admin, true).await?;
+
+        let (status, _, _) = admin
+            .put(
+                &app,
+                &format!(
+                    "/conversation/{conversation_id}/workflow/{workflow_id}/workflow_step/{step_id}"
+                ),
+                json!({
+                    "preview_tool_config": {
+                        "type": "polis",
+                        "server_url": "polis.example",
+                        "poll_id": "draft_poll_id",
+                        "admin_user": "admin",
+                        "admin_password": "secret"
+                    }
+                })
+                .to_string()
+                .into(),
+            )
+            .await?;
+        assert_eq!(status, StatusCode::OK, "should update the preview config");
+
+        let mut visitor = UserSession::new_guest();
+        let (_, steps, _) = visitor
+            .get(&app, &public_steps_url(&conversation_id, &workflow_id))
+            .await?;
+        assert_eq!(steps[0]["tool"]["pollId"], "test_poll_id");
+        assert!(!steps.to_string().contains("draft_poll_id"));
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    fn should_refuse_a_workflow_from_another_conversation(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut admin) = setup_default_app_and_session(&pool).await?;
+        let (live_conversation_id, _, _) =
+            conversation_with_polis_step(&app, &mut admin, true).await?;
+        let (_, draft_workflow_id, _) =
+            conversation_with_polis_step(&app, &mut admin, false).await?;
+
+        let mut visitor = UserSession::new_guest();
+        let (status, _, _) = visitor
+            .get(
+                &app,
+                &public_steps_url(&live_conversation_id, &draft_workflow_id),
+            )
+            .await?;
+        assert_eq!(status, StatusCode::NOT_FOUND);
         Ok(())
     }
 }
