@@ -431,8 +431,10 @@ impl ToolImpl for PolisTool {
                         .tag("Tools")
                         .summary("List polis_statement_aux rows for a poll")
                         .description(
-                            "Returns auxiliary statement data filtered by workflow_step_id \
-                             and/or polis_conversation_id (at least one is required)",
+                            "Returns auxiliary statement data for a workflow step, optionally \
+                             narrowed to one polis_conversation_id. Includes waiting and \
+                             rejected statements and their authors, so the caller needs \
+                             update or moderate rights on the conversation.",
                         )
                         .response::<200, Json<Vec<PolisStatementAux>>>()
                 }),
@@ -478,7 +480,8 @@ impl ToolImpl for PolisTool {
                         .description(
                             "Returns the stored translations of a statement into the \
                              conversation's supported languages. Each carries ai_generated \
-                             and requires_validation flags.",
+                             and requires_validation flags. The caller needs update or \
+                             moderate rights on the conversation.",
                         )
                         .response::<200, Json<Vec<PolisStatementTranslation>>>()
                 }),
@@ -1376,20 +1379,29 @@ struct StatementAuxFilterQuery {
     pub polis_conversation_id: Option<String>,
 }
 
+#[derive(Serialize, Deserialize, JsonSchema, Debug)]
+struct StatementAuxListQuery {
+    pub workflow_step_id: Uuid,
+    pub polis_conversation_id: Option<String>,
+}
+
 #[instrument(err(Debug), skip(state))]
 async fn list_statement_aux(
     State(state): State<Arc<ComhairleState>>,
-    RequiredUser(_user): RequiredUser,
-    Query(filter): Query<StatementAuxFilterQuery>,
+    RequiredUser(user): RequiredUser,
+    Query(filter): Query<StatementAuxListQuery>,
 ) -> Result<(StatusCode, Json<Vec<PolisStatementAux>>), ComhairleError> {
-    if filter.workflow_step_id.is_none() && filter.polis_conversation_id.is_none() {
-        return Err(ComhairleError::BadRequest(
-            "workflow_step_id or polis_conversation_id is required".into(),
-        ));
-    }
+    // Includes waiting and rejected statements with their authors, so only the moderation team.
+    polis_statement_aux::check_can_perform_any(
+        &state,
+        &user,
+        &filter.workflow_step_id,
+        &[Action::Update, Action::Moderate],
+    )
+    .await?;
     let aux = models::polis_statement_aux::list(
         &state.db,
-        filter.workflow_step_id,
+        Some(filter.workflow_step_id),
         filter.polis_conversation_id,
         PolisStatementAuxFilterOptions::default(),
     )
@@ -1400,9 +1412,17 @@ async fn list_statement_aux(
 #[instrument(err(Debug), skip(state))]
 async fn list_statement_translations(
     State(state): State<Arc<ComhairleState>>,
-    RequiredUser(_user): RequiredUser,
+    RequiredUser(user): RequiredUser,
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<Vec<PolisStatementTranslation>>), ComhairleError> {
+    let aux = models::polis_statement_aux::get_by_id(&state.db, &id).await?;
+    polis_statement_aux::check_can_perform_any(
+        &state,
+        &user,
+        &aux.workflow_step_id,
+        &[Action::Update, Action::Moderate],
+    )
+    .await?;
     let translations =
         models::polis_statement_translation::list_by_statement_aux_id(&state.db, &id).await?;
     Ok((StatusCode::OK, Json(translations)))
@@ -2483,6 +2503,80 @@ mod tests {
             .post(&app, "/tools/polis/statement_aux/sync", sync_request.into())
             .await?;
         assert_eq!(status, StatusCode::OK, "owner sync");
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn statement_and_translation_lists_need_update_or_moderate(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        use crate::models::permissions::conversation::Role;
+        use crate::models::permissions::{
+            self, ActorId, GrantRoleRequest, PermissionRole, RevokeRoleRequest,
+        };
+
+        let state = Arc::new(test_state().db(pool.clone()).call()?);
+        let app = setup_server(state.clone()).await?;
+        let mut owner = UserSession::new_admin();
+        owner.signup(&app).await?;
+        let aux = setup_polis_aux(&app, &pool, &mut owner, vec![]).await?;
+        let step = models::workflow_step::get_by_id(&pool, &aux.workflow_step_id).await?;
+        let workflow = models::workflow::get_by_id(&pool, &step.workflow_id).await?;
+        let conversation_id = workflow.conversation_id.unwrap();
+        let mut caller = UserSession::new_guest();
+        caller.signup_guest(&app).await?;
+        let caller_id = caller.id.unwrap();
+        let owner_id = owner.id.unwrap();
+
+        let statements_url = format!(
+            "/tools/polis/statement_aux?workflow_step_id={}",
+            aux.workflow_step_id
+        );
+        let translations_url = format!("/tools/polis/statement_aux/{}/translations", aux.id);
+
+        let (status, _, _) = caller.get(&app, &statements_url).await?;
+        assert_eq!(status, StatusCode::FORBIDDEN, "statements without a role");
+        let (status, _, _) = caller.get(&app, &translations_url).await?;
+        assert_eq!(status, StatusCode::FORBIDDEN, "translations without a role");
+
+        for (role, expected_status) in [
+            (Role::Observer, StatusCode::FORBIDDEN),
+            (Role::DataAccess, StatusCode::FORBIDDEN),
+            (Role::Translator, StatusCode::FORBIDDEN),
+            (Role::ContentEditor, StatusCode::OK),
+            (Role::Moderator, StatusCode::OK),
+            (Role::Admin, StatusCode::OK),
+        ] {
+            permissions::grant_role(
+                &state,
+                GrantRoleRequest {
+                    actor_id: ActorId::User(caller_id),
+                    permission_triplet: role.triplet(&conversation_id)?,
+                    granted_by: &owner_id,
+                    grant_reason: "Polis list role boundary",
+                },
+            )
+            .await?;
+            let (status, _, _) = caller.get(&app, &statements_url).await?;
+            assert_eq!(status, expected_status, "statements role {role:?}");
+            let (status, _, _) = caller.get(&app, &translations_url).await?;
+            assert_eq!(status, expected_status, "translations role {role:?}");
+            permissions::revoke_role(
+                &state,
+                RevokeRoleRequest {
+                    actor_id: ActorId::User(caller_id),
+                    permission_triplet: role.triplet(&conversation_id)?,
+                },
+            )
+            .await?;
+        }
+
+        let (status, statements, _) = owner.get(&app, &statements_url).await?;
+        assert_eq!(status, StatusCode::OK, "owner statements");
+        let statements: Vec<PolisStatementAux> = serde_json::from_value(statements)?;
+        assert_eq!(statements.len(), 1);
+        let (status, _, _) = owner.get(&app, &translations_url).await?;
+        assert_eq!(status, StatusCode::OK, "owner translations");
         Ok(())
     }
 

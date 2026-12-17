@@ -9,14 +9,23 @@ type StepPath = { conversationId: string; workflowId: string; workflowStepId: st
 
 export async function polisInsightsLoader(apiClient: ApiClient, stepPath: StepPath) {
 	const { workflowStepId } = stepPath;
-	const statementAux = await apiClient.PolisListStatementAux({
-		queries: { workflow_step_id: workflowStepId }
-	});
+	const statementAux = await getStatementAux(apiClient, workflowStepId);
 	const reportData = await getReportData(apiClient, workflowStepId);
 	const summary = await getLatestSummary(apiClient, workflowStepId);
 	const themeCollection = await getLatestThemeCollection(apiClient, stepPath);
 
 	return { polis: { statementAux, reportData, summary, themeCollection } };
+}
+
+/**
+ * Only people who can edit or moderate the conversation may list statements, so anyone
+ * else (an observer, say) gets an empty list and sees Insights without the theme tags.
+ */
+async function getStatementAux(apiClient: ApiClient, workflowStepId: string) {
+	const result = await tryCatchAsync(() =>
+		apiClient.PolisListStatementAux({ queries: { workflow_step_id: workflowStepId } })
+	);
+	return result.err === null ? result.ok : [];
 }
 
 /**
