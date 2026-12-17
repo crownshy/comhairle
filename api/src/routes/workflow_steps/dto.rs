@@ -112,7 +112,6 @@ pub struct PublicWorkflowStepDto {
 
 impl From<LocalizedWorkflowStep> for PublicWorkflowStepDto {
     fn from(step: LocalizedWorkflowStep) -> Self {
-        let tool = PublicToolConfig::new(&step.preview_tool_config, step.tool_config.as_ref());
         Self {
             id: step.id,
             workflow_id: step.workflow_id,
@@ -120,7 +119,8 @@ impl From<LocalizedWorkflowStep> for PublicWorkflowStepDto {
             step_order: step.step_order,
             description: step.description,
             required: step.required,
-            tool,
+            // Prefer the live config: once launched, the preview one names the draft poll.
+            tool: step.tool_config.unwrap_or(step.preview_tool_config).into(),
         }
     }
 }

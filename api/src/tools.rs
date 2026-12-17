@@ -177,15 +177,10 @@ pub enum PublicToolConfig {
     DemographicForm,
 }
 
-impl PublicToolConfig {
-    /// The tool comes from `preview`, which every step has. Its details come only from
-    /// `live`: the preview config names the draft poll, which must not leak before launch.
-    pub fn new(preview: &ToolConfig, live: Option<&ToolConfig>) -> Self {
-        match preview {
-            ToolConfig::Polis(_) => match live {
-                Some(ToolConfig::Polis(config)) => Self::Polis(config.into()),
-                _ => Self::Polis(PublicPolisConfig::default()),
-            },
+impl From<ToolConfig> for PublicToolConfig {
+    fn from(config: ToolConfig) -> Self {
+        match config {
+            ToolConfig::Polis(config) => Self::Polis(config.into()),
             ToolConfig::Learn(_) => Self::Learn,
             ToolConfig::HeyForm(_) => Self::HeyForm,
             ToolConfig::Stories(_) => Self::Stories,

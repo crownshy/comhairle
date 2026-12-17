@@ -202,24 +202,24 @@ pub struct PolisToolConfig {
 }
 
 /// A Polis step as anyone may see it. Polis serves the poll's statements anonymously, so
-/// these ids are not secret. Empty until the step is launched.
-#[derive(Serialize, Deserialize, Debug, JsonSchema, PartialEq, Default)]
+/// these ids are not secret.
+#[derive(Serialize, Deserialize, Debug, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicPolisConfig {
-    pub poll_id: Option<String>,
-    pub server_url: Option<String>,
+    pub poll_id: String,
+    pub server_url: String,
     pub topic: Option<String>,
     pub description: Option<String>,
     pub is_active: Option<bool>,
 }
 
-impl From<&PolisToolConfig> for PublicPolisConfig {
-    fn from(config: &PolisToolConfig) -> Self {
+impl From<PolisToolConfig> for PublicPolisConfig {
+    fn from(config: PolisToolConfig) -> Self {
         Self {
-            poll_id: Some(config.poll_id.clone()),
-            server_url: Some(config.server_url.clone()),
-            topic: config.topic.clone(),
-            description: config.description.clone(),
+            poll_id: config.poll_id,
+            server_url: config.server_url,
+            topic: config.topic,
+            description: config.description,
             is_active: config.is_active,
         }
     }
