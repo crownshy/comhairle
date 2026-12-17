@@ -243,6 +243,7 @@
 	"learning_assistant_loading": "د زده کړې مرستیال بارېږي",
 	"learning_assistant_open_source": "سرچینه پرانیزئ",
 	"user_avatar_alt": "د {username} انځور",
+	"report_not_ranked": "درجه بندي شوی نه دی",
 	"elicitation_bot_share_views": "خپل نظرونه شریک کړئ",
 	"elicitation_bot_voice_input": "غږیز ننوتنه",
 	"elicitation_bot_send_message": "پیغام ولېږئ",
