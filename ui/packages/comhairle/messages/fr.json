@@ -639,5 +639,7 @@
 	"live_event_end_breakout": "Terminer la session en sous-groupes",
 	"live_event_dismiss": "Fermer",
 	"conversation_closes": "Se termine {when}",
-	"conversation_closed": "Terminée {when}"
+	"conversation_closed": "Terminée {when}",
+	"your_guest_id": "Votre identifiant : {guestCode}",
+	"unread_notifications_count": "{count} notifications non lues"
 }

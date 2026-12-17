@@ -681,5 +681,7 @@
 	"live_event_end_breakout": "ډله‌ییزه ناسته پای ته ورسوئ",
 	"live_event_dismiss": "وتړئ",
 	"conversation_closes": "{when} بندیږي",
-	"conversation_closed": "{when} بند شو"
+	"conversation_closed": "{when} بند شو",
+	"your_guest_id": "ستاسو پېژند: {guestCode}",
+	"unread_notifications_count": "{count} نالوستي خبرتیاوې"
 }

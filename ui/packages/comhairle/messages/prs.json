@@ -681,5 +681,7 @@
 	"live_event_end_breakout": "ختم جلسهٔ گروپی",
 	"live_event_dismiss": "بستن",
 	"conversation_closes": "{when} بسته می‌شود",
-	"conversation_closed": "{when} بسته شد"
+	"conversation_closed": "{when} بسته شد",
+	"your_guest_id": "شناسه شما: {guestCode}",
+	"unread_notifications_count": "{count} اطلاعیه ناخوانده"
 }
