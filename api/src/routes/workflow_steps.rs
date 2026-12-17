@@ -1607,8 +1607,8 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "a visitor should see the steps");
         let step = &steps.as_array().expect("a list of steps")[0];
         assert_eq!(step["id"], step_id);
-        assert_eq!(step["toolType"], "polis");
-        assert_eq!(step["polis"]["pollId"], "test_poll_id");
+        assert_eq!(step["tool"]["type"], "polis");
+        assert_eq!(step["tool"]["pollId"], "test_poll_id");
         for private_field in [
             "toolConfig",
             "previewToolConfig",
@@ -1677,7 +1677,7 @@ mod tests {
         let (_, steps, _) = visitor
             .get(&app, &public_steps_url(&conversation_id, &workflow_id))
             .await?;
-        assert_eq!(steps[0]["polis"]["pollId"], "test_poll_id");
+        assert_eq!(steps[0]["tool"]["pollId"], "test_poll_id");
         assert!(!steps.to_string().contains("draft_poll_id"));
         Ok(())
     }

@@ -35,7 +35,7 @@ use demographics::{
 use elicitation_bot::{ElicitationBotReport, ElicitationBotToolConfig, ElicitationBotToolSetup};
 use heyform::{HeyFormReport, HeyFormToolConfig, HeyFormToolSetup};
 use learn::{LearnReport, LearnToolConfig, LearnToolSetup};
-use polis::{PolisReport, PolisToolConfig, PolisToolSetup};
+use polis::{PolisReport, PolisToolConfig, PolisToolSetup, PublicPolisConfig};
 use prioritization::{PrioritizationReport, PrioritizationToolConfig, PrioritizationToolSetup};
 use stories::{StoriesReport, StoriesToolConfig, StoriesToolSetup};
 
@@ -161,22 +161,44 @@ pub enum ToolConfig {
     DemographicForm(DemographicFormToolConfig),
 }
 
-impl ToolConfig {
-    /// The serde `type` tag, for responses that name the tool without exposing its config.
-    pub fn tool_type(&self) -> &'static str {
-        match self {
-            ToolConfig::Polis(_) => "polis",
-            ToolConfig::Learn(_) => "learn",
-            ToolConfig::HeyForm(_) => "heyform",
-            ToolConfig::Stories(_) => "stories",
-            ToolConfig::ElicitationBot(_) => "elicitationbot",
-            ToolConfig::Prioritization(_) => "prioritization",
-            ToolConfig::ThinkingSpace(_) => "thinkingspace",
-            ToolConfig::DemographicQuestion(_) => "demographicquestion",
-            ToolConfig::DemographicForm(_) => "demographicform",
+/// What anyone may see of a step's tool before joining. A tool that has something worth
+/// showing gets its own struct; the rest show only their `type`.
+#[derive(Serialize, Deserialize, Debug, JsonSchema, PartialEq)]
+#[serde(rename_all = "lowercase", tag = "type")]
+pub enum PublicToolConfig {
+    Polis(PublicPolisConfig),
+    Learn,
+    HeyForm,
+    Stories,
+    ElicitationBot,
+    Prioritization,
+    ThinkingSpace,
+    DemographicQuestion,
+    DemographicForm,
+}
+
+impl PublicToolConfig {
+    /// The tool comes from `preview`, which every step has. Its details come only from
+    /// `live`: the preview config names the draft poll, which must not leak before launch.
+    pub fn new(preview: &ToolConfig, live: Option<&ToolConfig>) -> Self {
+        match preview {
+            ToolConfig::Polis(_) => match live {
+                Some(ToolConfig::Polis(config)) => Self::Polis(config.into()),
+                _ => Self::Polis(PublicPolisConfig::default()),
+            },
+            ToolConfig::Learn(_) => Self::Learn,
+            ToolConfig::HeyForm(_) => Self::HeyForm,
+            ToolConfig::Stories(_) => Self::Stories,
+            ToolConfig::ElicitationBot(_) => Self::ElicitationBot,
+            ToolConfig::Prioritization(_) => Self::Prioritization,
+            ToolConfig::ThinkingSpace(_) => Self::ThinkingSpace,
+            ToolConfig::DemographicQuestion(_) => Self::DemographicQuestion,
+            ToolConfig::DemographicForm(_) => Self::DemographicForm,
         }
     }
+}
 
+impl ToolConfig {
     /// The moderation policy the step points at. Only Polis moderates statements today.
     pub fn moderation_policy_id(&self) -> Option<Uuid> {
         match self {
