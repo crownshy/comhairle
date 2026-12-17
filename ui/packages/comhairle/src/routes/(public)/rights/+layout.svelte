@@ -36,6 +36,7 @@
 					variant="ghost"
 					size="sm"
 					href={section.href}
+					aria-current={isActive(section.href) ? 'page' : undefined}
 					class={cn(
 						'px-4 text-base font-medium',
 						isActive(section.href) && 'bg-accent text-accent-foreground'

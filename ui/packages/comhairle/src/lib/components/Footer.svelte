@@ -47,7 +47,7 @@
 
 			<!-- Bottom row: Copyright + Legal links -->
 			<div class="flex flex-col items-center gap-4 md:flex-row md:justify-between">
-				<p class="text-sidebar-foreground/50 order-2 text-base font-normal md:order-1">
+				<p class="text-sidebar-foreground/70 order-2 text-base font-normal md:order-1">
 					{m.copyright()}
 					{new Date().getFullYear()} &copy; CrownShy
 				</p>
@@ -55,7 +55,7 @@
 					{#each legalLinks as link (link.href)}
 						<a
 							href={link.href}
-							class="text-sidebar-foreground/50 hover:text-sidebar-foreground/80 text-base font-normal transition-colors"
+							class="text-sidebar-foreground/70 hover:text-sidebar-foreground text-base font-normal transition-colors"
 						>
 							{link.label()}
 						</a>
