@@ -18,7 +18,7 @@ use crate::ComhairleState;
 use crate::error::ComhairleError;
 use crate::models::invites::{self, InviteStatus};
 use crate::models::pagination::{Order, PageOptions, PaginatedResults};
-use crate::models::{SqlxResultExt, event_attendance, users};
+use crate::models::{SqlxResultExt, event, event_attendance, users};
 
 #[derive(Serialize, Deserialize, Debug, FromRow, Clone, JsonSchema)]
 #[enum_def(table_name = "scheduled_email")]
@@ -70,6 +70,11 @@ impl EmailTemplate {
                 owner_id,
                 locale,
             } => {
+                let event = event::get_by_id(&state.db, event_id).await?;
+                if event.has_started() {
+                    return Ok(EmailStatus::Skipped);
+                }
+
                 state
                     .mailer
                     .send_event_reminder(state, email, *event_id, *recipient_id, *owner_id, locale)
@@ -83,9 +88,13 @@ impl EmailTemplate {
                 owner_id,
                 locale,
             } => {
-                // Skip if the invite is no longer pending or the invitee has
-                // registered, since attendees get their own reminders. See
-                // ADR-0076.
+                // Skip if the event has started, invite is no longer pending
+                // or the invitee has registered, since attendees get their own
+                // reminders. See ADR-0076.
+                let event = event::get_by_id(&state.db, event_id).await?;
+                if event.has_started() {
+                    return Ok(EmailStatus::Skipped);
+                }
                 let invite = invites::get_by_id(&state.db, invite_id).await?;
 
                 if invite.status != InviteStatus::Pending {
@@ -165,6 +174,8 @@ pub enum EmailStatus {
     Failed,
     #[sqlx(rename = "skipped")]
     Skipped,
+    #[sqlx(rename = "sending")]
+    Sending,
 }
 
 impl From<EmailStatus> for sea_query::Value {
@@ -180,6 +191,7 @@ impl std::fmt::Display for EmailStatus {
             EmailStatus::Sent => "sent",
             EmailStatus::Failed => "failed",
             EmailStatus::Skipped => "skipped",
+            EmailStatus::Sending => "sending",
         };
         write!(f, "{}", value)
     }
@@ -332,6 +344,29 @@ pub async fn get_by_id(db: &PgPool, id: Uuid) -> Result<ScheduledEmail, Comhairl
     Ok(email)
 }
 
+/// Claims a scheduled_email for processing by marking as `sending`, preventing
+/// scheduled_emails picked up by multiple worker jobs being sent more than once.
+#[instrument(err(Debug), skip(db))]
+pub async fn claim_for_sending(
+    db: &PgPool,
+    id: Uuid,
+) -> Result<Option<ScheduledEmail>, ComhairleError> {
+    let (sql, values) = Query::update()
+        .table(ScheduledEmailIden::Table)
+        .value(ScheduledEmailIden::Status, EmailStatus::Sending.to_string())
+        .and_where(Expr::col(ScheduledEmailIden::Id).eq(id))
+        .and_where(Expr::col(ScheduledEmailIden::Status).eq(EmailStatus::Pending.to_string()))
+        .returning(Query::returning().columns(DEFAULT_COLUMNS))
+        .build_sqlx(PostgresQueryBuilder);
+
+    let email = query_as_with(&sql, values)
+        .fetch_optional(db)
+        .await
+        .resolve_db_err("Scheduled Email")?;
+
+    Ok(email)
+}
+
 #[derive(Deserialize, Debug, Default, JsonSchema)]
 pub struct ScheduledEmailFilterOptions {
     pub user_email: Option<String>,
@@ -401,21 +436,18 @@ pub async fn list(
     Ok(emails)
 }
 
+/// Pedning emails due before now + look_ahead, including overdue ones, so
+/// emails missed between pools are still sent.
 #[instrument(err(Debug), skip(db))]
-pub async fn list_upcoming_scheduled_emails(
+pub async fn list_due_scheduled_emails(
     db: &PgPool,
-    upcoming_duration: chrono::Duration,
+    look_ahead: chrono::Duration,
 ) -> Result<Vec<ScheduledEmail>, ComhairleError> {
     let (sql, values) = Query::select()
         .from(ScheduledEmailIden::Table)
         .columns(DEFAULT_COLUMNS)
         .and_where(Expr::col(ScheduledEmailIden::Status).eq(EmailStatus::Pending.to_string()))
-        .and_where(
-            // Cron task runs every 5 minutes so account for emails scheduled at exact
-            // time of cron schedule
-            Expr::col(ScheduledEmailIden::SendAt).gt(Utc::now() - chrono::Duration::minutes(1)),
-        )
-        .and_where(Expr::col(ScheduledEmailIden::SendAt).lte(Utc::now() + upcoming_duration))
+        .and_where(Expr::col(ScheduledEmailIden::SendAt).lte(Utc::now() + look_ahead))
         .build_sqlx(PostgresQueryBuilder);
 
     let scheduled_emails = query_as_with(&sql, values).fetch_all(db).await?;
@@ -655,6 +687,43 @@ mod tests {
     }
 
     #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_claim_pending_email_only_once(pool: PgPool) -> Result<(), Box<dyn Error>> {
+        let email = create(
+            &pool,
+            test_event_reminder("test@user.com", Uuid::new_v4(), Uuid::new_v4()),
+        )
+        .await?;
+
+        let claimed = claim_for_sending(&pool, email.id).await?.unwrap();
+
+        assert_eq!(claimed.status, EmailStatus::Sending, "not marked sending");
+        assert!(
+            claim_for_sending(&pool, email.id).await?.is_none(),
+            "claimed twice"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_only_claim_pending_email(pool: PgPool) -> Result<(), Box<dyn Error>> {
+        let email = create(
+            &pool,
+            test_event_reminder("test@user.com", Uuid::new_v4(), Uuid::new_v4()),
+        )
+        .await?;
+
+        email.set_status(&pool, EmailStatus::Sent).await?;
+
+        assert!(
+            claim_for_sending(&pool, email.id).await?.is_none(),
+            "claimed sent email"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
     async fn should_get_scheduled_email_by_id(pool: PgPool) -> Result<(), Box<dyn Error>> {
         let params = CreateScheduledEmail {
             user_email: "test@test.com".to_string(),
@@ -752,7 +821,7 @@ mod tests {
     }
 
     #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
-    async fn should_list_scheduled_emails_upcoming_2_hours(
+    async fn should_list_due_and_overdue_scheduled_emails(
         pool: PgPool,
     ) -> Result<(), Box<dyn Error>> {
         let params_23_hours = CreateScheduledEmail {
@@ -818,19 +887,22 @@ mod tests {
 
         create(&pool, params_23_hours).await?;
         create(&pool, params_2_days).await?;
-        create(&pool, params_past).await?;
+        let email_past = create(&pool, params_past).await?;
         let email_sent = create(&pool, params_sent).await?;
         email_sent.set_status(&pool, EmailStatus::Sent).await?;
 
         let email_30_mins = create(&pool, params_30_mins).await?;
 
-        let results_2_hours =
-            list_upcoming_scheduled_emails(&pool, chrono::Duration::hours(2)).await?;
+        let results_2_hours = list_due_scheduled_emails(&pool, chrono::Duration::hours(2)).await?;
 
-        assert_eq!(results_2_hours.len(), 1, "incorrect total for 2 hours");
+        assert_eq!(results_2_hours.len(), 2, "incorrect total for 2 hours");
         assert!(
-            results_2_hours.iter().all(|e| e.id == email_30_mins.id),
-            "incorrect id"
+            results_2_hours.iter().any(|e| e.id == email_30_mins.id),
+            "missing 30 minute email"
+        );
+        assert!(
+            results_2_hours.iter().any(|e| e.id == email_past.id),
+            "missing overdue email"
         );
 
         Ok(())

@@ -194,6 +194,14 @@ pub struct Event {
     pub updated_at: DateTime<Utc>,
 }
 
+impl Event {
+    pub fn has_started(&self) -> bool {
+        let now = Utc::now();
+
+        self.start_time <= now
+    }
+}
+
 #[derive(
     Debug, Deserialize, Serialize, PartialEq, PartialOrd, sqlx::Type, Clone, JsonSchema, Default,
 )]
