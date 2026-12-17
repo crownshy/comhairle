@@ -7,10 +7,11 @@
 	import * as ScrollArea from '$lib/components/ui/scroll-area';
 	import ExtractedClaims from './ExtractedClaims.svelte';
 	import type { ElicitationMessage, ElicitationBotProps } from './types';
+	import { m } from '$lib/paraglide/messages';
 
 	let {
-		botName = 'Elicitation bot',
-		botSubtitle = 'Ask questions',
+		botName = m.elicitation_bot_name(),
+		botSubtitle = m.elicitation_bot_default_subtitle(),
 		messages = [],
 		claims: initialClaims = [
 			{ id: '1', content: 'What decisions will this influence', status: 'pending' as const },
@@ -18,7 +19,7 @@
 			{ id: '3', content: 'What decisions will this influence', status: 'editing' as const }
 		],
 		topic,
-		placeholder = 'Share your views....',
+		placeholder = m.elicitation_bot_input_placeholder(),
 		onSendMessage = (message: string) => console.log('Message sent:', message),
 		onClaimApprove = (claimId: string) => console.log('Claim approved:', claimId),
 		onClaimEdit = (claimId: string, newContent: string) =>
@@ -30,7 +31,7 @@
 
 	const defaultOpeningMessage = {
 		id: '1',
-		content: `Hello, I am here to help you think through and clarify your views on this topic.\nTo start, what are your initial thoughts about ${topic}? What stands out to you or matters most?`,
+		content: m.elicitation_bot_opening_message({ topic }),
 		isBot: true,
 		timestamp: new Date()
 	};
@@ -71,7 +72,7 @@
 	});
 
 	const initialQuestions = [
-		{ id: '1', text: 'What does this bot do?', variant: 'default' as const }
+		{ id: '1', text: m.elicitation_bot_what_does_this_bot_do(), variant: 'default' as const }
 	];
 
 	let selectedQuestionId = $state<string | null>(null);
@@ -181,7 +182,7 @@
 							: 'text-chat-text-muted hover:text-chat-text'}"
 						onclick={() => (activeTab = 'chat')}
 					>
-						Chat
+						{m.elicitation_bot_chat_tab()}
 					</button>
 					<button
 						class="relative py-3 text-sm font-medium transition-colors {activeTab ===
@@ -194,7 +195,7 @@
 						}}
 					>
 						<span class="inline-flex items-center gap-1.5">
-							Claims ({initialClaims.length})
+							{m.elicitation_bot_claims_tab({ count: initialClaims.length })}
 							{#if hasUnseenClaims}
 								<span class="relative flex h-2.5 w-2.5">
 									<span
@@ -509,9 +510,10 @@
 	</div>
 
 	{#if onDone}
-		<Button onclick={onDone} disabled={!hasApprovedClaims} class="mt-10">Continue</Button>
+		<Button onclick={onDone} disabled={!hasApprovedClaims} class="mt-10">{m.continue_()}</Button
+		>
 		{#if !hasApprovedClaims}
-			<span>Approve at least one claim to continue</span>
+			<span>{m.elicitation_bot_approve_to_continue()}</span>
 		{/if}
 	{/if}
 </div>

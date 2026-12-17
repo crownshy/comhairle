@@ -1,6 +1,7 @@
 <script lang="ts">
 	import MetricOverviewCard from '$lib/reports/MetricOverviewCard.svelte';
 	import * as Table from '$lib/components/ui/table';
+	import { m } from '$lib/paraglide/messages';
 	import ThinkingSpaceThemes from './ThinkingSpaceThemes.svelte';
 	import type { ThinkingSpaceEmbedData } from './embedData';
 
@@ -15,28 +16,34 @@
 {#if data.componentType === 'thinkingspace-key-stats'}
 	<div class="flex flex-wrap gap-4">
 		<MetricOverviewCard
-			superText="Participants"
+			superText={m.report_participants()}
 			metric={data.stats.participants}
-			subText="shared their summary"
+			subText={m.report_metric_shared_their_summary()}
 		/>
 		{#if data.stats.followUpsPerParticipant != null}
 			<MetricOverviewCard
-				superText="Follow-up questions"
+				superText={m.report_metric_follow_up_questions()}
 				metric={Number(data.stats.followUpsPerParticipant.toFixed(2))}
-				subText="per participant"
+				subText={m.report_metric_per_participant()}
 			/>
 		{/if}
 	</div>
 {:else if data.componentType === 'thinkingspace-questions'}
 	{#if data.questions.length === 0}
-		<p class="text-muted-foreground text-base">No one has answered an opening question yet.</p>
+		<p class="text-muted-foreground text-base">
+			{m.report_thinking_space_no_opening_answers()}
+		</p>
 	{:else}
 		<Table.Root class="bg-card rounded-xl border">
 			<Table.Header>
 				<Table.Row>
-					<Table.Head class="text-base">Opening question</Table.Head>
-					<Table.Head class="text-right text-base">Participants</Table.Head>
-					<Table.Head class="text-right text-base">Follow-ups</Table.Head>
+					<Table.Head class="text-base"
+						>{m.report_thinking_space_opening_question()}</Table.Head
+					>
+					<Table.Head class="text-right text-base">{m.report_participants()}</Table.Head>
+					<Table.Head class="text-right text-base"
+						>{m.report_thinking_space_follow_ups()}</Table.Head
+					>
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>

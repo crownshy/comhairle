@@ -8,6 +8,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Switch from '$lib/components/ui/switch/switch.svelte';
 	import { cn } from '$lib/utils';
+	import { m } from '$lib/paraglide/messages';
 
 	type Props = {
 		userInsights: ThinkingSpaceUserInsights[];
@@ -25,9 +26,15 @@
 <Table.Root class="w-full table-fixed">
 	<Table.Header>
 		<Table.Row class="text-xs">
-			<Table.Head class="text-muted-foreground w-[10%] px-5">PID</Table.Head>
-			<Table.Head class="text-muted-foreground w-2/5 px-5">Summary</Table.Head>
-			<Table.Head class="text-muted-foreground w-2/5 px-5">Question/Responses</Table.Head>
+			<Table.Head class="text-muted-foreground w-[10%] px-5"
+				>{m.report_thinking_space_pid()}</Table.Head
+			>
+			<Table.Head class="text-muted-foreground w-2/5 px-5"
+				>{m.report_thinking_space_summary()}</Table.Head
+			>
+			<Table.Head class="text-muted-foreground w-2/5 px-5"
+				>{m.report_thinking_space_question_responses()}</Table.Head
+			>
 		</Table.Row>
 	</Table.Header>
 	<Table.Body>
@@ -69,33 +76,33 @@
 		class="bg-border flex w-full items-center justify-center gap-2 py-3 text-center"
 		type="button"
 		onclick={() => (rowLimit = userInsights.length)}
-		>See all {userInsights.length} deep thoughts <ChevronDown /></button
+		>{m.report_thinking_space_see_all({ count: userInsights.length })} <ChevronDown /></button
 	>
 {/if}
 
 <Dialog.Root bind:open={openDialog}>
 	<Dialog.Content class="flex h-[80vh] w-full max-w-6xl flex-col gap-8 sm:w-full sm:max-w-6xl">
 		<Dialog.Header>
-			<Dialog.Title class="text-2xl">Participant</Dialog.Title>
+			<Dialog.Title class="text-2xl">{m.report_thinking_space_participant()}</Dialog.Title>
 			<span>{selectedUserInsights?.userId}</span>
 			<Dialog.Description class="text-muted-foreground text-sm"
-				>Thinking space summary, follow-up questions and responses</Dialog.Description
+				>{m.report_thinking_space_dialog_description()}</Dialog.Description
 			>
 		</Dialog.Header>
 		<div>
 			<div class="mb-4 flex items-center justify-between">
-				<h3 class="font-bold">Summary</h3>
+				<h3 class="font-bold">{m.report_thinking_space_summary()}</h3>
 				{#if selectedUserInsights?.summary.aiGeneratedSummary}
 					<span class="flex items-center gap-4">
 						<span class="text-muted-foreground">
 							{#if showAiSourceSummary}
-								Viewing original AI summary
+								{m.report_thinking_space_viewing_original_ai()}
 							{:else}
-								Edited by participant
+								{m.report_thinking_space_edited_by_participant()}
 							{/if}
 						</span>
 						<Switch bind:checked={showAiSourceSummary} />
-						Show original AI
+						{m.report_thinking_space_show_original_ai()}
 					</span>
 				{/if}
 			</div>
@@ -103,7 +110,7 @@
 				{#if showAiSourceSummary}
 					<span class="text-primary mb-2.5 flex items-center gap-2 text-xs">
 						<Sparkles class="text-primary size-4 shrink-0" />
-						Original AI Summary
+						{m.report_thinking_space_original_ai_summary()}
 					</span>
 					<p>
 						{selectedUserInsights?.summary.aiGeneratedSummary}
@@ -120,7 +127,9 @@
 				{#each selectedUserInsights?.answers as answer, index (answer.root.id)}
 					<div class="my-4 flex flex-col gap-4">
 						<div class="grid grid-cols-[auto_1fr] items-center gap-4">
-							<h3 class="text-muted-foreground">Question {index + 1}</h3>
+							<h3 class="text-muted-foreground">
+								{m.report_thinking_space_question_numbered({ number: index + 1 })}
+							</h3>
 							<div class="bg-muted h-0.5"></div>
 						</div>
 						<div class="rounded-md border">
@@ -131,7 +140,7 @@
 						</div>
 						<div class="mx-5 mt-8 flex flex-col gap-4 border-l-2 px-4">
 							<h4 class="flex items-center gap-4 text-xs font-semibold uppercase">
-								Follow-ups
+								{m.report_thinking_space_follow_ups()}
 							</h4>
 							<div class="flex flex-col gap-2">
 								{#each answer.followUps as followUp, index (followUp.id)}

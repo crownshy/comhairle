@@ -28,7 +28,7 @@
 	let preview = $derived(data.preview);
 	let user = $derived(data.user);
 	let reportPublished = $derived(data.reportPublished);
-	let pageTitle = $derived(conversation?.title ?? 'Conversation');
+	let pageTitle = $derived(conversation?.title ?? m.conversation_landing_title_fallback());
 
 	// The main action is the biggest thing on the page, so people see straight away how to start.
 	const MAIN_ACTION_CLASS = 'h-14 w-full gap-2 rounded-full px-8 text-lg font-bold md:w-auto';
@@ -81,7 +81,7 @@
 
 		if (joined.err !== null) {
 			notifications.send({
-				message: 'Failed to sign you up for the conversation, try again later',
+				message: m.conversation_landing_join_failed(),
 				priority: 'ERROR'
 			});
 			isSubmitting = false;
@@ -150,7 +150,7 @@
 		);
 		if (result.err !== null) {
 			notifications.send({
-				message: 'Failed to join as a guest, try again later',
+				message: m.conversation_landing_guest_join_failed(),
 				priority: 'ERROR'
 			});
 			isSubmitting = false;
@@ -172,7 +172,7 @@
 		);
 
 		if (result.err !== null) {
-			guestError = 'Invalid guest ID';
+			guestError = m.conversation_landing_invalid_guest_id();
 			isSubmitting = false;
 			return;
 		}
@@ -205,8 +205,8 @@
 				if (signup.err !== null) {
 					emailError =
 						signup.err.status === HttpStatus.TooManyRequests
-							? 'Too many attempts, please wait a moment and try again'
-							: 'Failed to sign up with this email';
+							? m.conversation_landing_too_many_attempts()
+							: m.conversation_landing_email_signup_failed();
 					isSubmitting = false;
 					return;
 				}
@@ -219,8 +219,8 @@
 
 			emailError =
 				createOtp.err.status === HttpStatus.TooManyRequests
-					? 'Too many attempts, please wait a moment and try again'
-					: 'Failed to send one-time-passcode';
+					? m.conversation_landing_too_many_attempts()
+					: m.conversation_landing_otp_send_failed();
 			isSubmitting = false;
 			return;
 		}
@@ -243,8 +243,8 @@
 		if (result.err !== null) {
 			emailError =
 				result.err.status === HttpStatus.TooManyRequests
-					? 'Too many attempts, please wait a moment and try again'
-					: 'Failed to send one-time-passcode';
+					? m.conversation_landing_too_many_attempts()
+					: m.conversation_landing_otp_send_failed();
 			return;
 		}
 		codeResent = true;
@@ -269,8 +269,8 @@
 		if (result.err !== null) {
 			emailError =
 				result.err.status === HttpStatus.TooManyRequests
-					? 'Too many attempts, please wait a moment and try again'
-					: 'Invalid or expired code';
+					? m.conversation_landing_too_many_attempts()
+					: m.conversation_landing_invalid_code();
 			isSubmitting = false;
 			return;
 		}
@@ -287,7 +287,7 @@
 		});
 
 		notifications.addFlash({
-			message: `You are part of the "${conversation.title}" conversation!`
+			message: m.conversation_landing_joined_flash({ title: conversation.title })
 		});
 
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- built from the conversation slug
@@ -550,6 +550,6 @@
 			/>
 		{/if}
 	{:else}
-		<h1 class="mx-auto max-w-3xl px-4 pt-10">Conversation not found</h1>
+		<h1 class="mx-auto max-w-3xl px-4 pt-10">{m.conversation_landing_not_found()}</h1>
 	{/if}
 </div>

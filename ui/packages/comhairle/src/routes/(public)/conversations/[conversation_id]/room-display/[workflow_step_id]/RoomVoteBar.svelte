@@ -3,6 +3,8 @@
 	instead of hidden in a tooltip. Values are percentages.
 -->
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
+
 	type Props = {
 		label: string;
 		agreed: number;
@@ -35,7 +37,9 @@
 			class="text-foreground shrink-0 text-xl font-bold whitespace-nowrap tabular-nums lg:text-2xl"
 		>
 			{Math.round(agreed)}%
-			<span class="text-muted-foreground text-base font-medium">agree</span>
+			<span class="text-muted-foreground text-base font-medium"
+				>{m.room_display_bar_agree()}</span
+			>
 		</span>
 	</div>
 	<div class="bg-muted flex h-4 overflow-hidden rounded-full lg:h-5">

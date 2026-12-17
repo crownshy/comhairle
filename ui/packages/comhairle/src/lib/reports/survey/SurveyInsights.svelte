@@ -10,6 +10,7 @@
 		isHeyFormOtherFieldKind
 	} from '$lib/tools/heyform/guards';
 	import { handleNested } from './attachments';
+	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import Download from '@lucide/svelte/icons/download';
 	import { permissions } from '$lib/permissions.svelte';
@@ -50,12 +51,12 @@
 </script>
 
 {#if data.length <= 0}
-	<span class="text-muted-foreground">No responses yet</span>
+	<span class="text-muted-foreground">{m.report_no_responses_yet()}</span>
 {:else}
 	<div class="flex justify-end pb-4">
 		<Button href={csvExportUrl} download size="sm" disabled={!canExport}>
 			<Download class="size-4" />
-			Download CSV
+			{m.report_download_csv()}
 		</Button>
 	</div>
 	{#each data as section (section.id)}
@@ -64,10 +65,13 @@
 				<h2 class="text-md font-bold">{section.title}</h2>
 				<div class="flex flex-row">
 					<h3 class="text-muted-foreground mr-10 text-sm">
-						{section.answered}
-						{section.answered === 1 ? 'response' : 'responses'}
+						{section.answered === 1
+							? m.report_response_count_one({ count: section.answered })
+							: m.report_response_count({ count: section.answered })}
 						·
-						{Math.round((section.answered / section.total) * 100)}% Completion
+						{m.report_survey_completion({
+							percent: Math.round((section.answered / section.total) * 100)
+						})}
 					</h3>
 				</div>
 				{#if isChoiceQuestion(section)}
@@ -84,7 +88,7 @@
 				{/if}
 				{#if isNonChoiceQuestion(section)}
 					{#if section.answers.length <= 0}
-						<div class="text-muted-foreground">No responses yet</div>
+						<div class="text-muted-foreground">{m.report_no_responses_yet()}</div>
 					{/if}
 					{#if isNumericArray(section.answers)}
 						<KdePlot

@@ -50,9 +50,9 @@
 	const visible = $derived(frozen || expanded ? filtered : filtered.slice(0, COLLAPSED_ROWS));
 
 	const chips: { value: AuthorFilter; label: string }[] = [
-		{ value: 'seed', label: 'Seed statement' },
-		{ value: 'participant', label: 'Participant statement' },
-		{ value: 'all', label: 'All' }
+		{ value: 'seed', label: m.report_polis_filter_seed_statement() },
+		{ value: 'participant', label: m.report_polis_filter_participant_statement() },
+		{ value: 'all', label: m.report_polis_filter_all() }
 	];
 
 	// Legend swatches map to the same tokens VoteBar renders with. `border` flags the
@@ -69,7 +69,7 @@
 	<header class="flex flex-col gap-0.5 px-4 pt-3.5">
 		<h2 class="text-foreground text-lg font-bold">{title}</h2>
 		<p class="text-muted-foreground text-sm font-medium">
-			Click a theme to see all of the statements associated with it.
+			{m.report_polis_area_description()}
 		</p>
 	</header>
 
@@ -79,7 +79,7 @@
 				class="bg-accent border-border text-primary flex w-fit items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium"
 			>
 				<Sparkles class="size-4" />
-				AI Generated
+				{m.report_ai_generated()}
 			</span>
 			<div class="bg-accent border-border rounded-[10px] border p-4">
 				<div class="flex items-start gap-2.5">
@@ -129,15 +129,15 @@
 	<!-- Statement list -->
 	{#if filtered.length === 0}
 		<p class="text-muted-foreground px-4 py-6 text-base italic">
-			No statements match the current filter.
+			{m.report_polis_no_statements_match_filter()}
 		</p>
 	{:else}
 		<!-- Column header -->
 		<div
 			class="text-subtle-foreground flex items-center gap-5 px-4 pt-4 pb-2 text-xs font-medium tracking-wide"
 		>
-			<span class="w-6 shrink-0 text-right">ID</span>
-			<span>STATEMENT / VOTES</span>
+			<span class="w-6 shrink-0 text-right">{m.report_polis_column_id()}</span>
+			<span>{m.report_polis_column_statement_votes()}</span>
 		</div>
 
 		<div class="flex flex-col px-4">
@@ -161,7 +161,9 @@
 				onclick={() => (expanded = !expanded)}
 				class="bg-muted text-accent-foreground hover:bg-muted/70 flex w-full items-center justify-center gap-2 rounded-b-md py-3 text-base transition-colors"
 			>
-				{expanded ? 'Show fewer' : `See all ${filtered.length} statements`}
+				{expanded
+					? m.report_polis_show_fewer()
+					: m.report_polis_see_all_statements({ count: filtered.length })}
 				<ChevronDown
 					class={`text-primary size-4 transition-transform ${expanded ? 'rotate-180' : ''}`}
 				/>

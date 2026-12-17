@@ -5,6 +5,7 @@
 	import type { ElicitationMessage, ExtractedClaim } from './types';
 	import Loader2 from '@lucide/svelte/icons/loader-circle';
 	import { loadClaims, saveClaimModifications, type ClaimModification } from './claimStorage';
+	import { m } from '$lib/paraglide/messages';
 
 	type Props = {
 		conversationId: string;
@@ -20,7 +21,7 @@
 		conversationId,
 		workflowStepId,
 		userId,
-		topic = 'this topic',
+		topic = m.elicitation_bot_default_topic(),
 		onDone,
 		onCanContinueChange
 	}: Props = $props();
@@ -109,7 +110,7 @@
 				claims = displayClaims;
 			};
 		} catch (e) {
-			initError = e instanceof Error ? e.message : 'Failed to initialize';
+			initError = e instanceof Error ? e.message : m.elicitation_bot_init_failed();
 		} finally {
 			isLoading = false;
 		}
@@ -148,8 +149,8 @@
 		const finalContent = cleanBotContent(
 			agentClient.currentAnswer ||
 				(agentClient.error
-					? `Error: ${agentClient.error}`
-					: 'No response received from agent.')
+					? m.elicitation_bot_error({ error: agentClient.error })
+					: m.elicitation_bot_no_response())
 		);
 
 		chatMessages = chatMessages.map((msg) =>
@@ -234,7 +235,7 @@
 {#if isLoading}
 	<div class="flex h-96 items-center justify-center">
 		<Loader2 class="text-chat-primary h-8 w-8 animate-spin" />
-		<span class="text-chat-text-muted ml-2">Loading chat...</span>
+		<span class="text-chat-text-muted ml-2">{m.elicitation_bot_loading_chat()}</span>
 	</div>
 {:else if initError}
 	<div class="flex h-96 flex-col items-center justify-center gap-4">
@@ -243,13 +244,13 @@
 			class="bg-chat-primary hover:bg-chat-primary-dark rounded-lg px-4 py-2 text-white"
 			onclick={() => window.location.reload()}
 		>
-			Try Again
+			{m.try_again()}
 		</button>
 	</div>
 {:else}
 	<ElicitationBotChat
-		botName="Elicitation Bot"
-		botSubtitle="Here to help you shape your views and opinions"
+		botName={m.elicitation_bot_name()}
+		botSubtitle={m.elicitation_bot_subtitle()}
 		messages={chatMessages}
 		{claims}
 		{topic}

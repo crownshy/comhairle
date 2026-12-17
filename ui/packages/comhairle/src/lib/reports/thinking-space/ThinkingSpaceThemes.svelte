@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PublicTheme } from '@crownshy/api-client/api';
 	import { Badge } from '$lib/components/ui/badge';
+	import { m } from '$lib/paraglide/messages';
 
 	/**
 	 * The step's themes with how many shared summaries each groups. The summaries stay with the
@@ -12,11 +13,14 @@
 
 	let { themes }: Props = $props();
 
-	const summaryCount = (count: number) => `${count} ${count === 1 ? 'summary' : 'summaries'}`;
+	const summaryCount = (count: number) =>
+		count === 1
+			? m.report_theme_summary_count_one({ count })
+			: m.report_theme_summary_count({ count });
 </script>
 
 {#if themes.length === 0}
-	<p class="text-muted-foreground text-base">No themes have been generated for this step yet.</p>
+	<p class="text-muted-foreground text-base">{m.report_no_themes_yet()}</p>
 {:else}
 	<ul class="flex flex-col gap-2">
 		<!-- Themes carry no id in the public data, and titles can repeat. -->

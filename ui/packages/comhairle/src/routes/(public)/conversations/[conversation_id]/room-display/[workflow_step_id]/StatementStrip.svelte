@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import type { ReportComment } from '$lib/tools/polis/reportTypes';
+	import { m } from '$lib/paraglide/messages';
 	import { scoredComments } from '$lib/tools/polis/beeswarm';
 	import { scaleSqrt } from 'd3-scale';
 	import { forceX, forceY, forceCollide, type Force, type SimulationNodeDatum } from 'd3-force';
@@ -159,7 +160,7 @@
 	</div>
 
 	<div class="text-muted-foreground flex shrink-0 justify-between text-base font-medium">
-		<span>Agreed on</span>
-		<span>Divides the room</span>
+		<span>{m.room_display_strip_agreed()}</span>
+		<span>{m.room_display_strip_divides()}</span>
 	</div>
 </div>

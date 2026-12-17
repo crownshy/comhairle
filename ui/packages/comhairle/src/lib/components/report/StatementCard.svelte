@@ -36,13 +36,13 @@
 				onmouseleave={() => (showSeedTooltip = false)}
 			>
 				<span class="text-center text-xs leading-4 font-medium text-white"
-					>conversation starter</span
+					>{m.report_statement_conversation_starter()}</span
 				>
 				<InfoIcon class="h-2.5 w-2.5 text-white" />
 			</div>
 			{#if showSeedTooltip}
 				<div class="text-muted-foreground z-20 px-3 py-2 text-xs">
-					This statement was submitted by the conversation organiser.
+					{m.report_statement_seed_tooltip()}
 				</div>
 			{/if}
 		</div>
@@ -81,7 +81,7 @@
 				<!-- Legend -->
 				<div class="mt-2 flex flex-col gap-1 sm:mt-1 sm:flex-row sm:items-center sm:gap-0">
 					<div class="w-14 shrink-0 text-xs leading-4 font-medium text-gray-600">
-						Legend
+						{m.report_statement_legend()}
 					</div>
 					<div class="flex flex-wrap items-center gap-2 sm:gap-3">
 						<div class="flex items-center gap-0.5">

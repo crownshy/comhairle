@@ -24,6 +24,7 @@
 	import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import { downloadCsv, toCsv } from '$lib/utils/csv';
+	import { m } from '$lib/paraglide/messages';
 	import type { Snippet } from 'svelte';
 	import { permissions } from '$lib/permissions.svelte';
 	import { toGroupSummaries } from './groupSummaries';
@@ -251,9 +252,9 @@
 	>
 		<ChartNoAxesColumn class="text-muted-foreground/60 size-8" />
 		<div class="flex flex-col gap-1">
-			<p class="text-foreground text-base font-medium">No insights yet</p>
+			<p class="text-foreground text-base font-medium">{m.report_polis_no_insights_yet()}</p>
 			<p class="text-base">
-				Insights appear once participants start voting on statements in this step.
+				{m.report_polis_no_insights_description()}
 			</p>
 		</div>
 	</div>
@@ -274,26 +275,31 @@
 		<div class="flex flex-wrap items-start justify-between gap-4">
 			<div class="flex flex-wrap gap-4">
 				<MetricOverviewCard
-					superText="Participants"
+					superText={m.report_participants()}
 					metric={stats.totalParticipants}
-					subText="unique voters"
+					subText={m.report_metric_unique_voters()}
 				/>
 				<MetricOverviewCard
-					superText="Statements"
+					superText={m.report_metric_statements()}
 					metric={stats.totalStatements}
-					subText="{approvedCount} approved · {pendingCount} pending"
+					subText={m.report_metric_approved_pending({
+						approved: approvedCount,
+						pending: pendingCount
+					})}
 				/>
 				<MetricOverviewCard
-					superText="Vote cast"
+					superText={m.report_metric_votes_cast()}
 					metric={stats.totalVotes}
-					subText="{avgVotesPerVoter.toFixed(1)} avg per voter"
+					subText={m.report_metric_average_per_voter({
+						average: avgVotesPerVoter.toFixed(1)
+					})}
 				/>
 			</div>
 			<div class="flex flex-col items-stretch gap-2">
 				{@render actions?.()}
 				<Button class="w-full" size="sm" onclick={handleDownloadCsv} disabled={!canExport}>
 					<Download class="size-4" />
-					Download CSV
+					{m.report_download_csv()}
 				</Button>
 				<PolisSummaryPanel {workflowStepId} {summary} />
 			</div>
@@ -304,7 +310,7 @@
 
 		<!-- ===== Area of consensus ===== -->
 		<AreaOfConsensus
-			title="Area of consensus"
+			title={m.report_polis_area_of_consensus()}
 			comments={consensusStatements}
 			groups={report.groups}
 			summary={summaryResult?.consensus_description}
@@ -312,7 +318,7 @@
 
 		<!-- ===== Area of disagreement ===== -->
 		<AreaOfConsensus
-			title="Area of disagreement"
+			title={m.report_polis_area_of_disagreement()}
 			comments={disagreementStatements}
 			groups={report.groups}
 			summary={summaryResult?.disagrement_description}

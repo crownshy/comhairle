@@ -3,6 +3,7 @@
 	import { RankedProposal } from '@crownshy/api-client/api';
 	import ContentCard from '../ContentCard.svelte';
 	import { cn } from '$lib/utils';
+	import { m } from '$lib/paraglide/messages';
 	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
 	import ContentRenderer from '$lib/components/RichTextEditor/ContentRenderer/ContentRenderer.svelte';
 	import type { ToolConfig, Question, ProposalSection } from '$lib/tools/prioritization';
@@ -14,6 +15,9 @@
 	};
 
 	let { proposals, toolConfig }: Props = $props();
+
+	const responseCount = (count: number) =>
+		count === 1 ? m.report_response_count_one({ count }) : m.report_response_count({ count });
 
 	function likertChoices(
 		question: Question<string>,
@@ -122,16 +126,16 @@
 	<div>
 		<h4 class="mb-2 font-bold">{question.text}</h4>
 		<p class="text-muted-foreground text-xs">
-			{extractQuestionResponses(proposal, question.id, section?.id).length} responses
+			{responseCount(extractQuestionResponses(proposal, question.id, section?.id).length)}
 		</p>
 	</div>
 {/snippet}
 
 <ContentCard>
 	<div class="mb-10">
-		<h2 class="text-lg font-bold">Prioritisation results</h2>
+		<h2 class="text-lg font-bold">{m.report_prioritization_results_title()}</h2>
 		<p class="text-muted-foreground text-sm">
-			See the result for each question of each proposal.
+			{m.report_prioritization_results_description()}
 		</p>
 	</div>
 
@@ -145,34 +149,49 @@
 			>
 				<div class="mb-5 flex items-center justify-between">
 					<h3 class="text-lg font-bold">
-						Proposal {index + 1}: {proposal.title}
+						{m.report_prioritization_proposal_numbered({
+							number: index + 1,
+							title: proposal.title
+						})}
 					</h3>
 					<Button
 						variant="outline"
 						onclick={() => {
 							selectedProposalOrSection.proposal = proposal;
 							openDialog = true;
-						}}>View Proposal</Button
+						}}>{m.report_prioritization_view_proposal()}</Button
 					>
 				</div>
 				{#if proposal.sections.length > 1 && toolConfig.sectionQuestions.length > 0}
 					<div class="bg-muted mb-4 flex w-fit flex-row gap-2 rounded-xl px-2 py-1">
-						{@render sectionToggleButton('General', false, proposal.id)}
-						{@render sectionToggleButton('Per-section', true, proposal.id)}
+						{@render sectionToggleButton(
+							m.report_prioritization_general(),
+							false,
+							proposal.id
+						)}
+						{@render sectionToggleButton(
+							m.report_prioritization_per_section(),
+							true,
+							proposal.id
+						)}
 					</div>
 				{/if}
 				{#if showProposalSections[proposal.id]}
 					{#each proposal.sections as section, index (section.id)}
 						<ContentCard class="flex flex-col gap-6 border-l-6">
 							<div class="flex items-center justify-between">
-								<h5 class="font-bold">Section {index + 1}</h5>
+								<h5 class="font-bold">
+									{m.report_prioritization_section_numbered({
+										number: index + 1
+									})}
+								</h5>
 								<Button
 									variant="outline"
 									onclick={() => {
 										selectedProposalOrSection.section =
 											section as ProposalSection;
 										openDialog = true;
-									}}>View Section</Button
+									}}>{m.report_prioritization_view_section()}</Button
 								>
 							</div>
 							<ContentRenderer class="font-bold" content={section.body} />
@@ -210,7 +229,7 @@
 	>
 		<Dialog.Header>
 			<span class="bg-primary text-primary-foreground w-fit rounded-full px-2 py-0.5 text-xs"
-				>{#if selectedProposalOrSection.proposal}Proposal{:else}Section{/if}</span
+				>{#if selectedProposalOrSection.proposal}{m.report_prioritization_proposal()}{:else}{m.report_prioritization_section()}{/if}</span
 			>
 			<Dialog.Title class="text-lg">{selectedProposalOrSection?.proposal?.title}</Dialog.Title
 			>
@@ -229,7 +248,7 @@
 			class={cn(buttonVariants({ variant: 'default', size: 'default' }), 'mt-auto self-end')}
 			onclick={() => {
 				selectedProposalOrSection = { proposal: null, section: null };
-			}}>Close</Dialog.Close
+			}}>{m.report_dialog_close()}</Dialog.Close
 		>
 	</Dialog.Content>
 </Dialog.Root>

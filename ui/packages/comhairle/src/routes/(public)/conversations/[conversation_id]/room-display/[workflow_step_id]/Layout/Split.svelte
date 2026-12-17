@@ -18,6 +18,7 @@
 		blockScale
 	} from '../board/blocks';
 	import { groupLabel } from '$lib/tools/polis/report';
+	import { m } from '$lib/paraglide/messages';
 	import OpinionMap from '../OpinionMap/OpinionMap.svelte';
 	import StatementStrip from '../StatementStrip.svelte';
 	import WallStatements from '../WallStatements.svelte';
@@ -138,7 +139,7 @@
 								>
 									{participantCount(source.state)}
 								</dd>
-								<dt>here</dt>
+								<dt>{m.room_display_count_here()}</dt>
 							</div>
 							<div class="flex items-baseline gap-2">
 								<dd
@@ -146,7 +147,7 @@
 								>
 									{source.state.totalVotes}
 								</dd>
-								<dt>votes</dt>
+								<dt>{m.room_display_count_votes()}</dt>
 							</div>
 							<div class="flex items-baseline gap-2">
 								<dd
@@ -154,7 +155,7 @@
 								>
 									{source.state.published.length}
 								</dd>
-								<dt>statements</dt>
+								<dt>{m.room_display_count_statements()}</dt>
 							</div>
 						</dl>
 					</SizedBlock>
@@ -167,7 +168,8 @@
 						<div class="rounded-xl bg-white p-2">
 							<JoinQrCode value={joinUrl} class="size-20 sm:size-24 lg:size-28" />
 						</div>
-						<span class="text-muted-foreground text-base font-medium">Scan to join</span
+						<span class="text-muted-foreground text-base font-medium"
+							>{m.room_display_scan_to_join()}</span
 						>
 					</div>
 				</SizedBlock>
@@ -187,7 +189,7 @@
 							<p
 								class="text-muted-foreground shrink-0 text-base font-medium tracking-wide uppercase"
 							>
-								Opinion groups
+								{m.room_display_opinion_groups()}
 							</p>
 							<div
 								class="aspect-square min-h-0 w-full self-center lg:aspect-auto lg:h-auto lg:w-full lg:flex-1 lg:self-stretch"
@@ -207,19 +209,21 @@
 					{:else if wallView.kind === 'group'}
 						<SizedBlock scale={blockScale(board, 'statement')}>
 							<WallStatements
-								title="What Group {groupLabel(wallView.groupId)} thinks"
+								title={m.room_display_group_thinks_title({
+									group: groupLabel(wallView.groupId)
+								})}
 								statements={groupStatements(wallView.groupId)}
 								{source}
-								empty="Nothing sets this group apart yet."
+								empty={m.room_display_group_empty()}
 							/>
 						</SizedBlock>
 					{:else}
 						<SizedBlock scale={blockScale(board, 'statement')}>
 							<WallStatements
-								title="What the room agrees on"
+								title={m.room_display_consensus_title()}
 								statements={consensusStatements}
 								{source}
-								empty="Not enough votes to call this yet."
+								empty={m.room_display_not_enough_votes()}
 							/>
 						</SizedBlock>
 					{/if}
@@ -233,7 +237,7 @@
 							<p
 								class="text-muted-foreground shrink-0 text-base font-medium tracking-wide uppercase"
 							>
-								Selected statement
+								{m.room_display_selected_statement()}
 							</p>
 							<div
 								class="border-border bg-card flex min-h-32 shrink-0 flex-col justify-center gap-3 rounded-lg border px-5 py-4 lg:px-6 lg:py-5 {compactWall
@@ -266,10 +270,9 @@
 										class="text-muted-foreground text-base sm:text-xl lg:text-2xl"
 									>
 										{#if hasBlock(board, 'strip')}
-											Every dot below is a statement. Pick one to see how the
-											room splits on it.
+											{m.room_display_pick_from_strip()}
 										{:else}
-											Turn the statement strip on to pick one.
+											{m.room_display_turn_strip_on()}
 										{/if}
 									</p>
 								{/if}
@@ -349,10 +352,12 @@
 								style="background: {groupColor(group.group_id)}"
 							></span>
 							<span class="text-foreground font-semibold">
-								Group {groupLabel(group.group_id)}
+								{m.room_display_group_label({ group: groupLabel(group.group_id) })}
 							</span>
 							<span class="text-muted-foreground tabular-nums">
-								{present.get(group.group_id) ?? 0} here
+								{m.room_display_group_here({
+									count: present.get(group.group_id) ?? 0
+								})}
 							</span>
 						</button>
 					{/each}
@@ -364,11 +369,13 @@
 						aria-pressed={isShowing({ kind: 'consensus' })}
 						onclick={() => showOnWall({ kind: 'consensus' })}
 					>
-						<span class="text-foreground font-semibold">Consensus statements</span>
+						<span class="text-foreground font-semibold"
+							>{m.room_display_consensus_statements()}</span
+						>
 					</button>
 				{:else}
 					<p class="text-muted-foreground text-base sm:text-xl">
-						Groups appear once the room has voted enough for Polis to cluster it.
+						{m.room_display_groups_pending()}
 					</p>
 				{/if}
 			</nav>

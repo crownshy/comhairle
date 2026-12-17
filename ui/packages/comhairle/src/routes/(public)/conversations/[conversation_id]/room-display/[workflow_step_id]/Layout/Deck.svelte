@@ -6,8 +6,15 @@
 <script lang="ts">
 	import type { RoomDisplaySource } from '../source';
 	import type { ReportComment } from '$lib/tools/polis/reportTypes';
+	import { m } from '$lib/paraglide/messages';
 	import SizedBlock from '../board/SizedBlock.svelte';
-	import { DECK_SLIDES, hasBlock, type RoomBoard, blockScale } from '../board/blocks';
+	import {
+		DECK_SLIDES,
+		deckSlideTitle,
+		hasBlock,
+		type RoomBoard,
+		blockScale
+	} from '../board/blocks';
 	import { rankIntent, DEFAULT_DWELL_MS } from './ambientFocus';
 	import { participantCount } from '../demo/scenario';
 	import { voteBarsFor } from '../live/liveVotes';
@@ -153,7 +160,7 @@
 </script>
 
 <!-- The hold button stops the click so the slide does not advance under it. -->
-{#snippet walkControls(noun: string)}
+{#snippet walkControls()}
 	{#if walk && candidates.length > 1}
 		<div class="flex flex-wrap items-center gap-4">
 			<div class="flex items-center gap-2" aria-hidden="true">
@@ -174,9 +181,11 @@
 				}}
 			>
 				{#if walk.heldTid !== null}
-					Holding this one · space to move on
+					{m.room_display_walk_holding()}
 				{:else}
-					Moving through the {candidates.length} {noun} · space to hold
+					{walkKey === 'agree'
+						? m.room_display_walk_agreements({ count: candidates.length })
+						: m.room_display_walk_splits({ count: candidates.length })}
 				{/if}
 			</button>
 		</div>
@@ -225,7 +234,7 @@
 	{/if}
 {/snippet}
 
-{#snippet walkSlide(noun: string, empty: string)}
+{#snippet walkSlide(empty: string)}
 	<div class="grid h-full min-h-0 gap-8 lg:grid-cols-2">
 		<div class="flex min-h-0 flex-col justify-center gap-6">
 			{#if shown}
@@ -239,10 +248,10 @@
 				{/if}
 				{#if source.voteMatrix === 'per-participant'}
 					<p class="text-muted-foreground text-xl lg:text-2xl">
-						Every dot is a person, coloured by how they voted on this one.
+						{m.room_display_dot_is_person_voted()}
 					</p>
 				{/if}
-				{@render walkControls(noun)}
+				{@render walkControls()}
 			{:else}
 				<p class="text-muted-foreground text-2xl">{empty}</p>
 			{/if}
@@ -272,7 +281,7 @@
 >
 	<header class="flex shrink-0 items-baseline justify-between gap-6">
 		<h2 class="text-muted-foreground text-xl font-medium tracking-wide uppercase lg:text-2xl">
-			{slide?.title ?? 'Nothing to show'}
+			{slide ? deckSlideTitle(slide.key) : m.room_display_nothing_to_show()}
 		</h2>
 		<div class="flex items-center gap-2">
 			{#each slides as s, i (s.key)}
@@ -288,7 +297,7 @@
 		{#if slide === null}
 			<div class="flex h-full items-center justify-center">
 				<p class="text-muted-foreground text-2xl">
-					Every slide is switched off. Turn one back on in the board settings.
+					{m.room_display_all_slides_off()}
 				</p>
 			</div>
 		{:else if slide.key === 'join'}
@@ -305,12 +314,14 @@
 			<SizedBlock scale={board.scale}>
 				<div class="flex h-full min-h-0 flex-col gap-4">
 					<p class="text-foreground shrink-0 text-3xl font-bold text-balance lg:text-5xl">
-						{participantCount(source.state)} people,
-						{#if clustered}
-							{source.groups.length} ways of seeing it
-						{:else}
-							still finding the shape
-						{/if}
+						{clustered
+							? m.room_display_room_ways_of_seeing({
+									people: participantCount(source.state),
+									groups: source.groups.length
+								})
+							: m.room_display_room_finding_shape({
+									people: participantCount(source.state)
+								})}
 					</p>
 					<div class="min-h-0 flex-1">
 						<OpinionMap
@@ -327,23 +338,17 @@
 		{:else if slide.key === 'agree'}
 			<SizedBlock scale={blockScale(board, 'statement')}>
 				{#if style === 'list'}
-					{@render list('Not enough votes to call this yet.')}
+					{@render list(m.room_display_not_enough_votes())}
 				{:else}
-					{@render walkSlide(
-						'strongest agreements',
-						'Not enough votes to call this yet.'
-					)}
+					{@render walkSlide(m.room_display_not_enough_votes())}
 				{/if}
 			</SizedBlock>
 		{:else if slide.key === 'split'}
 			<SizedBlock scale={blockScale(board, 'strip')}>
 				{#if style === 'list'}
-					{@render list('Nothing divides the room enough to show yet.')}
+					{@render list(m.room_display_nothing_divides())}
 				{:else}
-					{@render walkSlide(
-						'sharpest splits',
-						'Nothing divides the room enough to show yet.'
-					)}
+					{@render walkSlide(m.room_display_nothing_divides())}
 				{/if}
 			</SizedBlock>
 		{:else if slide.key === 'latest'}
@@ -357,7 +362,9 @@
 							{statement.text}
 						</li>
 					{:else}
-						<li class="text-muted-foreground text-2xl">Nothing said yet.</li>
+						<li class="text-muted-foreground text-2xl">
+							{m.room_display_nothing_said()}
+						</li>
 					{/each}
 				</ul>
 			</SizedBlock>
@@ -366,8 +373,12 @@
 
 	{#if slides.length > 0}
 		<p class="text-muted-foreground shrink-0 text-base">
-			{position + 1} of {slides.length} · click or arrow keys to move{#if cycling || walk?.heldTid !== null}
-				· up and down for the next one, space to hold{/if}
+			{cycling || walk?.heldTid !== null
+				? m.room_display_slide_position_walking({
+						current: position + 1,
+						total: slides.length
+					})
+				: m.room_display_slide_position({ current: position + 1, total: slides.length })}
 		</p>
 	{/if}
 </div>

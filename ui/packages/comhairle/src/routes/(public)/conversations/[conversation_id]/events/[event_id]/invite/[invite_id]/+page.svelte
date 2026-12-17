@@ -8,11 +8,12 @@
 	import { notifications } from '$lib/notifications.svelte';
 	import { apiClient } from '@crownshy/api-client/client';
 	import { onMount } from 'svelte';
+	import { m } from '$lib/paraglide/messages';
 
 	let { data } = $props();
 	const { user, invite, eventId, conversationId, error: serverError } = data;
 
-	const defaultErrorMessage = 'An error occurred registering you for this event.';
+	const defaultErrorMessage = m.event_invite_registration_failed();
 	const INVITE_EXPIRED = 'Invite expired';
 	const INVITE_ALREADY_ANSWERED =
 		'An invite response has already been created for this invite by this user';
@@ -40,7 +41,7 @@
 
 	async function finishRegistration() {
 		notifications.send({
-			message: 'You have successfully been registered for the event',
+			message: m.event_invite_registered(),
 			priority: 'INFO'
 		});
 
@@ -89,7 +90,7 @@
 </script>
 
 <svelte:head>
-	<title>Event Invite - Comhairle</title>
+	<title>{m.event_invite_page_title()} - Comhairle</title>
 </svelte:head>
 
 <div class="flex flex-col items-center justify-center gap-4 py-20 text-center">
@@ -100,16 +101,16 @@
 	{:else}
 		<div class="flex flex-col items-center gap-4 whitespace-pre-wrap">
 			{#if error !== INVITE_EXPIRED}
-				<h1 class="text-4xl font-semibold">Something went wrong</h1>
+				<h1 class="text-4xl font-semibold">{m.something_went_wrong()}</h1>
 			{/if}
-			<p class="text-lg">{error}</p>
+			<p class="text-lg">{error === INVITE_EXPIRED ? m.event_invite_expired() : error}</p>
 			{#if !user && error === INVITE_EXPIRED}
 				<Button
 					href={`/auth/login-otp/send?backTo=${encodeURIComponent(`/conversations/${conversationId}/events/${eventId}`)}`}
-					>Send a new link?</Button
+					>{m.event_invite_send_new_link()}</Button
 				>
 			{:else}
-				<Button href="/">Return to home page</Button>
+				<Button href="/">{m.event_invite_return_home()}</Button>
 			{/if}
 		</div>
 	{/if}

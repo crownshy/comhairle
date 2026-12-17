@@ -25,6 +25,7 @@
 	import type { NotificationWithDelivery } from '@crownshy/api-client/api';
 	import { formatDistanceToNow } from 'date-fns';
 	import { Second } from '$lib/utils/units';
+	import { m } from '$lib/paraglide/messages';
 
 	let { data } = $props();
 
@@ -69,13 +70,13 @@
 			});
 			await invalidate(key('public/notifications'));
 			notificationService.send({
-				message: 'Notification marked as read',
+				message: m.notifications_marked_read(),
 				priority: 'SUCCESS'
 			});
-		} catch (error: any) {
+		} catch (error) {
 			console.error(error);
 			notificationService.send({
-				message: 'Failed to mark notification as read',
+				message: m.notifications_mark_read_failed(),
 				priority: 'ERROR'
 			});
 		} finally {
@@ -91,13 +92,13 @@
 			await apiClient.MarkAllNotificationsAsRead(undefined);
 			await invalidate(key('public/notifications'));
 			notificationService.send({
-				message: 'All notifications marked as read',
+				message: m.notifications_all_marked_read(),
 				priority: 'SUCCESS'
 			});
-		} catch (error: any) {
+		} catch (error) {
 			console.error(error);
 			notificationService.send({
-				message: 'Failed to mark all notifications as read',
+				message: m.notifications_mark_all_read_failed(),
 				priority: 'ERROR'
 			});
 		} finally {
@@ -111,7 +112,7 @@
 </script>
 
 <svelte:head>
-	<title>Notifications - Comhairle</title>
+	<title>{m.notifications()} - Comhairle</title>
 </svelte:head>
 
 <div class="container mx-auto max-w-4xl px-4 py-6">
@@ -120,19 +121,18 @@
 			<div class="flex items-center gap-3">
 				<BellRing class="h-8 w-8" />
 				<div>
-					<h1 class="text-3xl font-bold">Notifications</h1>
+					<h1 class="text-3xl font-bold">{m.notifications()}</h1>
 				</div>
 			</div>
 
 			{#if hasUnread}
 				<p class="text-black">
-					You have {data.unreadCount.count} unread notification{data.unreadCount.count !==
-					1
-						? 's'
-						: ''}
+					{data.unreadCount.count === 1
+						? m.notifications_unread_count_one()
+						: m.notifications_unread_count_other({ count: data.unreadCount.count })}
 				</p>
 			{:else}
-				<p class="text-muted-foreground">All caught up!</p>
+				<p class="text-muted-foreground">{m.notifications_all_caught_up()}</p>
 			{/if}
 		</div>
 		<div class="flex flex-col gap-2 sm:flex-row">
@@ -143,10 +143,10 @@
 			>
 				{#if showAll}
 					<EyeOff class="h-4 w-4" />
-					Show Unread Only
+					{m.notifications_show_unread_only()}
 				{:else}
 					<Eye class="h-4 w-4" />
-					Show All
+					{m.notifications_show_all()}
 				{/if}
 			</Button>
 
@@ -157,7 +157,7 @@
 					class="flex items-center gap-2"
 				>
 					<CheckCheck class="h-4 w-4" />
-					{markingAllAsRead ? 'Marking...' : 'Mark All Read'}
+					{markingAllAsRead ? m.notifications_marking() : m.notifications_mark_all_read()}
 				</Button>
 			{/if}
 		</div>
@@ -168,12 +168,14 @@
 			<CardContent class="flex flex-col items-center justify-center py-12">
 				<Bell class="text-muted-foreground/50 mb-4 h-16 w-16" />
 				<h3 class="text-muted-foreground mb-2 text-xl font-semibold">
-					{showAll ? 'No notifications' : 'No unread notifications'}
+					{showAll
+						? m.notifications_empty_all_title()
+						: m.notifications_empty_unread_title()}
 				</h3>
 				<p class="text-muted-foreground max-w-md text-center">
 					{showAll
-						? "You don't have any notifications yet. When you receive notifications, they'll appear here."
-						: 'All your notifications are read. Great job staying on top of things!'}
+						? m.notifications_empty_all_body()
+						: m.notifications_empty_unread_body()}
 				</p>
 			</CardContent>
 		</Card>
@@ -204,7 +206,9 @@
 											{notification.notification.notificationType}
 										</Badge>
 										{#if isUnread(notification)}
-											<Badge variant="live">Unread</Badge>
+											<Badge variant="live"
+												>{m.notifications_unread_badge()}</Badge
+											>
 										{/if}
 									</div>
 									<CardDescription class="flex items-center gap-2 text-sm">
@@ -213,8 +217,10 @@
 											addSuffix: true
 										})}
 										{#if notification.readAt}
-											• Read {formatDistanceToNow(notification.readAt, {
-												addSuffix: true
+											• {m.notifications_read_ago({
+												time: formatDistanceToNow(notification.readAt, {
+													addSuffix: true
+												})
 											})}
 										{/if}
 									</CardDescription>
@@ -231,8 +237,8 @@
 								>
 									<Check class="h-3.5 w-3.5" />
 									{markingAsRead.has(notification.id)
-										? 'Marking...'
-										: 'Mark Read'}
+										? m.notifications_marking()
+										: m.notifications_mark_read()}
 								</Button>
 							{/if}
 						</div>
@@ -258,10 +264,9 @@
 						>
 							<div class="flex items-center gap-4">
 								<span
-									>Delivered via {notification.deliveryMethod.replace(
-										'_',
-										' '
-									)}</span
+									>{m.notifications_delivered_via({
+										method: notification.deliveryMethod.replace('_', ' ')
+									})}</span
 								>
 							</div>
 						</div>
@@ -273,7 +278,9 @@
 		{#if displayNotifications.total > displayNotifications.records.length}
 			<div class="mt-6 text-center">
 				<Button variant="outline">
-					Load More ({displayNotifications.total - displayNotifications.records.length} remaining)
+					{m.notifications_load_more({
+						count: displayNotifications.total - displayNotifications.records.length
+					})}
 				</Button>
 			</div>
 		{/if}

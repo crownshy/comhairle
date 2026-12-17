@@ -4,6 +4,7 @@
 	import * as Table from '$lib/components/ui/table';
 	import Crown from '$lib/components/icons/Crown.svelte';
 	import DivergingProgress from '../DivergingProgress.svelte';
+	import { m } from '$lib/paraglide/messages';
 
 	export type RankingRow = {
 		key: string;
@@ -31,9 +32,13 @@
 	<Table.Header>
 		<Table.Row class="text-xs">
 			<Table.Head class="text-muted-foreground w-[10%] px-5"
-				><div class="flex justify-center">Ranking</div></Table.Head
+				><div class="flex justify-center">
+					{m.report_prioritization_ranking()}
+				</div></Table.Head
 			>
-			<Table.Head class="text-muted-foreground w-2/5 px-5">Proposal</Table.Head>
+			<Table.Head class="text-muted-foreground w-2/5 px-5"
+				>{m.report_prioritization_proposal()}</Table.Head
+			>
 			<Table.Head class="text-muted-foreground w-2/5 px-5">{scoreHeading}</Table.Head>
 		</Table.Row>
 	</Table.Header>
@@ -66,7 +71,7 @@
 					>
 						{#if row.alignment === null}
 							<span class="text-muted-foreground text-base"
-								>Too few reviews to show</span
+								>{m.report_prioritization_too_few_reviews()}</span
 							>
 						{:else}
 							<DivergingProgress
@@ -87,6 +92,6 @@
 		class="bg-border flex w-full items-center justify-center gap-2 py-3 text-center text-base"
 		type="button"
 		onclick={() => (rowLimit = rows.length)}
-		>See all {rows.length} proposals <ChevronDown /></button
+		>{m.report_prioritization_see_all_proposals({ count: rows.length })} <ChevronDown /></button
 	>
 {/if}

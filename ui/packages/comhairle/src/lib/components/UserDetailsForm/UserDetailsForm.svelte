@@ -12,6 +12,9 @@
 	import type { User } from '@crownshy/api-client/api';
 	import { m } from '$lib/paraglide/messages';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+
+	type UpdateError = { response?: { data?: { err?: string; message?: string } } };
 
 	let {
 		user
@@ -62,7 +65,7 @@
 			// Only make the API call if there are changes to save
 			if (Object.keys(updateData).length === 0) {
 				notifications.send({
-					message: 'No changes to save.',
+					message: m.user_details_no_changes(),
 					priority: 'INFO'
 				});
 				return;
@@ -76,12 +79,13 @@
 			$formData.confirmPassword = '';
 
 			showSuccessDialog = true;
-		} catch (error: any) {
+		} catch (caught) {
+			const error = caught as UpdateError;
 			notifications.send({
 				message:
 					error?.response?.data?.err ||
 					error?.response?.data?.message ||
-					'Failed to update user details. Please try again.',
+					m.user_details_update_failed(),
 				priority: 'ERROR'
 			});
 		} finally {
@@ -92,19 +96,19 @@
 
 <div class="space-y-6 border-b py-5">
 	<div>
-		<h3 class="text-lg font-medium">Account Details</h3>
-		<p class="text-muted-foreground text-sm">Update your username and password here.</p>
+		<h3 class="text-lg font-medium">{m.user_details_title()}</h3>
+		<p class="text-muted-foreground text-sm">{m.user_details_description()}</p>
 	</div>
 
 	<form method="POST" class="space-y-4" onsubmit={saveUserDetails}>
 		<Form.Field {form} name="username" class="space-y-2">
 			<Form.Control>
 				{#snippet children({ props })}
-					<Form.Label>Username</Form.Label>
+					<Form.Label>{m.username()}</Form.Label>
 					<Input
 						{...props}
 						bind:value={$formData.username}
-						placeholder="Enter your username"
+						placeholder={m.user_details_username_placeholder()}
 						disabled={saving}
 					/>
 					<Form.FieldErrors />
@@ -115,11 +119,11 @@
 		<Form.Field {form} name="password" class="space-y-2">
 			<Form.Control>
 				{#snippet children({ props })}
-					<Form.Label>New Password</Form.Label>
+					<Form.Label>{m.new_password()}</Form.Label>
 					<PasswordInput
 						{...props}
 						bind:value={$formData.password}
-						placeholder="Enter new password (optional)"
+						placeholder={m.user_details_new_password_placeholder()}
 						disabled={saving}
 					/>
 
@@ -131,11 +135,11 @@
 		<Form.Field {form} name="confirmPassword" class="space-y-2">
 			<Form.Control>
 				{#snippet children({ props })}
-					<Form.Label>Confirm New Password</Form.Label>
+					<Form.Label>{m.user_details_confirm_new_password()}</Form.Label>
 					<PasswordInput
 						{...props}
 						bind:value={$formData.confirmPassword}
-						placeholder="Confirm new password"
+						placeholder={m.user_details_confirm_new_password_placeholder()}
 						disabled={saving || !$formData.password}
 					/>
 					<Form.FieldErrors />
@@ -145,7 +149,7 @@
 
 		<div class="flex justify-end">
 			<Button type="submit" disabled={saving}>
-				{saving ? 'Saving...' : 'Save Changes'}
+				{saving ? m.user_details_saving() : m.user_details_save()}
 			</Button>
 		</div>
 	</form>
@@ -159,7 +163,7 @@
 				</Dialog.Description>
 			</Dialog.Header>
 			<Dialog.Footer>
-				<Button onclick={() => goto('/')}>{m.continue_to_home()}</Button>
+				<Button onclick={() => goto(resolve('/'))}>{m.continue_to_home()}</Button>
 			</Dialog.Footer>
 		</Dialog.Content>
 	</Dialog.Root>

@@ -5,6 +5,7 @@
 
 	import ContentRenderer from '$lib/components/RichTextEditor/ContentRenderer/ContentRenderer.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
+	import { m } from '$lib/paraglide/messages';
 	let firstWorkflow = $derived(workflows[0]);
 
 	let firstWorkflowPath = $derived(
@@ -20,5 +21,5 @@
 			conversationId={conversation.id}
 		/>
 	{/if}
-	<Button href={firstWorkflowPath}>Resume taking part</Button>
+	<Button href={firstWorkflowPath}>{m.conversation_faq_resume()}</Button>
 </div>

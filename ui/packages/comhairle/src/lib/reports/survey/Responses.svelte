@@ -3,6 +3,7 @@ Component to show the raw responses to long text questions
 -->
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
+	import { m } from '$lib/paraglide/messages';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 
@@ -31,9 +32,9 @@ Component to show the raw responses to long text questions
 			variant="secondary"
 		>
 			{#if show}
-				<ChevronUp /> Show less
+				<ChevronUp /> {m.report_show_less()}
 			{:else}
-				<ChevronDown /> Show all {rawData.length} responses
+				<ChevronDown /> {m.report_survey_show_all_responses({ count: rawData.length })}
 			{/if}</Button
 		>
 	{/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { m } from '$lib/paraglide/messages';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
@@ -32,7 +33,7 @@
 
 {#if showPreviewBanner}
 	<div class="bg-sidebar mt-3 w-full py-3 text-center text-white">
-		This is a preview of the conversation
+		{m.conversation_preview_banner()}
 	</div>
 {/if}
 {@render children()}

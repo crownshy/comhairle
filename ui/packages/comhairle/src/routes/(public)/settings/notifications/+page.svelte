@@ -2,24 +2,22 @@
 	import ErrorMessage from '$lib/components/ErrorMessage.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { Spinner } from '$lib/components/ui/spinner';
+	import { m } from '$lib/paraglide/messages';
 	import UserConversationPreferencesForm from '$lib/components/UserConversationPreferencesForm/UserConversationPreferencesForm.svelte';
 
 	const { data } = $props();
 </script>
 
-<PageHeader
-	title="Notifications"
-	description="Manage how you would like to be contacted about updates on conversations"
-/>
+<PageHeader title={m.notifications()} description={m.settings_notifications_description()} />
 
 {#await data.streamedParticipation}
 	<div class="text-l flex items-center gap-2">
-		<Spinner />Loading conversations
+		<Spinner />{m.settings_notifications_loading()}
 	</div>
 {:then conversations}
 	{#if conversations.err !== null}
 		{console.error(conversations.err)}
-		<ErrorMessage>Could not load conversations please try again</ErrorMessage>
+		<ErrorMessage>{m.conversations_loading_error()}</ErrorMessage>
 	{:else}
 		{#each conversations.ok as conversation (conversation.id)}
 			<h2 class="text-2xl font-semibold">{conversation.title}</h2>
@@ -28,7 +26,7 @@
 				isGuest={data.user.authType === 'guest'}
 			/>
 		{:else}
-			<span class="text-muted-foreground italic">No conversations to show</span>
+			<span class="text-muted-foreground italic">{m.settings_notifications_empty()}</span>
 		{/each}
 	{/if}
 {/await}

@@ -3,6 +3,7 @@
  * back. The thresholds approximate when Polis will cluster. See CONTEXT.md, "Reveal stage".
  */
 
+import { m } from '$lib/paraglide/messages';
 import type { DisplayState, RevealStage } from './types';
 
 /** Weakest to strongest. The index is used to compare stages. */
@@ -118,11 +119,12 @@ export function nextUnlock(
 
 /** Countdown copy for the room, e.g. "1 more voter until the map appears". */
 export function describeUnlock(unlock: NextUnlock): string {
-	const nouns: Record<NextUnlock['metric'], [string, string]> = {
-		voters: ['voter', 'voters'],
-		votes: ['vote', 'votes'],
-		statements: ['statement', 'statements']
+	type Phrase = (params: { count: number }) => string;
+	const phrases: Record<NextUnlock['metric'], [Phrase, Phrase]> = {
+		voters: [m.room_display_unlock_voter, m.room_display_unlock_voters],
+		votes: [m.room_display_unlock_vote, m.room_display_unlock_votes],
+		statements: [m.room_display_unlock_statement, m.room_display_unlock_statements]
 	};
-	const [singular, plural] = nouns[unlock.metric];
-	return `${unlock.remaining} more ${unlock.remaining === 1 ? singular : plural}`;
+	const [singular, plural] = phrases[unlock.metric];
+	return (unlock.remaining === 1 ? singular : plural)({ count: unlock.remaining });
 }

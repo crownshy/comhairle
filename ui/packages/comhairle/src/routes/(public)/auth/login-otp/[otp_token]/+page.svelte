@@ -8,6 +8,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { key } from '$lib/utils/invalidationKey';
+	import { m } from '$lib/paraglide/messages';
 
 	let { data }: { data: PageData } = $props();
 	const { backTo, jwt } = data;
@@ -21,7 +22,7 @@
 			await goto(resolve(backTo), { invalidate: [key('user')] });
 		} catch (e) {
 			console.error(e);
-			error = 'Failed to verify one-time-passcode';
+			error = m.login_otp_verify_failed();
 		}
 	}
 
@@ -31,7 +32,7 @@
 </script>
 
 <svelte:head>
-	<title>Send one time passcode - Comhairle</title>
+	<title>{m.login_otp_page_title()} - Comhairle</title>
 </svelte:head>
 
 <AuthLayout>
@@ -41,10 +42,10 @@
 		</div>
 	{:else}
 		<div class="flex flex-col gap-4">
-			<h1 class="text-4xl font-semibold">Unable to verify user</h1>
+			<h1 class="text-4xl font-semibold">{m.login_otp_unable_to_verify()}</h1>
 			<p class="text-lg">{error}</p>
 			<Button href={`/auth/login-otp/send?backTo=${encodeURIComponent(backTo)}`}
-				>Resend link?</Button
+				>{m.login_otp_resend_link()}</Button
 			>
 		</div>
 	{/if}

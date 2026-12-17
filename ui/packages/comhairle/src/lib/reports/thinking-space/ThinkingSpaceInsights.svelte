@@ -6,6 +6,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import Download from '@lucide/svelte/icons/download';
 	import { permissions } from '$lib/permissions.svelte';
+	import { m } from '$lib/paraglide/messages';
 
 	type Props = {
 		insights: ThinkingSpaceInsightsResponse;
@@ -46,33 +47,33 @@
 <div class="flex w-full flex-col gap-10">
 	<div class="flex gap-4">
 		<MetricOverviewCard
-			superText="Participants"
+			superText={m.report_participants()}
 			metric={numParticipants}
-			subText="curious minds"
+			subText={m.report_metric_curious_minds()}
 		/>
 		<MetricOverviewCard
-			superText="Average follow-up questions"
+			superText={m.report_metric_average_follow_up_questions()}
 			metric={averageNumFollowUps}
-			subText="interacted with by participants"
+			subText={m.report_metric_interacted_with_by_participants()}
 		/>
 	</div>
 
 	<ContentCard>
 		<div class="mb-10 flex items-start justify-between gap-4">
 			<div>
-				<h2 class="text-lg font-bold">Thinking space results</h2>
+				<h2 class="text-lg font-bold">{m.report_thinking_space_results_title()}</h2>
 				<p class="text-muted-foreground text-sm">
-					Click on a row to see the full summary and responses associated with it
+					{m.report_thinking_space_results_description()}
 				</p>
 			</div>
 			<div class="flex shrink-0 gap-2">
 				<Button href={answersCsvUrl} download size="sm" disabled={!canExport}>
 					<Download class="size-4" />
-					Download answers CSV
+					{m.report_download_answers_csv()}
 				</Button>
 				<Button href={summariesCsvUrl} download size="sm" disabled={!canExport}>
 					<Download class="size-4" />
-					Download summaries CSV
+					{m.report_download_summaries_csv()}
 				</Button>
 			</div>
 		</div>
