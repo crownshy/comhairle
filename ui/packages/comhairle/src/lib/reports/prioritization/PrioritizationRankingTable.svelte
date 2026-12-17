@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import { slide } from 'svelte/transition';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import * as Table from '$lib/components/ui/table';
@@ -46,7 +47,7 @@
 						class="flex justify-center"
 					>
 						{#if row.alignment === null}
-							<span aria-label="Not ranked">-</span>
+							<span aria-label={m.report_not_ranked()}>-</span>
 						{:else if index === 0}
 							<Crown />
 						{:else}

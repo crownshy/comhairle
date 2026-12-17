@@ -168,9 +168,9 @@
 		viewBox="{-EXTENT} {-EXTENT} {EXTENT * 2} {EXTENT * 2}"
 		class="min-h-0 w-full flex-1"
 		role="img"
-		aria-label="Opinion map: {nodes.length} participants{focusedTid === null
-			? ''
-			: ', coloured by how the room voted on the focused statement'}"
+		aria-label={focusedTid === null
+			? m.room_display_opinion_map({ count: nodes.length })
+			: m.room_display_opinion_map_focused({ count: nodes.length })}
 	>
 		{#each dots as dot (dot.node.id)}
 			<!-- The role only satisfies the a11y lint for the pointer handlers; the svg has the label. -->
@@ -181,8 +181,8 @@
 				style="transform: translate({dot.x}px, {dot.y}px);"
 				role="img"
 				aria-label={dot.node.memberCount === 1
-					? 'One participant'
-					: `${dot.node.memberCount} participants`}
+					? m.room_display_one_participant()
+					: m.room_display_participant_count({ count: dot.node.memberCount })}
 				onpointerenter={() => hover(dot.node.id)}
 				onpointerleave={() => hover(null)}
 			>
