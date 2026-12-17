@@ -22,7 +22,9 @@
 	let { user, invite, conversation, error, workflows, eventId } = data;
 
 	let pageTitle = $derived(
-		conversation?.title ? `Invitation - ${conversation.title}` : 'Conversation Invite'
+		conversation?.title
+			? m.invite_page_title({ title: conversation.title })
+			: m.invite_page_title_fallback()
 	);
 
 	let firstWorkflow = $derived(workflows[0]);
@@ -30,20 +32,18 @@
 		`/conversations/${conversation.id}/workflow/${firstWorkflow.id}/next`
 	);
 
-	const inviteHeading = $derived(
-		env.PUBLIC_INVITE_HEADING_TEXT || 'You have been invited to join the following conversation'
-	);
+	const inviteHeading = $derived(env.PUBLIC_INVITE_HEADING_TEXT || m.invite_heading());
 
 	function login() {
-		loginOtpRedirectClient(url.pathname, 'Login to accept invite');
+		loginOtpRedirectClient(url.pathname, m.invite_login_to_accept());
 	}
 
 	function create_account() {
-		signupOtpRedirect(url.pathname, 'Signup to accept invite');
+		signupOtpRedirect(url.pathname, m.invite_signup_to_accept());
 	}
 
 	function take_part_guest() {
-		signupGuestRedirect(url.pathname.toString(), 'Signup to accept invite');
+		signupGuestRedirect(url.pathname.toString(), m.invite_signup_to_accept());
 	}
 
 	function showGuestPrivacy() {
@@ -98,10 +98,10 @@
 	{#if eventId}
 		<div class="mt-10 mb-20 flex flex-col items-center md:mb-0">
 			<h1 class="mb-5 text-2xl font-bold">
-				You have successfully been registered to this event
+				{m.invite_event_registered()}
 			</h1>
 			<Button href={`/conversations/${conversation.id}/events/${eventId}`}
-				>Click here to view the event</Button
+				>{m.invite_view_event()}</Button
 			>
 		</div>
 	{/if}
@@ -120,22 +120,23 @@
 				</h1>
 				<ConversationSummary {conversation}>
 					{#if !user && invite.loginBehaviour === 'manual' && firstWorkflow.autoLogin === false}
-						<p class="mb-5">To join this conversation please either</p>
+						<p class="mb-5">{m.invite_join_prompt()}</p>
 						{#if !user && typeof invite.inviteType !== 'string' && 'email' in invite.inviteType && invite.inviteType.email}
 							<div class="mb-5 flex flex-row gap-2">
-								<Button onclick={login}>Login</Button>
-								<Button onclick={create_account}>Create an account</Button>
+								<Button onclick={login}>{m.login()}</Button>
+								<Button onclick={create_account}>{m.create_an_account()}</Button>
 							</div>
 							<p>
-								using the email account <span class="font-bold"
-									>{invite.inviteType.email}</span
-								>
+								{m.invite_using_email_account()}
+								<span class="font-bold">{invite.inviteType.email}</span>
 							</p>
 						{:else}
 							<div class="flex flex-col gap-2">
-								<Button onclick={login}>Login</Button>
-								<Button onclick={create_account}>Create an account</Button>
-								<Button onclick={take_part_guest}>Take part as guest</Button>
+								<Button onclick={login}>{m.login()}</Button>
+								<Button onclick={create_account}>{m.create_an_account()}</Button>
+								<Button onclick={take_part_guest}
+									>{m.invite_take_part_as_guest()}</Button
+								>
 							</div>
 						{/if}
 					{/if}
@@ -162,12 +163,12 @@
 	<div class="flex h-full flex-col items-center align-middle">
 		<div class="my-auto text-center">
 			{#if error == 'Invite does not match logged in user'}
-				<h1>You are not the intended user for this invite</h1>
+				<h1>{m.invite_wrong_user_title()}</h1>
 				<p>
-					If you think you should be, check if you are logged in with the correct account
+					{m.invite_wrong_user_body()}
 				</p>
 			{:else if error == 'This invite has expired'}
-				<h1>This invite has expired</h1>
+				<h1>{m.invite_expired_title()}</h1>
 			{:else}
 				<h1>{m.invite_unusable_title()}</h1>
 				<p>{m.invite_unusable_description()}</p>

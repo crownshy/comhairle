@@ -17,6 +17,7 @@
 <script lang="ts">
 	import type { RepresentedGroup, VotedStatement } from '$lib/tools/polis/reportTypes';
 	import { groupLabel } from '$lib/tools/polis/report';
+	import { m } from '$lib/paraglide/messages';
 	import OpinionGroupCard from './OpinionGroupCard.svelte';
 	import type { GroupSummaries } from './groupSummaries';
 
@@ -47,9 +48,9 @@
 
 <section class="flex flex-col gap-4">
 	<header class="flex flex-col gap-2 py-2">
-		<h2 class="text-foreground text-xl font-bold">Opinion groups</h2>
+		<h2 class="text-foreground text-xl font-bold">{m.report_polis_opinion_groups_title()}</h2>
 		<p class="text-muted-foreground text-sm font-medium">
-			Click on the groups below to review various groups.
+			{m.report_polis_opinion_groups_description()}
 		</p>
 	</header>
 
@@ -66,7 +67,7 @@
 						? 'bg-primary text-primary-foreground'
 						: 'bg-accent text-accent-foreground hover:bg-accent/70'}"
 				>
-					Group {groupLabel(g.group_id)}
+					{m.report_polis_group_label({ label: groupLabel(g.group_id) })}
 				</button>
 			{/each}
 		</div>

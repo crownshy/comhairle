@@ -2,6 +2,7 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import * as Accordion from '$lib/components/ui/accordion';
 	import type { GroupSize } from '$lib/tools/polis/reportTypes';
+	import { m } from '$lib/paraglide/messages';
 	import StatementVoteBlock from './StatementVoteBlock.svelte';
 	import type { PolisEmbedTheme } from './embedData';
 
@@ -17,11 +18,13 @@
 	let { themes, groups }: Props = $props();
 
 	const statementCount = (count: number) =>
-		`${count} ${count === 1 ? 'statement' : 'statements'}`;
+		count === 1
+			? m.report_polis_statement_count_one({ count })
+			: m.report_polis_statement_count({ count });
 </script>
 
 {#if themes.length === 0}
-	<p class="text-muted-foreground text-base">No themes have been generated for this step yet.</p>
+	<p class="text-muted-foreground text-base">{m.report_no_themes_yet()}</p>
 {:else}
 	<Accordion.Root type="multiple" class="w-full space-y-2">
 		<!-- Themes carry no id in the public data, and titles can repeat. -->
@@ -45,7 +48,7 @@
 						<StatementVoteBlock comment={statement} {groups} />
 					{:else}
 						<p class="text-muted-foreground text-base">
-							None of this theme's statements are in the published report.
+							{m.report_polis_theme_no_published_statements()}
 						</p>
 					{/each}
 				</Accordion.Content>

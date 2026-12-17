@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import type { ReportComment } from '$lib/tools/polis/reportTypes';
+	import { m } from '$lib/paraglide/messages';
 
 	type Props = {
 		/** Newest first. */
@@ -28,12 +29,12 @@
 
 <div class="flex shrink-0 flex-col gap-2">
 	<p class="text-muted-foreground shrink-0 text-base font-medium tracking-wide uppercase">
-		Latest statements
+		{m.room_display_latest_statements()}
 	</p>
 
 	{#if shown.length === 0}
 		<p class="text-muted-foreground py-4 text-xl">
-			Statements appear here as the room writes them.
+			{m.room_display_latest_empty()}
 		</p>
 	{:else}
 		<ol

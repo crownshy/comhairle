@@ -176,7 +176,7 @@
 		} catch (e) {
 			loadState = {
 				kind: 'error',
-				message: e instanceof Error ? e.message : 'Failed to load proposals.'
+				message: e instanceof Error ? e.message : m.prioritization_load_failed()
 			};
 		}
 	}
@@ -232,8 +232,8 @@
 
 	let answeredCountLine = $derived(
 		proposals.length === 1
-			? "You've answered the proposal."
-			: `You've answered all ${proposals.length} proposals.`
+			? m.prioritization_answered_one()
+			: m.prioritization_answered_all({ count: proposals.length })
 	);
 
 	let requiredReviews = $derived(
@@ -249,6 +249,11 @@
 		})
 	);
 	let reviewsRemaining = $derived(Math.max(requiredReviews - submittedIds.size, 0));
+	let reviewProgressParams = $derived({
+		reviewed: submittedIds.size,
+		required: requiredReviews,
+		remaining: reviewsRemaining
+	});
 
 	/** Drive the host step's top-nav "Next". Runs on load too, so a returning
 	 * participant who already met the minimum can continue immediately. */
@@ -311,7 +316,7 @@
 			dirtyIds = new Set();
 			onDone();
 		} catch (e) {
-			reviewError = e instanceof Error ? e.message : 'Failed to save your changes.';
+			reviewError = e instanceof Error ? e.message : m.prioritization_save_changes_failed();
 			// The thanks card can also save, so show the error next to the edits.
 			reviewingAnswers = true;
 		} finally {
@@ -329,7 +334,7 @@
 			await api.submitResponse(current.id, buildResponses(current));
 			submittedIds = new Set([...submittedIds, current.id]);
 		} catch (e) {
-			submitError = e instanceof Error ? e.message : 'Failed to submit response.';
+			submitError = e instanceof Error ? e.message : m.prioritization_submit_failed();
 		} finally {
 			submitting = false;
 		}
@@ -464,14 +469,14 @@
 			<Card.Content class="space-y-3 py-8 text-center">
 				<p class="text-destructive">{loadState.message}</p>
 				<Button variant="outline" onclick={() => void loadProposalsAndProgress()}
-					>Try again</Button
+					>{m.try_again()}</Button
 				>
 			</Card.Content>
 		</Card.Root>
 	{:else if proposals.length === 0}
 		<Card.Root>
 			<Card.Content class="py-10 text-center">
-				<p class="text-muted-foreground">There are no proposals to rate yet.</p>
+				<p class="text-muted-foreground">{m.prioritization_no_proposals()}</p>
 			</Card.Content>
 		</Card.Root>
 	{:else if allDone && !reviewingAnswers && !browsingProposals}
@@ -497,7 +502,7 @@
 	{:else if allDone && reviewingAnswers}
 		<div class="space-y-6">
 			<div class="space-y-1 text-center">
-				<h2 class="mt-5 text-lg font-semibold">Your answers</h2>
+				<h2 class="mt-5 text-lg font-semibold">{m.thinking_space_your_answers()}</h2>
 				<p class="text-foreground text-sm">
 					{m.prioritization_review_hint()}
 				</p>
@@ -518,11 +523,14 @@
 									class="flex w-full items-center justify-between gap-3 text-left"
 								>
 									<span class="font-medium"
-										>{proposal.title || 'Untitled proposal'}</span
+										>{proposal.title ||
+											m.prioritization_untitled_proposal()}</span
 									>
 									<div class="flex shrink-0 items-center gap-1.5">
 										{#if dirtyIds.has(proposal.id)}
-											<Badge variant="outline" class="shrink-0">Edited</Badge>
+											<Badge variant="outline" class="shrink-0"
+												>{m.prioritization_edited()}</Badge
+											>
 										{/if}
 										{#if summary}
 											<Badge variant="secondary" class="shrink-0"
@@ -599,12 +607,13 @@
 				<Card.Header>
 					<div class="pile">
 						<Card.Title class="justify-self-start text-left text-xl"
-							>{current.title || 'Untitled proposal'}</Card.Title
+							>{current.title || m.prioritization_untitled_proposal()}</Card.Title
 						>
 						{#if currentSubmitted}
 							<div class="flex shrink-0 items-center gap-1.5 justify-self-end">
 								<Badge variant="secondary">
-									<CheckCircle2 class="mr-1 h-3 w-3" /> Submitted
+									<CheckCircle2 class="mr-1 h-3 w-3" />
+									{m.prioritization_submitted()}
 								</Badge>
 								<Tooltip.Provider delayDuration={150}>
 									<Tooltip.Root>
@@ -615,8 +624,7 @@
 											<Info class="size-4" />
 										</Tooltip.Trigger>
 										<Tooltip.Content class="max-w-xs text-sm">
-											You've already submitted your answers for this proposal.
-											They can't be changed, but you can review them here.
+											{m.prioritization_already_submitted_tooltip()}
 										</Tooltip.Content>
 									</Tooltip.Root>
 								</Tooltip.Provider>
@@ -675,7 +683,7 @@
 
 					{#if toolConfig.questions.length === 0 && toolConfig.sectionQuestions.length === 0}
 						<p class="text-muted-foreground text-sm">
-							No questions configured for this step yet.
+							{m.prioritization_no_questions()}
 						</p>
 					{/if}
 				</Card.Content>
@@ -705,13 +713,16 @@
 				</div>
 			{:else if !canContinue && requiredReviews > 0}
 				<p class="text-muted-foreground text-right text-base">
-					Reviewed {submittedIds.size} of {requiredReviews}. Review {reviewsRemaining} more
-					proposal{reviewsRemaining > 1 ? 's' : ''} to continue to the next step.
+					{reviewsRemaining > 1
+						? m.prioritization_reviewed_progress_many(reviewProgressParams)
+						: m.prioritization_reviewed_progress_one(reviewProgressParams)}
 				</p>
 			{/if}
 			{#if showRequiredErrors}
 				<p role="alert" class="text-destructive text-right text-sm">
-					Please answer the highlighted question{missingKeys.size > 1 ? 's' : ''} before continuing.
+					{missingKeys.size > 1
+						? m.prioritization_answer_highlighted_many()
+						: m.prioritization_answer_highlighted_one()}
 				</p>
 			{/if}
 			{#if submitError}
@@ -732,7 +743,9 @@
 				class="bg-card border-border animate-in zoom-in-95 fade-in-0 flex flex-col items-center gap-3 rounded-2xl border px-10 py-8 text-center shadow-lg duration-200 motion-reduce:animate-none"
 			>
 				<CheckCircle2 class="text-primary size-12" />
-				<span class="text-foreground text-lg font-semibold">Response submitted</span>
+				<span class="text-foreground text-lg font-semibold"
+					>{m.prioritization_response_submitted()}</span
+				>
 			</div>
 		</div>
 	</Portal>

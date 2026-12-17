@@ -22,6 +22,7 @@
 	} from '../board/surfaces';
 	import PanelRight from '@lucide/svelte/icons/panel-right';
 	import { groupLabel } from '$lib/tools/polis/report';
+	import { m } from '$lib/paraglide/messages';
 	import OpinionMap from '../OpinionMap/OpinionMap.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import StatementStrip from '../StatementStrip.svelte';
@@ -191,8 +192,7 @@
 										<p
 											class="text-muted-foreground text-base sm:text-2xl lg:text-3xl"
 										>
-											Every dot is a person. Pick a statement on the console
-											to see how the room splits on it.
+											{m.room_display_pick_on_console()}
 										</p>
 									{/if}
 								</div>
@@ -202,19 +202,21 @@
 				{:else if wallView.kind === 'group'}
 					<SizedBlock scale={blockScale(board, 'statement')}>
 						<WallStatements
-							title="What Group {groupLabel(wallView.groupId)} thinks"
+							title={m.room_display_group_thinks_title({
+								group: groupLabel(wallView.groupId)
+							})}
 							statements={groupStatements(wallView.groupId)}
 							{source}
-							empty="Nothing sets this group apart yet."
+							empty={m.room_display_group_empty()}
 						/>
 					</SizedBlock>
 				{:else}
 					<SizedBlock scale={blockScale(board, 'statement')}>
 						<WallStatements
-							title="What the room agrees on"
+							title={m.room_display_consensus_title()}
 							statements={consensusStatements}
 							{source}
-							empty="Not enough votes to call this yet."
+							empty={m.room_display_not_enough_votes()}
 						/>
 					</SizedBlock>
 				{/if}
@@ -248,7 +250,8 @@
 						<div class="rounded-xl bg-white p-2">
 							<JoinQrCode value={joinUrl} class="size-20 sm:size-24 lg:size-32" />
 						</div>
-						<span class="text-muted-foreground text-base font-medium">Scan to join</span
+						<span class="text-muted-foreground text-base font-medium"
+							>{m.room_display_scan_to_join()}</span
 						>
 					</div>
 				</SizedBlock>
@@ -366,7 +369,7 @@
 						<p
 							class="text-muted-foreground shrink-0 text-base font-medium tracking-wide uppercase"
 						>
-							Opinion groups
+							{m.room_display_opinion_groups()}
 						</p>
 						{#if clustered}
 							{#each source.groups as group (group.group_id)}
@@ -384,10 +387,14 @@
 										style="background: {groupColor(group.group_id)}"
 									></span>
 									<span class="text-foreground font-semibold"
-										>Group {groupLabel(group.group_id)}</span
+										>{m.room_display_group_label({
+											group: groupLabel(group.group_id)
+										})}</span
 									>
 									<span class="text-muted-foreground ml-auto tabular-nums">
-										{present.get(group.group_id) ?? 0} here
+										{m.room_display_group_here({
+											count: present.get(group.group_id) ?? 0
+										})}
 									</span>
 								</button>
 							{/each}
@@ -400,7 +407,7 @@
 								onclick={() => showOnWall({ kind: 'consensus' })}
 							>
 								<span class="text-foreground font-semibold"
-									>Consensus statements</span
+									>{m.room_display_consensus_statements()}</span
 								>
 								<span class="text-muted-foreground ml-auto text-lg"
 									>everyone agrees</span
@@ -408,8 +415,7 @@
 							</button>
 						{:else}
 							<p class="text-muted-foreground text-lg">
-								Groups appear once the room has voted enough for Polis to cluster
-								it.
+								{m.room_display_groups_pending()}
 							</p>
 						{/if}
 					</div>

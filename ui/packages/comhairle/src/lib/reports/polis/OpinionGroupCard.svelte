@@ -78,10 +78,10 @@
 <Card.Root class="gap-4 rounded-md p-0 px-4 py-3.5 shadow-none">
 	<!-- Size line -->
 	<div class="flex items-center gap-2">
-		<span class="text-primary text-xl font-bold">Group {label}</span>
+		<span class="text-primary text-xl font-bold">{m.report_polis_group_label({ label })}</span>
 		<span class="text-muted-foreground text-xs" aria-hidden="true">·</span>
 		<span class="text-muted-foreground text-sm">
-			{group.total_members} members ({sharePct}%)
+			{m.report_polis_group_members({ count: group.total_members, percent: sharePct })}
 		</span>
 	</div>
 
@@ -94,7 +94,7 @@
 					class="bg-accent border-border text-primary flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium"
 				>
 					<Sparkles class="size-4" />
-					AI Generated
+					{m.report_ai_generated()}
 				</span>
 			</div>
 			<div class="bg-accent border-border rounded-[10px] border p-4">
@@ -107,11 +107,11 @@
 	{/if}
 
 	<!-- Key statements -->
-	<p class="text-muted-foreground text-sm">KEY STATEMENTS</p>
+	<p class="text-muted-foreground text-sm">{m.report_polis_key_statements()}</p>
 
 	{#if repComments.length === 0}
 		<p class="text-muted-foreground pb-2 text-base italic">
-			No representative statements for this group yet.
+			{m.report_polis_no_representative_statements()}
 		</p>
 	{:else}
 		<!-- Legend -->
@@ -154,7 +154,9 @@
 				onclick={() => (expanded = !expanded)}
 				class="bg-muted text-accent-foreground hover:bg-muted/70 -mx-4 -mb-3.5 flex items-center justify-center gap-2 rounded-b-md py-3 text-base transition-colors"
 			>
-				{expanded ? 'Show fewer' : `See all ${repComments.length} statements`}
+				{expanded
+					? m.report_polis_show_fewer()
+					: m.report_polis_see_all_statements({ count: repComments.length })}
 				<ChevronDown
 					class={`text-primary size-4 transition-transform ${expanded ? 'rotate-180' : ''}`}
 				/>

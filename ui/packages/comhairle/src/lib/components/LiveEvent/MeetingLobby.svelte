@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Button from '$lib/components/ui/button/button.svelte';
+	import { m } from '$lib/paraglide/messages';
 	import { focusOnScreenChange } from '$lib/utils/focusOnScreenChange';
 	import AnimatedLoader from './AnimatedLoader.svelte';
 	import type {
@@ -92,7 +93,9 @@
 				{/each}
 			</div>
 			{#if extraCount > 0}
-				<span class="text-foreground text-base font-semibold">+{extraCount} more</span>
+				<span class="text-foreground text-base font-semibold"
+					>{m.meeting_lobby_more_participants({ count: extraCount })}</span
+				>
 			{/if}
 		</div>
 	{/if}
@@ -108,7 +111,9 @@
 			{title}
 		</h1>
 		<p class="text-muted-foreground text-center text-xl leading-6 font-semibold">
-			{scheduledTime}{#if phase === 'ended' && endedTime}<br />Ended at {endedTime}{/if}
+			{scheduledTime}{#if phase === 'ended' && endedTime}<br />{m.meeting_lobby_ended_at({
+					time: endedTime
+				})}{/if}
 		</p>
 	</div>
 {/snippet}
@@ -123,11 +128,11 @@
 
 			{#if phase === 'ended'}
 				<h2 class="text-foreground text-center text-3xl leading-9 font-semibold">
-					The meeting has ended.
+					{m.meeting_lobby_meeting_ended()}
 				</h2>
 			{:else if !isModerator}
 				<h2 class="text-foreground text-center text-3xl leading-9 font-semibold">
-					We are waiting for the meeting to start...
+					{m.meeting_lobby_waiting_to_start()}
 				</h2>
 			{/if}
 		</div>
@@ -150,11 +155,11 @@
 
 				{#if phase === 'waiting' && !isModerator && hostPresent}
 					<p class="text-foreground text-center text-base leading-6 font-medium">
-						The host is about to start the meeting.
+						{m.meeting_lobby_host_about_to_start()}
 					</p>
 				{:else if phase === 'waiting' && !isModerator && !hostPresent}
 					<p class="text-foreground text-center text-base leading-6 font-medium">
-						Waiting for the host to join...
+						{m.meeting_lobby_waiting_for_host()}
 					</p>
 				{:else if phase === 'waiting' && participants.length > 0}
 					<p class="text-foreground text-center text-base leading-6 font-medium">

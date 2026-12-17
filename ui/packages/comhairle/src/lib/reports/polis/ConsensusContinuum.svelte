@@ -23,6 +23,7 @@
 	} from 'd3-force';
 	import { ForceSimulation } from 'layerchart/force';
 	import * as Card from '$lib/components/ui/card';
+	import { m } from '$lib/paraglide/messages';
 	import StatementVoteBlock from './StatementVoteBlock.svelte';
 
 	type Props = {
@@ -119,15 +120,17 @@
 
 <Card.Root class="gap-4 rounded-md p-0 px-4 py-3.5 shadow-none">
 	<header class="flex flex-col gap-0.5">
-		<h2 class="text-foreground text-lg font-bold">Consensus continuum</h2>
+		<h2 class="text-foreground text-lg font-bold">
+			{m.report_polis_consensus_continuum_title()}
+		</h2>
 		<p class="text-muted-foreground text-sm font-medium">
-			Statements distribution on a consensus continuum
+			{m.report_polis_consensus_continuum_description()}
 		</p>
 	</header>
 
 	{#if !hasScored}
 		<p class="text-muted-foreground bg-muted rounded-[10px] px-4 py-10 text-center text-base">
-			Not enough votes yet to place statements on the continuum.
+			{m.report_polis_consensus_continuum_not_enough_votes()}
 		</p>
 	{:else}
 		<!-- Plot box -->
@@ -189,8 +192,8 @@
 
 		<!-- Axis labels -->
 		<div class="text-foreground flex items-start justify-between text-xs font-medium">
-			<span>CONSENSUS STATEMENT</span>
-			<span>DIVISIVE STATEMENT</span>
+			<span>{m.report_polis_axis_consensus_statement()}</span>
+			<span>{m.report_polis_axis_divisive_statement()}</span>
 		</div>
 
 		<!-- Focused statement -->

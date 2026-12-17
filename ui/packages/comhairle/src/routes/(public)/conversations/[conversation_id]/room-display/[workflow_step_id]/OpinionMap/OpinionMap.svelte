@@ -124,7 +124,7 @@
 		focusedTid === null
 			? groupIds.map((id) => ({
 					key: `g${id}`,
-					label: `Group ${groupLabel(id)}`,
+					label: m.room_display_group_label({ group: groupLabel(id) }),
 					color: groupColor(id),
 					outlined: false
 				}))
@@ -203,7 +203,7 @@
 				text-anchor="middle"
 				dominant-baseline="hanging"
 			>
-				Group {groupLabel(label.groupId)}
+				{m.room_display_group_label({ group: groupLabel(label.groupId) })}
 			</text>
 		{/each}
 	</svg>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { m } from '$lib/paraglide/messages';
 	import { tryFetch } from '$lib/utils/errorHandling';
 	import { HttpStatus } from '$lib/utils/constants';
 
@@ -35,16 +36,15 @@
 <div class="h-full w-full overflow-auto bg-white p-6">
 	{#if gone}
 		<div class="mx-auto max-w-3xl">
-			<p class="text-foreground text-base font-medium">This source is no longer available</p>
+			<p class="text-foreground text-base font-medium">{m.text_viewer_source_gone_title()}</p>
 			<p class="text-muted-foreground mt-1 text-base">
-				The learning material was updated after this answer was written, so the passage it
-				cited can't be shown.
+				{m.text_viewer_source_gone_body()}
 			</p>
 		</div>
 	{:else if failed}
-		<p class="text-destructive text-base">Failed to load document.</p>
+		<p class="text-destructive text-base">{m.text_viewer_load_failed()}</p>
 	{:else if text === null}
-		<p class="text-muted-foreground text-base">Loading...</p>
+		<p class="text-muted-foreground text-base">{m.text_viewer_loading()}</p>
 	{:else}
 		<div class="mx-auto max-w-3xl text-base leading-relaxed break-words whitespace-pre-wrap">
 			{text}

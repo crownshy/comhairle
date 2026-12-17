@@ -3,6 +3,7 @@
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import type { ReferenceChunk } from '$lib/api/chatClient.svelte';
+	import { m } from '$lib/paraglide/messages';
 
 	interface Props {
 		chunk: ReferenceChunk;
@@ -74,7 +75,7 @@
 			class="text-chat-primary hover:text-chat-primary-dark mt-2 inline-flex items-center gap-1 text-xs font-medium transition-colors"
 		>
 			<FileText aria-hidden="true" class="h-3 w-3" />
-			Open in document
+			{m.chatbot_reference_open_in_document()}
 		</button>
 	{:else if isTruncatable}
 		<button
@@ -84,10 +85,10 @@
 		>
 			{#if isExpanded}
 				<ChevronUp aria-hidden="true" class="h-3 w-3" />
-				See less
+				{m.chatbot_reference_see_less()}
 			{:else}
 				<ChevronDown aria-hidden="true" class="h-3 w-3" />
-				See more
+				{m.chatbot_reference_see_more()}
 			{/if}
 		</button>
 	{/if}
@@ -104,7 +105,7 @@
 						d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
 					/>
 				</svg>
-				Contains image/table
+				{m.chatbot_reference_contains_image_table()}
 			</span>
 		</div>
 	{/if}

@@ -2,6 +2,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import ContentRenderer from '$lib/components/RichTextEditor/ContentRenderer/ContentRenderer.svelte';
+	import { m } from '$lib/paraglide/messages';
 	import ComhairlePrivacyPolicy from './ComhairlePrivacyPolicy.svelte';
 	import type { ComhairleDocument, LocalizedConversationDto } from '@crownshy/api-client/api';
 
@@ -36,17 +37,17 @@
 		class="flex max-h-[85vh] flex-col gap-0 p-0 sm:max-w-lg"
 	>
 		<Dialog.Header class="border-b px-6 pt-6 pb-4">
-			<Dialog.Title>Privacy Policy</Dialog.Title>
+			<Dialog.Title>{m.privacy_policy()}</Dialog.Title>
 			<Dialog.Description>
-				Please review the privacy policy before joining this conversation.
+				{m.privacy_policy_dialog_review()}
 				<br />
 				<br />
-				To read the full privacy policy for this conversation
+				{m.privacy_policy_dialog_full_policy()}
 				<!-- eslint-disable svelte/no-navigation-without-resolve -->
 				<a
 					href={`/conversations/${conversation.id}${conversation.isLive ? '' : '/preview'}/privacy`}
 					target="_blank"
-					class="underline">visit this page.</a
+					class="underline">{m.privacy_policy_dialog_full_policy_link()}</a
 				>
 			</Dialog.Description>
 		</Dialog.Header>
@@ -66,7 +67,8 @@
 		</div>
 
 		<Dialog.Footer class="border-t px-6 pt-4 pb-6">
-			<Button class="w-full" onclick={handleAccept}>Accept</Button>
+			<Button class="w-full" onclick={handleAccept}>{m.privacy_policy_dialog_accept()}</Button
+			>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

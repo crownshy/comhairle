@@ -16,6 +16,7 @@
 	 * positive values at a glance, independent of bar length.
 	 */
 	import { cn } from '$lib/utils';
+	import { m } from '$lib/paraglide/messages';
 
 	type Props = {
 		value: number;
@@ -60,7 +61,7 @@
 	<div class="bg-foreground/30 absolute top-0 h-full w-px" style="left: {zeroPercentage}%"></div>
 
 	<div
-		title="Value: {value}"
+		title={m.report_diverging_value({ value })}
 		class={cn(
 			'absolute top-0 h-full rounded-full transition-all',
 			isNegative ? 'bg-destructive' : 'bg-primary'

@@ -3,6 +3,7 @@
  * report comments hold end-of-run totals. Shares are of members present, not voters.
  */
 
+import { m } from '$lib/paraglide/messages';
 import { computeMemberVoteBars, groupLabel } from '$lib/tools/polis/report';
 import type { MemberVotePercent, ReportComment, ReportGroup } from '$lib/tools/polis/reportTypes';
 import type { RoomDisplaySource } from '../source';
@@ -38,10 +39,10 @@ export function liveVoteBars(
 	tid: number
 ): { overall: MemberVotePercent; groups: MemberVotePercent[] } {
 	return {
-		overall: bar('Overall', state.nodes, state, tid),
+		overall: bar(m.room_display_bar_overall(), state.nodes, state, tid),
 		groups: groups.map((g) =>
 			bar(
-				`Group ${groupLabel(g.group_id)}`,
+				m.room_display_group_label({ group: groupLabel(g.group_id) }),
 				state.nodes.filter((n) => n.groupId === g.group_id),
 				state,
 				tid
@@ -70,10 +71,10 @@ export function reportVoteBars(
 ): { overall: MemberVotePercent; groups: MemberVotePercent[] } {
 	const bars = computeMemberVoteBars(comment, groups);
 	return {
-		overall: { ...bars.overall, label: 'Overall' },
+		overall: { ...bars.overall, label: m.room_display_bar_overall() },
 		groups: bars.groups.map((bar, i) => ({
 			...bar,
-			label: `Group ${groupLabel(groups[i].group_id)}`
+			label: m.room_display_group_label({ group: groupLabel(groups[i].group_id) })
 		}))
 	};
 }

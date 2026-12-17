@@ -3,6 +3,7 @@
 	import ContentCard from '../ContentCard.svelte';
 	import ScatterPlot, { type ScatterPoint } from '$lib/components/Charts/ScatterPlot.svelte';
 	import * as Select from '$lib/components/ui/select';
+	import { m } from '$lib/paraglide/messages';
 	import { extractAxisDomain } from './utils';
 	import type { ToolConfig } from '$lib/tools/prioritization';
 
@@ -56,10 +57,9 @@
 
 <ContentCard>
 	<div class="mb-10">
-		<h2 class="text-lg font-bold">Alignent and importance</h2>
+		<h2 class="text-lg font-bold">{m.report_prioritization_alignment_importance_title()}</h2>
 		<p class="text-muted-foreground text-sm">
-			See the distribution chart showing the level of consensus or disagreement for each
-			participant or proposal.
+			{m.report_prioritization_alignment_importance_description()}
 		</p>
 	</div>
 
@@ -90,8 +90,8 @@
 		/>
 	{:else}
 		<div class="flex flex-col items-center justify-center gap-2">
-			<span>Somethign went wrong gathering data.</span>
-			<span>Unable to render scatter plot.</span>
+			<span>{m.report_prioritization_scatter_error()}</span>
+			<span>{m.report_prioritization_scatter_unavailable()}</span>
 		</div>
 	{/if}
 </ContentCard>

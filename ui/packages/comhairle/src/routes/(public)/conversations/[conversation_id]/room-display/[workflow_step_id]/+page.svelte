@@ -32,6 +32,7 @@
 		type RoomTheme,
 		type SlideStyle
 	} from './board/blocks';
+	import { m } from '$lib/paraglide/messages';
 	import { themeStore } from '$lib/stores/theme.svelte';
 	import {
 		INITIAL_CONSOLE_STATE,
@@ -186,7 +187,7 @@
 	const recruiting = $derived(source.stage === 'empty' || source.stage === 'warming');
 </script>
 
-<svelte:head><title>Room display</title></svelte:head>
+<svelte:head><title>{m.room_display_page_title()}</title></svelte:head>
 
 <!-- Below `lg` the blocks would overlap in a fixed viewport, so the page scrolls instead. -->
 <div

@@ -10,6 +10,7 @@
 	import { tryCatchAsync } from '$lib/utils/errorHandling';
 	import { HttpStatus } from '$lib/utils/constants';
 	import { key } from '$lib/utils/invalidationKey';
+	import { m } from '$lib/paraglide/messages';
 
 	let { data } = $props();
 
@@ -30,8 +31,8 @@
 			if (result.err !== null) {
 				error =
 					result.err.status === HttpStatus.TooManyRequests
-						? 'Too many attempts, please wait a moment and try again'
-						: 'That password is not right';
+						? m.conversation_landing_too_many_attempts()
+						: m.preview_unlock_wrong_password();
 				return;
 			}
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- backTo is checked to be a same-site path in the load
@@ -41,7 +42,7 @@
 </script>
 
 <svelte:head>
-	<title>Preview - Comhairle</title>
+	<title>{m.conversation_preview_badge()} - Comhairle</title>
 </svelte:head>
 
 <AuthLayout>
@@ -56,14 +57,14 @@
 			<h1
 				class="text-foreground text-center text-3xl leading-9 font-bold lg:text-5xl lg:leading-[52px]"
 			>
-				Preview this conversation
+				{m.preview_unlock_title()}
 			</h1>
 			<p class="text-muted-foreground text-center text-lg leading-6 lg:text-xl lg:leading-7">
-				It hasn't launched yet. Enter the password you were given to look around.
+				{m.preview_unlock_description()}
 			</p>
 		</div>
 		<div class="flex flex-col gap-2">
-			<Label for="preview-password">Password</Label>
+			<Label for="preview-password">{m.password()}</Label>
 			<Input
 				id="preview-password"
 				type="password"
@@ -82,7 +83,7 @@
 			disabled={!password}
 			class="h-12 w-full px-7"
 		>
-			Open preview
+			{m.preview_unlock_open()}
 		</LoadingButton>
 	</form>
 </AuthLayout>

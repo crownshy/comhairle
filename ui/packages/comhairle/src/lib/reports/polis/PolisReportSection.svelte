@@ -1,5 +1,6 @@
 <script lang="ts">
 	import MetricOverviewCard from '$lib/reports/MetricOverviewCard.svelte';
+	import { m } from '$lib/paraglide/messages';
 	import AreaOfConsensus from './AreaOfConsensus.svelte';
 	import ConsensusContinuum from './ConsensusContinuum.svelte';
 	import OpinionGroups from './OpinionGroups.svelte';
@@ -22,31 +23,31 @@
 	{@const votesPerVoter = stats.participants > 0 ? stats.votes / stats.participants : 0}
 	<div class="flex flex-wrap gap-4">
 		<MetricOverviewCard
-			superText="Participants"
+			superText={m.report_participants()}
 			metric={stats.participants}
-			subText="unique voters"
+			subText={m.report_metric_unique_voters()}
 		/>
 		<MetricOverviewCard
-			superText="Statements"
+			superText={m.report_metric_statements()}
 			metric={stats.statements}
-			subText="approved by moderators"
+			subText={m.report_metric_approved_by_moderators()}
 		/>
 		<MetricOverviewCard
-			superText="Vote cast"
+			superText={m.report_metric_votes_cast()}
 			metric={stats.votes}
-			subText="{votesPerVoter.toFixed(1)} avg per voter"
+			subText={m.report_metric_average_per_voter({ average: votesPerVoter.toFixed(1) })}
 		/>
 	</div>
 {:else if data.componentType === 'polis-area-consensus'}
 	<AreaOfConsensus
-		title="Area of consensus"
+		title={m.report_polis_area_of_consensus()}
 		comments={data.statements}
 		groups={data.groups}
 		summary={data.summary}
 	/>
 {:else if data.componentType === 'polis-area-disagreement'}
 	<AreaOfConsensus
-		title="Area of disagreement"
+		title={m.report_polis_area_of_disagreement()}
 		comments={data.statements}
 		groups={data.groups}
 		summary={data.summary}

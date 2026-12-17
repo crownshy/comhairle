@@ -2,9 +2,10 @@
 	import { page } from '$app/state';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import { m } from '$lib/paraglide/messages';
 
 	let status = $derived(page.status);
-	let message = $derived(page.error?.message ?? 'Something went wrong');
+	let message = $derived(page.error?.message ?? m.something_went_wrong());
 </script>
 
 <div class="relative flex min-h-[60vh] flex-col items-center justify-center overflow-hidden py-24">
@@ -25,15 +26,14 @@
 		<div class="flex flex-col gap-2">
 			<h1 class="text-foreground text-3xl font-semibold">
 				{#if status === 404}
-					Page not found
+					{m.error_page_not_found_title()}
 				{:else}
-					Something went wrong
+					{m.something_went_wrong()}
 				{/if}
 			</h1>
 			<p class="text-muted-foreground text-lg font-semibold">
 				{#if status === 404}
-					Oops! The page you are looking for does not exist. It might have been moved or
-					deleted.
+					{m.error_page_not_found_body()}
 				{:else}
 					{message}
 				{/if}
@@ -42,7 +42,7 @@
 
 		<Button href="/" variant="primaryDark" size="lg" class="h-auto gap-2 px-6 py-4 text-lg">
 			<ArrowLeft class="size-5" />
-			Back to homepage
+			{m.error_page_back_to_homepage()}
 		</Button>
 	</div>
 </div>

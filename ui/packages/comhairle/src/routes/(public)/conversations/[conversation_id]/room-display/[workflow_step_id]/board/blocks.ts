@@ -3,6 +3,8 @@
  * written back to the URL. See CONTEXT.md, "Block / Layout / Board".
  */
 
+import { m } from '$lib/paraglide/messages';
+
 export const ROOM_BLOCKS = [
 	{ id: 'question', label: 'Question' },
 	{ id: 'counts', label: 'Counts' },
@@ -33,6 +35,18 @@ export const DECK_SLIDES = [
 ] as const satisfies readonly { key: string; title: string; block: RoomBlock }[];
 
 export type DeckSlideKey = (typeof DECK_SLIDES)[number]['key'];
+
+/** The slide title shown on the wall. `title` stays English for the host's board settings. */
+export function deckSlideTitle(key: DeckSlideKey): string {
+	const titles: Record<DeckSlideKey, () => string> = {
+		join: m.room_display_slide_join,
+		room: m.room_display_slide_room,
+		agree: m.room_display_slide_agree,
+		split: m.room_display_slide_split,
+		latest: m.room_display_slide_latest
+	};
+	return titles[key]();
+}
 
 const LAYOUTS: readonly RoomLayout[] = ['split', 'console', 'deck'];
 

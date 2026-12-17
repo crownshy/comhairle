@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { RankedProposal } from '@crownshy/api-client/api';
 	import type { ToolConfig } from '$lib/tools/prioritization';
+	import { m } from '$lib/paraglide/messages';
 	import PrioritizationRankingTable from './PrioritizationRankingTable.svelte';
 
 	type Props = {
@@ -45,7 +46,7 @@
 			alignment: proposal.alignmentRating
 		}))}
 		domain={progressDomain}
-		scoreHeading="Alignment Score"
+		scoreHeading={m.report_prioritization_alignment_score()}
 	/>
 {:else}
 	<p>No alignment question selected. Please select in Setup page</p>

@@ -17,6 +17,7 @@
 	import { key } from '$lib/utils/invalidationKey';
 	import type { Snippet } from 'svelte';
 	import { tryCatchAsync } from '$lib/utils/errorHandling';
+	import { m } from '$lib/paraglide/messages';
 
 	type UpgradeError = { response?: { data?: { err?: string; message?: string } } };
 
@@ -72,14 +73,14 @@
 				message:
 					upgrade.err.response?.data?.err ||
 					upgrade.err.response?.data?.message ||
-					'Failed to upgrade account. Please try again.',
+					m.upgrade_account_failed(),
 				priority: 'ERROR'
 			});
 			return;
 		}
 
 		notifications.send({
-			message: 'Account upgraded successfully! You can now receive email notifications.',
+			message: m.upgrade_account_success(),
 			priority: 'SUCCESS'
 		});
 
@@ -95,7 +96,9 @@
 			{#if trigger}
 				{@render trigger({ props })}
 			{:else}
-				<Button {...props} class="w-full" variant="secondary">Upgrade Account</Button>
+				<Button {...props} class="w-full" variant="secondary"
+					>{m.upgrade_account_button()}</Button
+				>
 			{/if}
 		{/snippet}
 	</Dialog.Trigger>
@@ -103,11 +106,10 @@
 		<Dialog.Header>
 			<Dialog.Title class="flex items-center gap-2">
 				<UserCheck class="h-5 w-5" />
-				Upgrade Your Account
+				{m.upgrade_account_title()}
 			</Dialog.Title>
 			<Dialog.Description>
-				Transform your anonymous account into a full account to receive email notifications
-				and keep track of your conversations. Your current participation will be preserved.
+				{m.upgrade_account_description()}
 			</Dialog.Description>
 		</Dialog.Header>
 
@@ -117,12 +119,12 @@
 					{#snippet children({ props })}
 						<Form.Label class="flex items-center gap-2">
 							<UserCheck class="h-4 w-4" />
-							Username
+							{m.username()}
 						</Form.Label>
 						<Input
 							{...props}
 							bind:value={$formData.username}
-							placeholder="Choose a username"
+							placeholder={m.upgrade_account_username_placeholder()}
 							disabled={saving}
 						/>
 						<Form.FieldErrors />
@@ -135,13 +137,13 @@
 					{#snippet children({ props })}
 						<Form.Label class="flex items-center gap-2">
 							<Mail class="h-4 w-4" />
-							Email Address
+							{m.email_placeholder()}
 						</Form.Label>
 						<Input
 							{...props}
 							type="email"
 							bind:value={$formData.email}
-							placeholder="Enter your email address"
+							placeholder={m.upgrade_account_email_placeholder()}
 							disabled={saving}
 						/>
 						<Form.FieldErrors />
@@ -154,12 +156,12 @@
 					{#snippet children({ props })}
 						<Form.Label class="flex items-center gap-2">
 							<Lock class="h-4 w-4" />
-							Password
+							{m.password()}
 						</Form.Label>
 						<PasswordInput
 							{...props}
 							bind:value={$formData.password}
-							placeholder="Create a secure password"
+							placeholder={m.upgrade_account_password_placeholder()}
 							disabled={saving}
 						/>
 						<Form.FieldErrors />
@@ -172,12 +174,12 @@
 					{#snippet children({ props })}
 						<Form.Label class="flex items-center gap-2">
 							<Lock class="h-4 w-4" />
-							Confirm Password
+							{m.confirm_password()}
 						</Form.Label>
 						<PasswordInput
 							{...props}
 							bind:value={$formData.confirmPassword}
-							placeholder="Confirm your password"
+							placeholder={m.upgrade_account_confirm_password_placeholder()}
 							disabled={saving}
 						/>
 						<Form.FieldErrors />
@@ -187,14 +189,14 @@
 
 			<Dialog.Footer class="flex justify-between gap-2 pt-4">
 				<Button variant="outline" onclick={() => (open = false)} disabled={saving}
-					>Cancel</Button
+					>{m.cancel()}</Button
 				>
 				<Button type="submit" disabled={saving} class="flex items-center gap-2">
 					{#if saving}
-						Upgrading...
+						{m.upgrade_account_upgrading()}
 					{:else}
 						<UserCheck class="h-4 w-4" />
-						Upgrade Account
+						{m.upgrade_account_button()}
 					{/if}
 				</Button>
 			</Dialog.Footer>

@@ -3,6 +3,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import * as ScrollArea from '$lib/components/ui/scroll-area';
 	import type { ExtractedClaim } from './types';
+	import { m } from '$lib/paraglide/messages';
 
 	interface Props {
 		claims?: ExtractedClaim[];
@@ -73,7 +74,7 @@
 				<div
 					class="text-chat-primary line-clamp-1 flex-shrink-0 justify-center self-stretch text-lg leading-7 font-semibold"
 				>
-					Extracted claims
+					{m.elicitation_bot_extracted_claims()}
 				</div>
 				{#each claims as claim, index (claim.id)}
 					<div class="flex flex-col items-start justify-start gap-2.5 self-stretch">
@@ -84,7 +85,7 @@
 								<div
 									class="text-chat-primary justify-start text-sm leading-5 font-medium"
 								>
-									Opinion {index + 1}
+									{m.elicitation_bot_opinion_number({ number: index + 1 })}
 								</div>
 
 								<div
@@ -128,7 +129,7 @@
 										>
 											<span
 												class="text-chat-primary justify-center text-xs leading-4 font-medium"
-												>Streaming...</span
+												>{m.elicitation_bot_streaming()}</span
 											>
 										</div>
 									{:else if isEditing(claim.id) || claim.status === 'editing'}
@@ -138,7 +139,7 @@
 										>
 											<span
 												class="text-chat-text justify-center text-xs leading-4 font-medium"
-												>Save</span
+												>{m.elicitation_bot_save()}</span
 											>
 										</button>
 									{:else if claim.status === 'approved'}
@@ -147,7 +148,7 @@
 										>
 											<span
 												class="justify-center text-xs leading-4 font-medium text-white"
-												>Approved</span
+												>{m.elicitation_bot_approved()}</span
 											>
 										</div>
 										<button
@@ -156,7 +157,7 @@
 										>
 											<span
 												class="text-chat-text justify-center text-xs leading-4 font-medium"
-												>Edit</span
+												>{m.edit()}</span
 											>
 										</button>
 										<button
@@ -165,7 +166,7 @@
 										>
 											<span
 												class="justify-center text-xs leading-4 font-medium text-red-500"
-												>Remove</span
+												>{m.elicitation_bot_remove()}</span
 											>
 										</button>
 									{:else}
@@ -175,7 +176,7 @@
 										>
 											<span
 												class="justify-center text-xs leading-4 font-medium text-white"
-												>Approve</span
+												>{m.elicitation_bot_approve()}</span
 											>
 										</button>
 										<button
@@ -184,7 +185,7 @@
 										>
 											<span
 												class="text-chat-text justify-center text-xs leading-4 font-medium"
-												>Edit</span
+												>{m.edit()}</span
 											>
 										</button>
 										<button
@@ -193,7 +194,7 @@
 										>
 											<span
 												class="justify-center text-xs leading-4 font-medium text-red-500"
-												>Remove</span
+												>{m.elicitation_bot_remove()}</span
 											>
 										</button>
 									{/if}

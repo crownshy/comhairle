@@ -7,6 +7,7 @@
 	import PrioritizationProposalResults from './PrioritizationProposalResults.svelte';
 	import { resolveToolConfig } from '$lib/tools/prioritization/prioritizationApi';
 	import { localizeTranslatableJson } from '$lib/components/Translation/translationUtils';
+	import { m } from '$lib/paraglide/messages';
 
 	type Props = {
 		insights: PrioritizationInsightsResponse | null;
@@ -19,16 +20,10 @@
 
 	const numDistinctParticipants = $derived.by(() => {
 		if (!insights) return 0;
-
-		const voterIds = new Set();
-
-		for (const proposal of insights.rankedProposals) {
-			for (const response of proposal.responses) {
-				voterIds.add(response.userId);
-			}
-		}
-
-		return voterIds.size;
+		const voterIds = insights.rankedProposals.flatMap((proposal) =>
+			proposal.responses.map((response) => response.userId)
+		);
+		return new Set(voterIds).size;
 	});
 </script>
 
@@ -41,16 +36,18 @@
 	<div class="flex w-full flex-col gap-10">
 		<div class="flex gap-4">
 			<MetricOverviewCard
-				superText="Participants"
+				superText={m.report_participants()}
 				metric={numDistinctParticipants}
-				subText="unique voters"
+				subText={m.report_metric_unique_voters()}
 			/>
 		</div>
 
 		<ContentCard>
 			<div class="mb-10">
-				<h2 class="text-lg font-bold">Proposal Ranking</h2>
-				<p class="text-muted-foreground text-sm">See how all proposals rank.</p>
+				<h2 class="text-lg font-bold">{m.report_prioritization_ranking_title()}</h2>
+				<p class="text-muted-foreground text-sm">
+					{m.report_prioritization_ranking_description()}
+				</p>
 			</div>
 
 			<PrioritizationRankedProposalTable proposals={insights.rankedProposals} {toolConfig} />

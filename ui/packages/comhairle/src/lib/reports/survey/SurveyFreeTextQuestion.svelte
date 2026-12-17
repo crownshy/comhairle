@@ -9,6 +9,7 @@
 	import Responses from './Responses.svelte';
 	import ThemeExplorer from '$lib/components/report/ThemeExplorer.svelte';
 	import * as Tabs from '$lib/components/ui/tabs';
+	import { m } from '$lib/paraglide/messages';
 	import type { ThemeCollectionDto } from '@crownshy/api-client/api';
 	import { apiClient } from '@crownshy/api-client/client';
 	import { tryCatchAsync, apiErrorStatus } from '$lib/utils/errorHandling';
@@ -65,8 +66,8 @@
 
 <Tabs.Root value={activeTab} onValueChange={onTabChange}>
 	<Tabs.List class="w-fit">
-		<Tabs.Trigger value="responses">Responses</Tabs.Trigger>
-		<Tabs.Trigger value="themes">Themes</Tabs.Trigger>
+		<Tabs.Trigger value="responses">{m.report_survey_tab_responses()}</Tabs.Trigger>
+		<Tabs.Trigger value="themes">{m.report_survey_tab_themes()}</Tabs.Trigger>
 	</Tabs.List>
 	{#if activeTab === 'responses'}
 		<Tabs.Content value="responses">
