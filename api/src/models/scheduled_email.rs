@@ -9,7 +9,7 @@ use sea_query_binder::SqlxBinder;
 use serde::{Deserialize, Serialize};
 use sqlx::encode::IsNull;
 use sqlx::prelude::{FromRow, Type};
-use sqlx::{Decode, Encode, PgPool, Postgres, query_as_with};
+use sqlx::{Decode, Encode, PgConnection, PgPool, Postgres, query_as_with};
 use sqlx_postgres::{PgArgumentBuffer, PgTypeInfo, PgValueRef};
 use tracing::instrument;
 use uuid::Uuid;
@@ -247,6 +247,35 @@ pub async fn update(
 }
 
 #[instrument(err(Debug), skip(db))]
+pub async fn reschedule_for_event(
+    db: &mut PgConnection,
+    event_id: Uuid,
+    old_start_time: DateTime<Utc>,
+    new_start_time: DateTime<Utc>,
+) -> Result<Vec<ScheduledEmail>, ComhairleError> {
+    let (sql, values) = Query::update()
+        .table(ScheduledEmailIden::Table)
+        .value(
+            ScheduledEmailIden::SendAt,
+            Expr::cust_with_values(
+                "send_at + ($1::timestamptz - $2::timestamptz)",
+                [new_start_time, old_start_time],
+            ),
+        )
+        .and_where(Expr::cust_with_values(
+            "email_config @> $1",
+            [serde_json::json!({ "template": { "event_id": event_id, "type": "event_reminder" } })],
+        ))
+        .and_where(Expr::col(ScheduledEmailIden::Status).eq(EmailStatus::Pending.to_string()))
+        .returning(Query::returning().columns(DEFAULT_COLUMNS))
+        .build_sqlx(PostgresQueryBuilder);
+
+    let emails = query_as_with(&sql, values).fetch_all(&mut *db).await?;
+
+    Ok(emails)
+}
+
+#[instrument(err(Debug), skip(db))]
 pub async fn get_by_id(db: &PgPool, id: Uuid) -> Result<ScheduledEmail, ComhairleError> {
     let (sql, values) = Query::select()
         .from(ScheduledEmailIden::Table)
@@ -366,9 +395,70 @@ pub async fn delete(db: &PgPool, id: Uuid) -> Result<ScheduledEmail, ComhairleEr
     Ok(email)
 }
 
+/// `event_id` lives inside the JSONB template, so there is no cascade from `event`.
+#[instrument(err(Debug), skip(db))]
+pub async fn delete_for_event(db: &mut PgConnection, event_id: Uuid) -> Result<(), ComhairleError> {
+    delete_matching(
+        db,
+        serde_json::json!({ "template": { "event_id": event_id }}),
+    )
+    .await
+}
+
+/// `recipient_id` lives inside the JSONB template, so there is no cascade from `event_attendance`.
+#[instrument(err(Debug), skip(db))]
+pub async fn delete_for_event_attendee(
+    db: &mut PgConnection,
+    event_id: Uuid,
+    user_id: Uuid,
+) -> Result<(), ComhairleError> {
+    delete_matching(
+        db,
+        serde_json::json!({ "template": { "event_id": event_id, "recipient_id": user_id }}),
+    )
+    .await
+}
+
+#[instrument(err(Debug), skip(db))]
+pub async fn delete_matching(
+    db: &mut PgConnection,
+    template: serde_json::Value,
+) -> Result<(), ComhairleError> {
+    let (sql, values) = Query::delete()
+        .from_table(ScheduledEmailIden::Table)
+        .and_where(Expr::cust_with_values("email_config @> $1", [template]))
+        .build_sqlx(PostgresQueryBuilder);
+
+    sqlx::query_with(&sql, values).execute(db).await?;
+
+    Ok(())
+}
+
+#[cfg(test)]
+pub(crate) fn test_event_reminder(
+    user_email: &str,
+    event_id: Uuid,
+    recipient_id: Uuid,
+) -> CreateScheduledEmail {
+    CreateScheduledEmail {
+        user_email: user_email.to_string(),
+        send_at: Utc::now() + chrono::Duration::days(1),
+        email_config: ScheduledEmailConfig {
+            template: EmailTemplate::EventReminder {
+                event_id,
+                recipient_id,
+                owner_id: Uuid::new_v4(),
+                locale: "en".to_string(),
+            },
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::error::Error;
+
+    use chrono::TimeZone;
 
     use super::*;
 
@@ -645,6 +735,214 @@ mod tests {
             }
             _ => panic!("Expected ResourceNotFound error"),
         }
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_delete_all_scheduled_emails_for_event(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let event_id = Uuid::new_v4();
+        let user_1 = Uuid::new_v4();
+        let user_2 = Uuid::new_v4();
+
+        let user_1_reminder = create(
+            &pool,
+            test_event_reminder("user-1@test.com", event_id, user_1),
+        )
+        .await?;
+        let user_2_reminder = create(
+            &pool,
+            test_event_reminder("user-2@test.com", event_id, user_2),
+        )
+        .await?;
+        let other_event_reminder = create(
+            &pool,
+            test_event_reminder("user-1@test.com", Uuid::new_v4(), user_1),
+        )
+        .await?;
+
+        let mut conn = pool.acquire().await?;
+        delete_for_event(&mut conn, event_id).await?;
+
+        assert!(
+            get_by_id(&pool, user_1_reminder.id).await.is_err(),
+            "first recipient's reminder not deleted"
+        );
+        assert!(
+            get_by_id(&pool, user_2_reminder.id).await.is_err(),
+            "second recipient's reminder not deleted"
+        );
+        assert!(
+            get_by_id(&pool, other_event_reminder.id).await.is_ok(),
+            "other event's reminder was deleted"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_delete_only_attendee_scheduled_emails_for_event(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let event_id = Uuid::new_v4();
+        let attendee = Uuid::new_v4();
+        let other_attendee = Uuid::new_v4();
+
+        let attendee_reminder = create(
+            &pool,
+            test_event_reminder("attendee@test.com", event_id, attendee),
+        )
+        .await?;
+        let other_attendee_reminder = create(
+            &pool,
+            test_event_reminder("other@test.com", event_id, other_attendee),
+        )
+        .await?;
+        let attendee_other_event_reminder = create(
+            &pool,
+            test_event_reminder("attendee@test.com", Uuid::new_v4(), attendee),
+        )
+        .await?;
+
+        let mut conn = pool.acquire().await?;
+        delete_for_event_attendee(&mut conn, event_id, attendee).await?;
+
+        assert!(
+            get_by_id(&pool, attendee_reminder.id).await.is_err(),
+            "attendee's reminder not deleted"
+        );
+        assert!(
+            get_by_id(&pool, other_attendee_reminder.id).await.is_ok(),
+            "other attendee's reminder was deleted"
+        );
+        assert!(
+            get_by_id(&pool, attendee_other_event_reminder.id)
+                .await
+                .is_ok(),
+            "attendee's reminder for another event was deleted"
+        );
+
+        Ok(())
+    }
+
+    fn reminder_at(event_id: Uuid, send_at: DateTime<Utc>) -> CreateScheduledEmail {
+        CreateScheduledEmail {
+            send_at,
+            ..test_event_reminder("user@test.com", event_id, Uuid::new_v4())
+        }
+    }
+
+    fn old_and_new_start(days_moved: i64) -> (DateTime<Utc>, DateTime<Utc>) {
+        let old_start = Utc.with_ymd_and_hms(2030, 1, 10, 18, 0, 0).unwrap();
+        (old_start, old_start + chrono::Duration::days(days_moved))
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_shift_pending_reminders_when_event_moves_later(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let event_id = Uuid::new_v4();
+        let (old_start, new_start) = old_and_new_start(7);
+        let offsets = [
+            chrono::Duration::hours(24),
+            chrono::Duration::hours(2),
+            chrono::Duration::hours(30) + chrono::Duration::minutes(17),
+        ];
+
+        let mut reminder_ids = Vec::new();
+        for offset in offsets {
+            let reminder = create(&pool, reminder_at(event_id, old_start - offset)).await?;
+            reminder_ids.push(reminder.id);
+        }
+
+        let mut conn = pool.acquire().await?;
+        let rescheduled = reschedule_for_event(&mut conn, event_id, old_start, new_start).await?;
+
+        assert_eq!(
+            rescheduled.len(),
+            3,
+            "incorrect number of rescheduled emails"
+        );
+        for (id, offset) in reminder_ids.iter().zip(offsets) {
+            assert_eq!(
+                get_by_id(&pool, *id).await?.send_at,
+                new_start - offset,
+                "reminder did not keep its offset from the new start time"
+            );
+        }
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_shift_pending_reminders_when_event_moves_earlier(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let event_id = Uuid::new_v4();
+        let (old_start, new_start) = old_and_new_start(-3);
+        let reminder = create(
+            &pool,
+            reminder_at(event_id, old_start - chrono::Duration::hours(24)),
+        )
+        .await?;
+
+        let mut conn = pool.acquire().await?;
+        reschedule_for_event(&mut conn, event_id, old_start, new_start).await?;
+
+        assert_eq!(
+            get_by_id(&pool, reminder.id).await?.send_at,
+            new_start - chrono::Duration::hours(24),
+            "reminder not moved earlier with event"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_not_reschedule_sent_reminders(pool: PgPool) -> Result<(), Box<dyn Error>> {
+        let event_id = Uuid::new_v4();
+        let (old_start, new_start) = old_and_new_start(7);
+        let sent_reminder = create(
+            &pool,
+            reminder_at(event_id, old_start - chrono::Duration::hours(24)),
+        )
+        .await?;
+        sent_reminder.sent(&pool).await?;
+
+        let mut conn = pool.acquire().await?;
+        let rescheduled = reschedule_for_event(&mut conn, event_id, old_start, new_start).await?;
+
+        assert!(rescheduled.is_empty(), "sent reminder was rescheduled");
+        assert_eq!(
+            get_by_id(&pool, sent_reminder.id).await?.send_at,
+            sent_reminder.send_at,
+            "sent reminder's send_at changed"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_not_reschedule_other_event_reminders(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (old_start, new_start) = old_and_new_start(7);
+        let other_event_reminder = create(
+            &pool,
+            reminder_at(Uuid::new_v4(), old_start - chrono::Duration::hours(24)),
+        )
+        .await?;
+
+        let mut conn = pool.acquire().await?;
+        reschedule_for_event(&mut conn, Uuid::new_v4(), old_start, new_start).await?;
+
+        assert_eq!(
+            get_by_id(&pool, other_event_reminder.id).await?.send_at,
+            other_event_reminder.send_at,
+            "other event's reminder was rescheduled"
+        );
 
         Ok(())
     }

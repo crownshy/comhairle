@@ -608,6 +608,14 @@ pub async fn update(
         return Err(ComhairleError::NoValidUpdates);
     }
 
+    let mut transaction = db.begin().await?;
+
+    let (old_start_time,): (DateTime<Utc>,) =
+        sqlx::query_as("SELECT start_time FROM event WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_one(&mut *transaction)
+            .await?;
+
     let (sql, values) = Query::update()
         .table(EventIden::Table)
         .values(values)
@@ -616,8 +624,20 @@ pub async fn update(
         .build_sqlx(PostgresQueryBuilder);
 
     let event = sqlx::query_as_with::<_, Event, _>(&sql, values)
-        .fetch_one(db)
+        .fetch_one(&mut *transaction)
         .await?;
+
+    if event.start_time != old_start_time {
+        scheduled_email::reschedule_for_event(
+            &mut transaction,
+            event.id,
+            old_start_time,
+            event.start_time,
+        )
+        .await?;
+    }
+
+    transaction.commit().await?;
 
     Ok(event)
 }
@@ -912,6 +932,8 @@ pub async fn get_localized_by_id(
 
 #[instrument(err(Debug), skip(db))]
 pub async fn delete(db: &PgPool, id: &Uuid) -> Result<Event, ComhairleError> {
+    let mut transaction = db.begin().await?;
+
     let (sql, values) = Query::delete()
         .from_table(EventIden::Table)
         .and_where(Expr::col(EventIden::Id).eq(id.to_owned()))
@@ -919,8 +941,13 @@ pub async fn delete(db: &PgPool, id: &Uuid) -> Result<Event, ComhairleError> {
         .build_sqlx(PostgresQueryBuilder);
 
     let event = sqlx::query_as_with::<_, Event, _>(&sql, values)
-        .fetch_one(db)
+        .fetch_one(&mut *transaction)
         .await?;
+
+    // Delete scheduled emails for this event
+    scheduled_email::delete_for_event(&mut transaction, event.id).await?;
+
+    transaction.commit().await?;
 
     Ok(event)
 }
@@ -944,7 +971,7 @@ fn add_current_attendance(mut query: sea_query::SelectStatement) -> sea_query::S
 mod tests {
     use std::error::Error;
 
-    use chrono::Duration;
+    use chrono::{Duration, TimeZone};
     use fake::{Fake, Faker};
 
     use super::*;
@@ -952,7 +979,10 @@ mod tests {
     use crate::models::model_test_helpers::{
         get_random_conversation_id, get_random_user_id, setup_default_app_and_session,
     };
+    use crate::models::scheduled_email::{ScheduledEmailFilterOptions, ScheduledEmailOrderOptions};
     use crate::models::users;
+    use crate::routes::auth::SignupRequest;
+    use crate::test_helpers::TEST_PASSWORD;
 
     async fn create_named_event(
         pool: &PgPool,
@@ -978,6 +1008,70 @@ mod tests {
             .execute(pool)
             .await?;
         Ok(())
+    }
+
+    async fn create_event_with_reminders(
+        pool: &PgPool,
+        start_time: DateTime<Utc>,
+    ) -> Result<(Event, String), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(pool).await?;
+        let conversation_id = get_random_conversation_id(&app, &mut session).await?;
+        let event = create(
+            pool,
+            &conversation_id,
+            &CreateEvent {
+                name: "test_event".to_string(),
+                start_time,
+                end_time: start_time + Duration::hours(1),
+                signup_mode: SignupMode::Open,
+                ..Default::default()
+            },
+        )
+        .await?;
+
+        let email = "attendee@test.com".to_string();
+        let user = users::create_user(
+            &SignupRequest {
+                email: email.clone(),
+                username: "attendee".to_string(),
+                password: TEST_PASSWORD.to_string(),
+                avatar_url: None,
+            },
+            pool,
+        )
+        .await?;
+
+        get_localized_by_id(pool, &event.id, "en")
+            .await?
+            .schedule_event_reminders(pool, &user, Uuid::new_v4(), "en")
+            .await?;
+
+        Ok((event, email))
+    }
+
+    async fn reminder_send_times(
+        pool: &PgPool,
+        email: &str,
+    ) -> Result<Vec<DateTime<Utc>>, Box<dyn Error>> {
+        let reminders = scheduled_email::list(
+            pool,
+            PageOptions {
+                offset: None,
+                limit: None,
+            },
+            ScheduledEmailFilterOptions {
+                user_email: Some(email.to_string()),
+            },
+            ScheduledEmailOrderOptions {
+                send_at: Some(Order::Asc),
+                ..Default::default()
+            },
+        )
+        .await?;
+
+        let send_times: Vec<DateTime<Utc>> = reminders.records.iter().map(|r| r.send_at).collect();
+
+        Ok(send_times)
     }
 
     #[test]
@@ -1198,6 +1292,78 @@ mod tests {
             event.location.unwrap().venue_name,
             "A change of venue".to_string(),
             "incorrect venue after update"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_move_reminders_when_start_time_updated(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let old_start = Utc.with_ymd_and_hms(2030, 1, 10, 18, 0, 0).unwrap();
+        let new_start = Utc.with_ymd_and_hms(2030, 1, 17, 9, 30, 0).unwrap();
+        let (event, email) = create_event_with_reminders(&pool, old_start).await?;
+
+        update(
+            &pool,
+            &event.id,
+            &PartialEvent {
+                start_time: Some(new_start),
+                end_time: Some(new_start + Duration::hours(1)),
+                ..Default::default()
+            },
+        )
+        .await?;
+
+        assert_eq!(
+            reminder_send_times(&pool, &email).await?,
+            vec![
+                new_start - Duration::hours(24),
+                new_start - Duration::hours(2)
+            ],
+            "reminders not moved to 24h and 2h before new start time"
+        );
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_not_move_reminders_when_start_time_unchanged(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let start = Utc.with_ymd_and_hms(2030, 1, 10, 18, 0, 0).unwrap();
+        let (event, email) = create_event_with_reminders(&pool, start).await?;
+        let expected = vec![start - Duration::hours(24), start - Duration::hours(2)];
+
+        update(
+            &pool,
+            &event.id,
+            &PartialEvent {
+                capacity: Some(20),
+                ..Default::default()
+            },
+        )
+        .await?;
+        assert_eq!(
+            reminder_send_times(&pool, &email).await?,
+            expected,
+            "reminders moved by an update without start_time"
+        );
+
+        update(
+            &pool,
+            &event.id,
+            &PartialEvent {
+                start_time: Some(start),
+                ..Default::default()
+            },
+        )
+        .await?;
+        assert_eq!(
+            reminder_send_times(&pool, &email).await?,
+            expected,
+            "reminders moved by an update to the same start_time"
         );
 
         Ok(())
@@ -1762,6 +1928,43 @@ mod tests {
             }
             _ => panic!("Expected ResourceNotFound error"),
         }
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_delete_scheduled_emails_with_event(pool: PgPool) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let conversation_id = get_random_conversation_id(&app, &mut session).await?;
+        let event_id = create_named_event(&pool, conversation_id, "deleted_event").await?;
+        let other_event_id = create_named_event(&pool, conversation_id, "kept_event").await?;
+        let recipient_id = Uuid::new_v4();
+
+        let reminder = scheduled_email::create(
+            &pool,
+            scheduled_email::test_event_reminder("user@test.com", event_id, recipient_id),
+        )
+        .await?;
+        let other_event_reminder = scheduled_email::create(
+            &pool,
+            scheduled_email::test_event_reminder("user@test.com", other_event_id, recipient_id),
+        )
+        .await?;
+
+        delete(&pool, &event_id).await?;
+
+        assert!(
+            scheduled_email::get_by_id(&pool, reminder.id)
+                .await
+                .is_err(),
+            "deleted event's reminder still exists"
+        );
+        assert!(
+            scheduled_email::get_by_id(&pool, other_event_reminder.id)
+                .await
+                .is_ok(),
+            "other event's reminder was deleted"
+        );
 
         Ok(())
     }

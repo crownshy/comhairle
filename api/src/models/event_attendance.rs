@@ -9,10 +9,10 @@ use tracing::instrument;
 use uuid::Uuid;
 
 use crate::error::ComhairleError;
-use crate::models::SqlxResultExt;
 use crate::models::event::EventIden;
 use crate::models::pagination::{Order, PageOptions, PaginatedResults};
 use crate::models::users::UserIden;
+use crate::models::{SqlxResultExt, scheduled_email};
 
 #[derive(Serialize, Deserialize, Debug, FromRow, Clone, JsonSchema)]
 #[enum_def(table_name = "event_attendance")]
@@ -351,6 +351,8 @@ pub async fn get_by_event_and_user(
 
 #[instrument(err(Debug), skip(db))]
 pub async fn delete(db: &PgPool, id: &Uuid) -> Result<EventAttendance, ComhairleError> {
+    let mut transaction = db.begin().await?;
+
     let (sql, values) = Query::delete()
         .from_table(EventAttendanceIden::Table)
         .and_where(Expr::col(EventAttendanceIden::Id).eq(id.to_owned()))
@@ -358,8 +360,18 @@ pub async fn delete(db: &PgPool, id: &Uuid) -> Result<EventAttendance, Comhairle
         .build_sqlx(PostgresQueryBuilder);
 
     let event_attendance = sqlx::query_as_with::<_, EventAttendance, _>(&sql, values)
-        .fetch_one(db)
+        .fetch_one(&mut *transaction)
         .await?;
+
+    // Delete scheduled_email records for this user
+    scheduled_email::delete_for_event_attendee(
+        &mut transaction,
+        event_attendance.event_id,
+        event_attendance.user_id,
+    )
+    .await?;
+
+    transaction.commit().await?;
 
     Ok(event_attendance)
 }
@@ -871,6 +883,64 @@ mod tests {
             }
             _ => panic!("Expected ResourceNotFound error"),
         }
+
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+    async fn should_delete_attendee_scheduled_emails_with_attendance(
+        pool: PgPool,
+    ) -> Result<(), Box<dyn Error>> {
+        let (app, mut session) = setup_default_app_and_session(&pool).await?;
+        let conversation_id = get_random_conversation_id(&app, &mut session).await?;
+        let user_id = get_random_user_id(&app, &mut session).await?;
+        let other_user_id = get_random_user_id(&app, &mut session).await?;
+
+        let event = event::create(
+            &pool,
+            &conversation_id,
+            &CreateEvent {
+                name: "test_event".to_string(),
+                signup_mode: SignupMode::Invite,
+                ..Default::default()
+            },
+        )
+        .await?;
+        let attendance = create(
+            &pool,
+            &CreateEventAttendance {
+                event_id: event.id,
+                user_id,
+                role: "participant".to_string(),
+            },
+        )
+        .await?;
+
+        let reminder = scheduled_email::create(
+            &pool,
+            scheduled_email::test_event_reminder("user@test.com", event.id, user_id),
+        )
+        .await?;
+        let other_attendee_reminder = scheduled_email::create(
+            &pool,
+            scheduled_email::test_event_reminder("other@test.com", event.id, other_user_id),
+        )
+        .await?;
+
+        delete(&pool, &attendance.id).await?;
+
+        assert!(
+            scheduled_email::get_by_id(&pool, reminder.id)
+                .await
+                .is_err(),
+            "attendee's reminder still exists"
+        );
+        assert!(
+            scheduled_email::get_by_id(&pool, other_attendee_reminder.id)
+                .await
+                .is_ok(),
+            "other attendee's reminder was deleted"
+        );
 
         Ok(())
     }
