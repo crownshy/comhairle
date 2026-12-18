@@ -13,7 +13,9 @@ use crate::models::workflow_step::{
     WorkflowStepTranslations, WorkflowStepWithTranslations,
 };
 use crate::schema_helpers::{example_localized_text, example_uuid};
-use crate::tools::{LocalizedToolConfig, ToolConfig, ToolConfigWithTranslations, ToolExIm};
+use crate::tools::{
+    LocalizedToolConfig, ToolConfig, ToolConfigSanitize, ToolConfigWithTranslations, ToolExIm,
+};
 
 /// Data transfer object (public API representation) for a WorkflowStep.
 ///
@@ -55,7 +57,18 @@ pub struct WorkflowStepDto {
 /// Data transfer object (public API representation) for a LocalizedWorkflowStep.
 ///
 /// This DTO is returned by workflow step related endpoints and is safe to expose
-/// to clients. It intentionally omits fields such as:
+/// to clients. It is intended for use on on public facing routes and as such
+/// the tool_config / preview_tool_config should be sanitized.
+///
+/// # Example
+/// ```
+/// LocalizedWorkflowStepDto {
+///     ...
+///     tool_config: step.tool_config.map(|tc| tc.sanitize()),
+/// }
+/// ```
+///
+/// The DTO intentionally omits fields such as:
 ///
 /// * `created_at`
 /// * `updated_at`
@@ -93,7 +106,18 @@ pub struct LocalizedWorkflowStepDto {
 /// the active user's progress status for the step for convenience on the frontend.
 ///
 /// This DTO is returned by workflow step related endpoints and is safe to expose
-/// to clients. It intentionally omits fields such as:
+/// to clients. It is intended for use on on public facing routes and as such
+/// the tool_config / preview_tool_config should be sanitized.
+///
+/// # Example
+/// ```
+/// LocalizedWorkflowStepWithProgressDto {
+///     ...
+///     tool_config: step.tool_config.map(|tc| tc.sanitize()),
+/// }
+/// ```
+///
+/// The DTO intentionally omits fields such as:
 ///
 /// * `created_at`
 /// * `updated_at`
@@ -214,8 +238,13 @@ impl LocalizedWorkflowStep {
             is_offline: self.is_offline,
             required: self.required,
             can_revisit: self.can_revisit,
-            tool_config: self.tool_config.map(|tc| tc.localize(translations_map)),
-            preview_tool_config: self.preview_tool_config.localize(translations_map),
+            tool_config: self
+                .tool_config
+                .map(|tc| tc.sanitize().localize(translations_map)),
+            preview_tool_config: self
+                .preview_tool_config
+                .sanitize()
+                .localize(translations_map),
             request_user_share_permission: self.request_user_share_permission,
             data_protocol: self.data_protocol,
         }
@@ -240,8 +269,12 @@ impl LocalizedWorkflowStepWithProgress {
             tool_config: self
                 .step
                 .tool_config
-                .map(|tc| tc.localize(translations_map)),
-            preview_tool_config: self.step.preview_tool_config.localize(translations_map),
+                .map(|tc| tc.sanitize().localize(translations_map)),
+            preview_tool_config: self
+                .step
+                .preview_tool_config
+                .sanitize()
+                .localize(translations_map),
             request_user_share_permission: self.step.request_user_share_permission,
             data_protocol: self.step.data_protocol,
             progress_status: self.status,

@@ -1493,4 +1493,263 @@ mod tests {
         );
         Ok(())
     }
+
+    mod tool_config_sanitizing {
+        use std::error::Error;
+        use std::sync::Arc;
+
+        use axum::body::Body;
+        use axum::http::StatusCode;
+        use serde_json::json;
+        use sqlx::PgPool;
+        use strum::IntoEnumIterator;
+        use uuid::Uuid;
+
+        use crate::models::model_test_helpers::get_random_conversation_id;
+        use crate::models::permissions::conversation::Role;
+        use crate::models::permissions::{self, ActorId, GrantRoleRequest, PermissionRole};
+        use crate::models::workflow_step::{self, ActivationRule, CreateWorkflowStep};
+        use crate::routes::workflows::dto::WorkflowDto;
+        use crate::test_helpers::{TEST_PASSWORD, UserSession, test_state};
+        use crate::tools::{ToolConfig, ToolConfigSanitize};
+        use crate::{ComhairleState, setup_server};
+
+        const SECRETS: [&str; 4] = [
+            "polis-admin@example.com",
+            "polis-secret-pw",
+            "heyform-admin@example.com",
+            "heyform-secret-pw",
+        ];
+        const LIST_QUERIES: [&str; 3] = ["", "?withUserProgress=true", "?withTranslations=true"];
+        const PUBLIC_LIST_QUERIES: [&str; 2] = ["", "?withUserProgress=true"];
+
+        struct Fixture {
+            state: Arc<ComhairleState>,
+            app: crate::App,
+            owner_id: Uuid,
+            conversation_id: Uuid,
+            workflow_id: Uuid,
+            step_ids: Vec<Uuid>,
+        }
+
+        fn polis_with_credentials() -> ToolConfig {
+            serde_json::from_value(json!({
+                "type": "polis",
+                "server_url": "http://polis.test",
+                "poll_id": "poll-123",
+                "admin_user": "polis-admin@example.com",
+                "admin_password": "polis-secret-pw",
+            }))
+            .expect("valid polis config")
+        }
+
+        fn heyform_with_credentials() -> ToolConfig {
+            serde_json::from_value(json!({
+                "type": "heyform",
+                "survey_id": "survey-123",
+                "survey_url": "/survey-123",
+                "admin_user": "heyform-admin@example.com",
+                "admin_password": "heyform-secret-pw",
+                "workspace_id": "workspace-123",
+                "project_id": "project-123",
+                "server_url": "http://heyform.test",
+            }))
+            .expect("valid heyform config")
+        }
+
+        async fn seed(pool: &PgPool) -> Result<Fixture, Box<dyn Error>> {
+            let state = Arc::new(test_state().db(pool.clone()).call()?);
+            let app = setup_server(state.clone()).await?;
+            let mut owner = UserSession::new_admin();
+            owner.signup(&app).await?;
+            let conversation_id = get_random_conversation_id(&app, &mut owner).await?;
+            let (_, workflow, _) = owner
+                .create_random_workflow(&app, &conversation_id.to_string())
+                .await?;
+            let workflow: WorkflowDto = serde_json::from_value(workflow)?;
+
+            let mut step_ids = vec![];
+            for (order, tool_config) in [
+                (1, polis_with_credentials()),
+                (2, heyform_with_credentials()),
+            ] {
+                let payload = CreateWorkflowStep {
+                    name: format!("credentialed step {order}"),
+                    description: "credentialed step".into(),
+                    tool_config,
+                    step_order: order,
+                    activation_rule: ActivationRule::Manual,
+                    is_offline: false,
+                    required: true,
+                    can_revisit: Some(true),
+                    request_user_share_permission: None,
+                    data_protocol: None,
+                };
+                let step =
+                    workflow_step::create(&state, &payload, workflow.id, "en", true, None).await?;
+                step_ids.push(step.id);
+            }
+
+            Ok(Fixture {
+                state,
+                app,
+                owner_id: owner.id.expect("owner id"),
+                conversation_id,
+                workflow_id: workflow.id,
+                step_ids,
+            })
+        }
+
+        async fn registered_user(f: &Fixture, name: &str) -> Result<UserSession, Box<dyn Error>> {
+            let mut session = UserSession::new(name, TEST_PASSWORD, &format!("{name}@example.com"));
+            let (status, _, _) = session.signup(&f.app).await?;
+            assert!(status.is_success(), "{name} should sign up, got {status}");
+            let url = format!(
+                "/conversation/{}/workflow/{}/register",
+                f.conversation_id, f.workflow_id
+            );
+            let (status, _, _) = session.post(&f.app, &url, Body::empty()).await?;
+            assert!(status.is_success(), "{name} should register, got {status}");
+            Ok(session)
+        }
+
+        async fn registered_user_with_role(
+            fixture: &Fixture,
+            role: Role,
+        ) -> Result<UserSession, Box<dyn Error>> {
+            let session =
+                registered_user(fixture, &format!("role_{role:?}").to_lowercase()).await?;
+            permissions::grant_role(
+                &fixture.state,
+                GrantRoleRequest {
+                    actor_id: ActorId::User(session.id.expect("caller id")),
+                    permission_triplet: role.triplet(&fixture.conversation_id)?,
+                    granted_by: &fixture.owner_id,
+                    grant_reason: "tool config sanitizing test",
+                },
+            )
+            .await?;
+            Ok(session)
+        }
+
+        async fn list_steps(
+            fixture: &Fixture,
+            session: &mut UserSession,
+            query: &str,
+        ) -> Result<serde_json::Value, Box<dyn Error>> {
+            let url = format!(
+                "/conversation/{}/workflow/{}/workflow_step{query}",
+                fixture.conversation_id, fixture.workflow_id
+            );
+            let (status, body, _) = session.get(&fixture.app, &url).await?;
+            assert_eq!(status, StatusCode::OK, "list{query}");
+            Ok(body)
+        }
+
+        async fn get_step(
+            fixture: &Fixture,
+            session: &mut UserSession,
+            step_id: Uuid,
+        ) -> Result<serde_json::Value, Box<dyn Error>> {
+            let url = format!(
+                "/conversation/{}/workflow/{}/workflow_step/{step_id}",
+                fixture.conversation_id, fixture.workflow_id
+            );
+            let (status, body, _) = session.get(&fixture.app, &url).await?;
+            assert_eq!(status, StatusCode::OK, "get {step_id}");
+            Ok(body)
+        }
+
+        fn assert_configs_returned(body: &serde_json::Value, step_ids: &[Uuid], context: &str) {
+            let text = body.to_string();
+            for id in step_ids {
+                assert!(
+                    text.contains(&id.to_string()),
+                    "{context}: step {id} missing, check would pass vacuously"
+                );
+            }
+            assert!(
+                text.contains("poll-123") || text.contains("survey-123"),
+                "{context}: no tool config in response, check would pass vacuously"
+            );
+        }
+
+        fn assert_sanitized(body: &serde_json::Value, step_ids: &[Uuid], context: &str) {
+            assert_configs_returned(body, step_ids, context);
+            let text = body.to_string();
+            for secret in SECRETS {
+                assert!(!text.contains(secret), "{context}: leaked {secret}");
+            }
+        }
+
+        fn assert_has_credentials(body: &serde_json::Value, step_ids: &[Uuid], context: &str) {
+            assert_configs_returned(body, step_ids, context);
+            let text = body.to_string();
+            for secret in SECRETS {
+                assert!(
+                    text.contains(secret),
+                    "{context}: expected {secret} for the admin setup page"
+                );
+            }
+        }
+
+        async fn assert_read_paths_sanitized(
+            fixture: &Fixture,
+            session: &mut UserSession,
+            queries: &[&str],
+            who: &str,
+        ) -> Result<(), Box<dyn Error>> {
+            for query in queries {
+                let body = list_steps(fixture, session, query).await?;
+                assert_sanitized(&body, &fixture.step_ids, &format!("{who} list{query}"));
+            }
+            for step_id in fixture.step_ids.clone() {
+                let body = get_step(fixture, session, step_id).await?;
+                assert_sanitized(&body, &[step_id], &format!("{who} get {step_id}"));
+            }
+            Ok(())
+        }
+
+        #[test]
+        fn sanitize_blanks_polis_and_heyform_credentials() {
+            for config in [polis_with_credentials(), heyform_with_credentials()] {
+                let text = serde_json::to_string(&config.sanitize()).unwrap();
+                for secret in SECRETS {
+                    assert!(!text.contains(secret), "sanitize left {secret}");
+                }
+            }
+        }
+
+        #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+        async fn participants_never_receive_tool_credentials(
+            pool: PgPool,
+        ) -> Result<(), Box<dyn Error>> {
+            let fixture = seed(&pool).await?;
+            let mut participant = registered_user(&fixture, "participant").await?;
+            assert_read_paths_sanitized(&fixture, &mut participant, &LIST_QUERIES, "participant")
+                .await
+        }
+
+        #[sqlx::test(migrator = "crate::SQLX_MIGRATOR")]
+        async fn conversation_roles_receive_credentials_only_with_translations(
+            pool: PgPool,
+        ) -> Result<(), Box<dyn Error>> {
+            let fixture = seed(&pool).await?;
+            for role in Role::iter() {
+                let mut caller = registered_user_with_role(&fixture, role).await?;
+                let who = format!("{role:?}");
+
+                let body = list_steps(&fixture, &mut caller, "?withTranslations=true").await?;
+                assert_has_credentials(
+                    &body,
+                    &fixture.step_ids,
+                    &format!("{who} list?withTranslations=true"),
+                );
+
+                assert_read_paths_sanitized(&fixture, &mut caller, &PUBLIC_LIST_QUERIES, &who)
+                    .await?;
+            }
+            Ok(())
+        }
+    }
 }
