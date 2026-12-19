@@ -3,7 +3,6 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
 	import TagBadge, { SPECIAL_CATEGORY_NAME } from './TagBadge.svelte';
 	import ConsentCheck from './ConsentCheck.svelte';
 	import {
@@ -21,7 +20,6 @@
 	import * as Sheet from '$lib/components/ui/sheet';
 	import DraggableList from '$lib/components/DraggableList.svelte';
 	import AddQuestionsDialog from './AddQuestionsDialog.svelte';
-	import PublishDialog from './PublishDialog.svelte';
 	import PhonePreview from './PhonePreview.svelte';
 	import QuestionAnswers from './QuestionAnswers.svelte';
 	import {
@@ -29,6 +27,7 @@
 		type DemographicForm,
 		type SavedQuestion
 	} from './demographicModel';
+	import Dialog from '$lib/components/Dialog.svelte';
 
 	type Props = {
 		form: DemographicForm;
@@ -58,8 +57,6 @@
 		onClose
 	}: Props = $props();
 
-	let addOpen = $state(false);
-	let publishOpen = $state(false);
 	let consents = $state<Record<string, boolean>>({});
 	let answers = $state<Record<string, Answer>>({});
 	let previewId = $state<string | null>(null);
@@ -164,17 +161,15 @@
 			return question ? [{ questionId, required: false, text: question.text }] : [];
 		});
 		form.questions.push(...added);
-		addOpen = false;
-	}
-
-	function createFromDialog() {
-		addOpen = false;
-		onCreateQuestion();
 	}
 </script>
 
 <Sheet.Root open onOpenChange={(open) => !open && onClose()}>
-	<Sheet.Content side="right" class="flex w-full flex-col gap-0 p-0 sm:max-w-none lg:w-[64rem]">
+	<Sheet.Content
+		side="right"
+		class="flex w-full flex-col gap-0 p-0 sm:max-w-none lg:w-5xl"
+		interactOutsideBehavior="ignore"
+	>
 		<div class="grid min-h-0 flex-1 gap-6 p-6 lg:grid-cols-[20rem_1fr]">
 			<div class="-mx-2 flex min-h-0 flex-col gap-5 overflow-y-auto px-2">
 				<Sheet.Header class="border-border border-b p-0 pb-4">
@@ -310,31 +305,28 @@
 							</div>
 						{/snippet}
 					</DraggableList>
-					<Button onclick={() => (addOpen = true)} icon={Plus}>Add question</Button>
+					<Button command="open-dialog:add-questions" icon={Plus}>Add question</Button>
 				</div>
 
 				{#if !isNew}
-					<AlertDialog.Root>
-						<AlertDialog.Trigger
-							class="{buttonVariants({ variant: 'destructiveOutline' })} mt-auto"
-						>
-							<Trash2 class="size-4" />Delete this form
-						</AlertDialog.Trigger>
-						<AlertDialog.Content>
-							<AlertDialog.Header>
-								<AlertDialog.Title>Delete this form?</AlertDialog.Title>
-								<AlertDialog.Description>
-									{form.name} will be archived and hidden from your forms.
-								</AlertDialog.Description>
-							</AlertDialog.Header>
-							<AlertDialog.Footer>
-								<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-								<AlertDialog.Action onclick={onDelete}>
-									Delete form
-								</AlertDialog.Action>
-							</AlertDialog.Footer>
-						</AlertDialog.Content>
-					</AlertDialog.Root>
+					<Button
+						command="open-dialog:delete-form"
+						variant="destructiveOutline"
+						class="mt-auto"
+						icon={Trash2}
+					>
+						Delete this form
+					</Button>
+
+					<Dialog
+						id="delete-form"
+						title="Delete this form?"
+						description="{form.name} will be archived and hidden from your forms."
+						actions={{
+							primary: { label: 'Delete form', onclick: onDelete },
+							secondary: { label: 'Cancel' }
+						}}
+					/>
 				{/if}
 			</div>
 
@@ -414,30 +406,25 @@
 			<Button variant="outline" disabled={!hasName || !hasChanges} onclick={onSaveDraft}>
 				Save draft
 			</Button>
-			<Button disabled={!canPublish} onclick={() => (publishOpen = true)}>Publish</Button>
+			<Button disabled={!canPublish} command="open-dialog:publish-form">Publish</Button>
 		</Sheet.Footer>
 	</Sheet.Content>
 </Sheet.Root>
 
-{#if publishOpen}
-	<PublishDialog
-		title="Publish {form.name} as {versionLabel}?"
-		description="Publishing creates a new version. Earlier published versions are kept."
-		actionLabel="Publish {versionLabel}"
-		onConfirm={() => {
-			publishOpen = false;
-			onPublish();
-		}}
-		onClose={() => (publishOpen = false)}
-	/>
-{/if}
+<Dialog
+	id="publish-form"
+	title="Publis {form.name} as {versionLabel}?"
+	actions={{
+		primary: { label: `Publish ${versionLabel}`, onclick: onPublish },
+		secondary: { label: 'Cancel' }
+	}}
+>
+	Publishing creates a new version. Earlier published versions are kept.
+</Dialog>
 
-{#if addOpen}
-	<AddQuestionsDialog
-		{questions}
-		inFormIds={form.questions.map((q) => q.questionId)}
-		onAdd={addQuestions}
-		onCreateQuestion={createFromDialog}
-		onClose={() => (addOpen = false)}
-	/>
-{/if}
+<AddQuestionsDialog
+	{questions}
+	inFormIds={form.questions.map((q) => q.questionId)}
+	onAdd={addQuestions}
+	{onCreateQuestion}
+/>

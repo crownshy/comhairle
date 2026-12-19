@@ -105,7 +105,7 @@
 						})}
 						placeholder={m.conversations_search()}
 						aria-label="Search conversations"
-						class="bg-card h-10 w-full @4xl:w-80"
+						inputClass="bg-card h-10 w-full @4xl:w-80"
 					/>
 					<LayoutToggle />
 				</div>

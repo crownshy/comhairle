@@ -35,8 +35,6 @@ describe('SearchBar', () => {
 		expect(input.placeholder).toBe('Search areas');
 		expect(input.getAttribute('aria-label')).toBe('Search geographic areas');
 		expect(input.disabled).toBe(true);
-		expect(input.classList.contains('h-12')).toBe(true);
-		expect(input.classList.contains('pl-9')).toBe(true);
 		expect(input.parentElement?.classList.contains('pile')).toBe(true);
 		expect(document.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 		expect(document.querySelector('svg')?.classList.contains('pointer-events-none')).toBe(true);

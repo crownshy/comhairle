@@ -110,11 +110,19 @@
 						return;
 					}
 					switch (cmd) {
-						case 'open-dialog':
+						case 'open-dialog': {
+							// Bits-ui hijacks the body and gives pointer-events-none which means that dialogs won't work on top of it
+							const body = document.querySelector('body');
+							if (body) {
+								body.style.pointerEvents = 'auto';
+							}
 							Dialog.showModal();
 							break;
-						case 'close-dialog':
+						}
+						case 'close-dialog': {
 							Dialog.close();
+							break;
+						}
 					}
 				}
 			}

@@ -13,6 +13,7 @@
 		id: string;
 		ref?: HTMLDialogElement | null;
 		title?: string;
+		description?: string;
 		class?: string;
 		children?: Snippet;
 		actions?: {
@@ -32,6 +33,7 @@
 		id,
 		ref = $bindable(),
 		title,
+		description,
 		class: classNames,
 		actions,
 		children,
@@ -53,7 +55,7 @@
 	closedby={onlyHardDismiss ? 'closerequest' : 'any'}
 >
 	<div
-		class={cn('grid grid-rows-[auto_1fr_auto] p-6 pt-0', classNames)}
+		class={cn('z-99 grid grid-rows-[auto_1fr_auto] p-6 pt-0', classNames)}
 		style="max-width: var(--max-width, '95dvw'); min-width: var(--min-width, none); max-height: var(--max-height, none); min-height: var(--min-height,  '40vh');"
 	>
 		<header class="bg-background sticky top-0 z-2 pt-6">
@@ -69,14 +71,19 @@
 			{/if}
 			{#if title || HeaderActions}
 				<section
-					class="border-border mb-5 flex flex-col-reverse items-center justify-between border-b-2 pt-4 pb-3 md:flex-row"
+					class="border-border mb-5 flex flex-col-reverse items-center justify-between gap-x-5 border-b-2 pt-4 pb-3 md:flex-row"
 				>
-					<span
-						class="shrink-0 grow text-xl font-medium text-pretty wrap-anywhere sm:text-2xl lg:text-3xl"
+					<div
+						class="flex shrink-0 grow flex-col gap-y-1 text-xl font-semibold text-pretty wrap-anywhere sm:text-2xl"
 					>
 						{title}
-					</span>
-					<span class="flex shrink grow-0 flex-row items-center gap-x-2 lg:mr-6">
+						{#if description}
+							<span class="text-muted-foreground text-base font-medium">
+								{description}
+							</span>
+						{/if}
+					</div>
+					<span class="flex shrink grow-0 flex-row items-center gap-x-2 lg:mr-4">
 						{#if HeaderActions}
 							{@render HeaderActions()}
 						{/if}
@@ -84,7 +91,7 @@
 				</section>
 			{/if}
 		</header>
-		<section>
+		<section class={children ? 'mb-3' : ''}>
 			{@render children?.()}
 		</section>
 		{#if PrimaryAction || actions?.primary}
@@ -93,9 +100,7 @@
 					{@render SecondaryAction()}
 				{:else if actions?.secondary}
 					<Button
-						onclick={() => {
-							actions?.secondary?.onclick?.();
-						}}
+						onclick={() => void actions?.secondary?.onclick?.()}
 						variant="outline"
 						command={`close-dialog:${id}`}
 					>
@@ -106,9 +111,7 @@
 					{@render PrimaryAction()}
 				{:else if actions?.primary}
 					<Button
-						onclick={() => {
-							actions?.primary?.onclick?.();
-						}}
+						onclick={() => void actions?.primary?.onclick?.()}
 						command={`close-dialog:${id}`}
 					>
 						{actions.primary.label}
