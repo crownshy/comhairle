@@ -13,7 +13,9 @@ use crate::models::workflow_step::{
     WorkflowStepTranslations, WorkflowStepWithTranslations,
 };
 use crate::schema_helpers::{example_localized_text, example_uuid};
-use crate::tools::{LocalizedToolConfig, ToolConfig, ToolConfigWithTranslations, ToolExIm};
+use crate::tools::{
+    LocalizedToolConfig, PublicToolConfig, ToolConfig, ToolConfigWithTranslations, ToolExIm,
+};
 
 /// Data transfer object (public API representation) for a WorkflowStep.
 ///
@@ -86,6 +88,41 @@ pub struct LocalizedWorkflowStepDto {
     pub preview_tool_config: LocalizedToolConfig,
     pub request_user_share_permission: bool,
     pub data_protocol: Option<String>,
+}
+
+/// A workflow step as anyone may see it on a live conversation, before joining.
+///
+/// Built field by field from an allow-list, so a field added to the step or its tool config
+/// stays private until someone adds it here.
+#[derive(Serialize, Deserialize, JsonSchema, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicWorkflowStepDto {
+    #[schemars(example = "example_uuid")]
+    pub id: Uuid,
+    #[schemars(example = "example_uuid")]
+    pub workflow_id: Uuid,
+    #[schemars(example = "example_localized_text")]
+    pub name: String,
+    pub step_order: i32,
+    #[schemars(example = "example_localized_text")]
+    pub description: String,
+    pub required: bool,
+    pub tool: PublicToolConfig,
+}
+
+impl From<LocalizedWorkflowStep> for PublicWorkflowStepDto {
+    fn from(step: LocalizedWorkflowStep) -> Self {
+        Self {
+            id: step.id,
+            workflow_id: step.workflow_id,
+            name: step.name,
+            step_order: step.step_order,
+            description: step.description,
+            required: step.required,
+            // Prefer the live config: once launched, the preview one names the draft poll.
+            tool: step.tool_config.unwrap_or(step.preview_tool_config).into(),
+        }
+    }
 }
 
 /// Data transfer object (public API representation) for a LocalizedWorkflowStepWithProgress.

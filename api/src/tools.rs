@@ -35,7 +35,7 @@ use demographics::{
 use elicitation_bot::{ElicitationBotReport, ElicitationBotToolConfig, ElicitationBotToolSetup};
 use heyform::{HeyFormReport, HeyFormToolConfig, HeyFormToolSetup};
 use learn::{LearnReport, LearnToolConfig, LearnToolSetup};
-use polis::{PolisReport, PolisToolConfig, PolisToolSetup};
+use polis::{PolisReport, PolisToolConfig, PolisToolSetup, PublicPolisConfig};
 use prioritization::{PrioritizationReport, PrioritizationToolConfig, PrioritizationToolSetup};
 use stories::{StoriesReport, StoriesToolConfig, StoriesToolSetup};
 
@@ -159,6 +159,38 @@ pub enum ToolConfig {
     ThinkingSpace(ThinkingSpaceToolConfig),
     DemographicQuestion(DemographicQuestionToolConfig),
     DemographicForm(DemographicFormToolConfig),
+}
+
+/// What anyone may see of a step's tool before joining. A tool that has something worth
+/// showing gets its own struct; the rest show only their `type`.
+#[derive(Serialize, Deserialize, Debug, JsonSchema, PartialEq)]
+#[serde(rename_all = "lowercase", tag = "type")]
+pub enum PublicToolConfig {
+    Polis(PublicPolisConfig),
+    Learn,
+    HeyForm,
+    Stories,
+    ElicitationBot,
+    Prioritization,
+    ThinkingSpace,
+    DemographicQuestion,
+    DemographicForm,
+}
+
+impl From<ToolConfig> for PublicToolConfig {
+    fn from(config: ToolConfig) -> Self {
+        match config {
+            ToolConfig::Polis(config) => Self::Polis(config.into()),
+            ToolConfig::Learn(_) => Self::Learn,
+            ToolConfig::HeyForm(_) => Self::HeyForm,
+            ToolConfig::Stories(_) => Self::Stories,
+            ToolConfig::ElicitationBot(_) => Self::ElicitationBot,
+            ToolConfig::Prioritization(_) => Self::Prioritization,
+            ToolConfig::ThinkingSpace(_) => Self::ThinkingSpace,
+            ToolConfig::DemographicQuestion(_) => Self::DemographicQuestion,
+            ToolConfig::DemographicForm(_) => Self::DemographicForm,
+        }
+    }
 }
 
 impl ToolConfig {

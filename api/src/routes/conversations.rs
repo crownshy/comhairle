@@ -398,7 +398,7 @@ async fn get_conversation(
 /// A draft conversation is readable by its team, or by anyone who unlocked its preview with
 /// the preview password. Being logged in is not enough on its own: preview visitors get an
 /// anonymous account, so every one of them is logged in.
-async fn ensure_can_read(
+pub(crate) async fn ensure_can_read(
     state: &Arc<ComhairleState>,
     conversation: &Conversation,
     user: Option<&User>,
