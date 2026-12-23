@@ -6,10 +6,10 @@ rust-version.workspace = true
 
 [dependencies]
 sensemakar_jobs= {path='../sensemakar_jobs'}
-tokio = { version = "1.53.1", features = ["full"] }
-serde = { version = "1.0.229", features = ["serde_derive"] }
+tokio = { workspace = true, features = ["full"] }
+serde = { workspace = true, features = ["serde_derive"] }
 sensemakar= {path='../sensemakar_core'}
 sensemakar_types= {path='../sensemakar_types'}
-rig-core = { version = "0.44.0", features = ["reqwest"] }
-apalis = { version = "0.7.4", features = ["uuid","limit"] }
-apalis-redis = "0.7.4"
+rig-core = { workspace = true, features = ["reqwest"] }
+apalis = { workspace = true, features = ["uuid","limit"] }
+apalis-redis = { workspace = true }
