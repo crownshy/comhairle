@@ -18,4 +18,4 @@ tracing = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros"] }
-wiremock = "0.5.2"
+wiremock = "0.6.5"
