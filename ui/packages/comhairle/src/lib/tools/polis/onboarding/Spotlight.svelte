@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { driver, type Driver } from 'driver.js';
 	import 'driver.js/dist/driver.css';
+	import { inertOutside } from './inertOutside';
 
 	type Props = {
 		/** Matches a `data-tour` attribute in the markup. */
@@ -23,6 +24,7 @@
 	// Content loading in (a skeleton becoming the groups) grows the lit area without any
 	// event driver.js hears, so its size is watched directly.
 	let sizeWatcher: ResizeObserver | undefined;
+	let restoreBackground: (() => void) | undefined;
 
 	function remeasure() {
 		if (pendingFrame) return;
@@ -43,6 +45,12 @@
 			smoothScroll: false,
 			// A tap outside does nothing, so a stray thumb does not lose the flow.
 			overlayClickBehavior: () => {},
+			// driver.js marks the lit area as controlling a popover; there is no popover.
+			onHighlighted: (element) => {
+				for (const attribute of ['aria-haspopup', 'aria-expanded', 'aria-controls']) {
+					element?.removeAttribute(attribute);
+				}
+			},
 			onDestroyed: () => {
 				instance = undefined;
 				if (closingOurselves) closingOurselves = false;
@@ -61,6 +69,11 @@
 			return;
 		}
 		ensureDriver().highlight({ element, disableActiveInteraction: false });
+		restoreBackground?.();
+		restoreBackground = inertOutside([
+			element,
+			...document.querySelectorAll('[data-spotlight-keep]')
+		]);
 		sizeWatcher ??= new ResizeObserver(remeasure);
 		sizeWatcher.disconnect();
 		sizeWatcher.observe(element);
@@ -68,6 +81,8 @@
 
 	function hide() {
 		sizeWatcher?.disconnect();
+		restoreBackground?.();
+		restoreBackground = undefined;
 		if (!instance) return;
 		closingOurselves = true;
 		instance.destroy();
@@ -78,6 +93,13 @@
 		untrack(() => (current ? show() : hide()));
 	});
 
+	// driver.js traps Tab inside the lit area from a window keydown listener, which locks out
+	// the pager's Skip. Stopping Tab at the document keeps it from reaching that listener; the
+	// inert background already limits Tab to the lit area and the pager.
+	function letTabThrough(event: KeyboardEvent) {
+		if (event.key === 'Tab' && instance?.isActive()) event.stopPropagation();
+	}
+
 	// driver.js only follows window scroll and resize. The participant step scrolls an inner
 	// element and cards fly in, so the lit area is remeasured after either. Neither event
 	// bubbles, but both reach the document in the capture phase.
@@ -87,7 +109,9 @@
 			document.addEventListener(name, remeasure, { capture: true, passive: true });
 		}
 		window.addEventListener('resize', remeasure);
+		document.addEventListener('keydown', letTabThrough);
 		return () => {
+			document.removeEventListener('keydown', letTabThrough);
 			for (const name of events) {
 				document.removeEventListener(name, remeasure, { capture: true });
 			}
