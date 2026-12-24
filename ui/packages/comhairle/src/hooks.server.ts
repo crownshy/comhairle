@@ -9,6 +9,7 @@ import { getTextDirection } from '$lib/paraglide/runtime';
 import { createApiClient } from '@crownshy/api-client/client';
 import { previewGrantCookies } from '$lib/utils/previewAccess';
 import { copySetCookies } from '$lib/server/cookies';
+import { appendToCsp } from '$lib/server/csp';
 
 const isEmbeddable = (pathname: string) =>
 	EMBEDDABLE_PATHS.some((path) => pathname.startsWith(path));
@@ -63,7 +64,7 @@ const handleHeaders: Handle = async ({ event, resolve }) => {
 
 	if (isEmbeddable(pathname)) {
 		// Allow any site to embed these paths
-		response.headers.set('Content-Security-Policy', 'frame-ancestors *');
+		appendToCsp(response, 'frame-ancestors *');
 		response.headers.delete('X-Frame-Options'); // XFO has no wildcard, so it must go
 	} else {
 		// Deny framing everywhere else except ummami if active
@@ -78,7 +79,7 @@ const handleHeaders: Handle = async ({ event, resolve }) => {
 		}
 
 		const frameAncestors = "frame-ancestors 'self' " + umami_domain;
-		response.headers.set('Content-Security-Policy', frameAncestors);
+		appendToCsp(response, frameAncestors);
 		response.headers.set('X-Frame-Options', 'DENY');
 		response.headers.set('Permissions-Policy', PERMISSIONS_POLICY);
 	}
