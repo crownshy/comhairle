@@ -1,4 +1,6 @@
 <script lang="ts">
+	import DOMPurify from 'isomorphic-dompurify';
+
 	type Props = {
 		src: string;
 	};
@@ -34,7 +36,9 @@
 				if (cancelled) return;
 				const result = await mammoth.convertToHtml({ arrayBuffer });
 				if (cancelled) return;
-				html = result.value;
+				// mammoth does not filter attribute URLs, so uploaded documents can supply
+				// arbitrary href/src values; sanitise before handing to {@html}.
+				html = DOMPurify.sanitize(result.value);
 				loading = false;
 			} catch (e) {
 				if (cancelled) return;
@@ -60,7 +64,7 @@
 			<p class="docx-message text-muted-foreground">Loading document…</p>
 		{:else if html !== null}
 			<article class="docx-page prose max-w-none">
-				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized via DOMPurify -->
 				{@html html}
 			</article>
 		{/if}
