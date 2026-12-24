@@ -12,6 +12,26 @@ pub use crate::translation_service::config::TranslatorConfig;
 use crate::websockets::config::WebsocketConfig;
 pub use crate::worker_service::config::WorkerConfig;
 
+/// An empty signing key is trivially forgeable, so never keep one. Dev builds
+/// get an explicit derivation from `jwt_secret` as a convenience; release
+/// builds fail fast instead of failing silently.
+fn resolve_refresh_jwt_secret(
+    jwt_secret: &str,
+    refresh_jwt_secret: &str,
+) -> Result<String, ComhairleError> {
+    if !refresh_jwt_secret.is_empty() {
+        return Ok(refresh_jwt_secret.to_string());
+    }
+
+    if cfg!(debug_assertions) {
+        Ok(format!("{jwt_secret}:refresh"))
+    } else {
+        Err(ComhairleError::ConfigError(config::ConfigError::Message(
+            "REFRESH_JWT_SECRET must be set when building in release mode".into(),
+        )))
+    }
+}
+
 fn get_password_reset_url(
     domain: String,
     password_reset_url_raw: String,
@@ -77,7 +97,9 @@ pub fn load() -> Result<ComhairleConfig, ComhairleError> {
         .set_default("polis_url", "polis.comhairle.scot")?
         .build()?;
 
-    let config: ComhairleConfig = config.try_deserialize()?;
+    let mut config: ComhairleConfig = config.try_deserialize()?;
+    config.refresh_jwt_secret =
+        resolve_refresh_jwt_secret(&config.jwt_secret, &config.refresh_jwt_secret)?;
     Ok(config)
 }
 
@@ -191,5 +213,23 @@ mod tests {
         .unwrap();
 
         assert_eq!(url.as_str(), "https://stage.comhairle.com/update-password");
+    }
+
+    #[test]
+    fn should_keep_explicit_refresh_secret() {
+        assert_eq!(
+            resolve_refresh_jwt_secret("jwt", "refresh").unwrap(),
+            "refresh"
+        );
+    }
+
+    #[test]
+    fn should_derive_refresh_secret_in_dev_builds() {
+        // cargo test builds in debug, so an empty secret is derived from
+        // jwt_secret rather than kept as an empty, forgeable key.
+        assert_eq!(
+            resolve_refresh_jwt_secret("jwt", "").unwrap(),
+            "jwt:refresh"
+        );
     }
 }
