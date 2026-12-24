@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import type { Snippet } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { X } from '@lucide/svelte';
@@ -63,8 +64,8 @@
 					plain
 					command={`close-dialog:${id}`}
 					icon={X}
-					title="close"
-					aria-label="Close dialog"
+					title={m.close()}
+					aria-label={m.close_dialog()}
 				/>
 			{/if}
 			{#if title || HeaderActions}

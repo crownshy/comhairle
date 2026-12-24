@@ -73,7 +73,6 @@
 			{#each conversations as conversation, i (conversation.id)}
 				<Carousel.Item
 					class={cn('pl-3', twoUp && 'lg:basis-1/2')}
-					aria-roledescription="slide"
 					aria-label={m.featured_slide_label({
 						index: i + 1,
 						count: conversations.length

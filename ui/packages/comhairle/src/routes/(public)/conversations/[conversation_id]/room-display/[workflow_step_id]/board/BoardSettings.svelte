@@ -4,6 +4,7 @@
 	photos of the wall; Cmd/Ctrl+K opens the panel.
 -->
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import Settings2 from '@lucide/svelte/icons/settings-2';
 	import Check from '@lucide/svelte/icons/check';
 	import Link from '@lucide/svelte/icons/link';
@@ -123,7 +124,7 @@
 <Popover.Root bind:open>
 	<Popover.Trigger
 		class="text-muted-foreground hover:text-foreground focus-visible:text-foreground fixed right-4 bottom-4 z-40 rounded-full p-2 opacity-30 transition-opacity hover:opacity-100 focus-visible:opacity-100"
-		aria-label="Board settings"
+		aria-label={m.room_display_board_settings()}
 	>
 		<Settings2 class="size-6" />
 	</Popover.Trigger>

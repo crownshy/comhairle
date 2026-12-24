@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import type { WithoutChildren } from 'bits-ui';
 	import { getEmblaContext } from './context.js';
@@ -34,5 +35,5 @@
 	{...restProps}
 >
 	<ArrowRightIcon class="size-4" />
-	<span class="sr-only">Next slide</span>
+	<span class="sr-only">{m.carousel_next_slide()}</span>
 </Button>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '$lib/paraglide/messages';
 	/**
 	 * Skeleton placeholder for the LearningAssistant input + "You asked" area.
 	 * Render while the chat session history (getSession) is loading. It mirrors
@@ -22,5 +23,5 @@
 			<div class="bg-muted/40 h-3 w-2/3 animate-pulse rounded"></div>
 		</div>
 	</div>
-	<span class="sr-only">Loading learning assistant</span>
+	<span class="sr-only">{m.learning_assistant_loading()}</span>
 </div>
