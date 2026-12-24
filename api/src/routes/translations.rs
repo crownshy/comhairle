@@ -42,10 +42,7 @@ impl FromRequestParts<Arc<ComhairleState>> for LocaleExtractor {
         parts: &mut Parts,
         _state: &Arc<ComhairleState>,
     ) -> Result<Self, Self::Rejection> {
-        let jar = parts
-            .extract::<CookieJar>()
-            .await
-            .map_err(|e| ComhairleError::LocaleError(e.to_string()))?;
+        let Ok(jar) = parts.extract::<CookieJar>().await;
 
         let locale = jar
             .get("COMHAIRLE_LOCALE")

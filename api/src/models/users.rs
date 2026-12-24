@@ -488,10 +488,7 @@ pub async fn user_has_resource_role(
     let result =
         get_user_resource_roles(resource_kind, resource_id, resource_roles, user_id, db).await?;
 
-    if result.is_empty() {
-        return Ok(false);
-    }
-    Ok(true)
+    Ok(!result.is_empty())
 }
 
 #[instrument(err(Debug), skip(db))]

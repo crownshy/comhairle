@@ -19,9 +19,9 @@ pub struct ThemeExtractor {
     allow_additional_themes: bool,
     context: Option<String>,
     additional_instructions: Option<String>,
-    #[allow(dead_code)]
+    #[allow(dead_code, reason = "set through the builder but not used by the template yet")]
     max_themes: Option<u32>,
-    #[allow(dead_code)]
+    #[allow(dead_code, reason = "set through the builder but not used by the template yet")]
     min_themes: Option<u32>,
 }
 

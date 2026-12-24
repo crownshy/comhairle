@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use apalis::prelude::*;
+use apalis_cron::Tick;
 use chrono::Utc;
+use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use tracing::{info, instrument};
 use uuid::Uuid;
@@ -12,11 +14,8 @@ use crate::ComhairleState;
 use crate::models::conversation::{self, PartialConversation};
 use crate::models::job::{self, CreateJob};
 
-#[derive(Serialize, Deserialize, Debug, Default)]
-pub struct ConversationScheduleRequest;
-
 pub async fn retrieve_and_enqueue_scheduled_conversations(
-    _req: ConversationScheduleRequest,
+    _tick: Tick<Tz>,
     state: Data<Arc<ComhairleState>>,
 ) -> Result<()> {
     info!("Checking for scheduled conversations");

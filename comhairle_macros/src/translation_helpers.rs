@@ -159,9 +159,9 @@ pub fn derive_translatable_enum_struct(
                         });
                     } else {
                         localized_fields.push(quote! { #ident: #ty });
-                        localize_inits.push(quote! { #ident: #ident });
+                        localize_inits.push(quote! { #ident });
                         with_translations_fields.push(quote! { #ident: #ty });
-                        with_translations_inits.push(quote! { #ident: #ident });
+                        with_translations_inits.push(quote! { #ident });
                     }
                 }
 

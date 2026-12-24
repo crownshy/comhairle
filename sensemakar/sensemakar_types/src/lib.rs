@@ -90,6 +90,10 @@ pub struct ThemeList {
 
 impl Display for ThemeList {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        #[allow(
+            clippy::unwrap_used,
+            reason = "string formatting is considered an infallible operation"
+        )]
         f.write_str(&self.to_model_embed().unwrap())
     }
 }

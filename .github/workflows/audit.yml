@@ -18,7 +18,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@1.95.0
+        uses: dtolnay/rust-toolchain@1.100.0
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
@@ -32,7 +32,7 @@ jobs:
           tool: cargo-audit
 
       - name: cargo audit
-        run: cargo audit --file Cargo.lock --json --output cargo-audit.json
+        run: cargo audit --file Cargo.lock --json > cargo-audit.json
         continue-on-error: true
 
       - name: Upload cargo audit report
@@ -68,14 +68,19 @@ jobs:
         working-directory: ui
         run: pnpm install --frozen-lockfile
 
+      - name: Resolve artifact name
+        id: artifact-name
+        run: echo "name=npm-audit-${{ matrix.package }}" | sed 's|/|-|g' >> "$GITHUB_OUTPUT"
+
       - name: npm audit (${{ matrix.package }})
         working-directory: ui
-        run: pnpm --filter '${{ matrix.package }}' audit --audit-level=high --json > npm-audit-${{ matrix.package }}.json
+        run: pnpm --filter '${{ matrix.package }}' audit --audit-level=high --json > '${{ steps.artifact-name.outputs.name }}.json'
         continue-on-error: true
 
       - name: Upload npm audit report
         uses: actions/upload-artifact@v4
         with:
-          name: npm-audit-${{ matrix.package }}
-          path: ui/npm-audit-${{ matrix.package }}.json
+          name: ${{ steps.artifact-name.outputs.name }}
+          path: ui/npm-audit-*.json
           retention-days: 30
+

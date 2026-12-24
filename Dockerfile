@@ -1,5 +1,5 @@
 # ---- Chef Stage ----
-FROM rust:1.95-trixie AS chef
+FROM rust:1.100-trixie AS chef
 WORKDIR /workspace
 
 # Install cargo-chef for dependency caching

@@ -5,23 +5,44 @@ members = [
     "adaptors/heyform-rust-sdk",
     "adaptors/ragflow",
     "api_spec_gen",
-	"sensemakar/*"
+    "sensemakar/*",
 ]
 resolver = "2"
 
 [workspace.package]
-rust-version = "1.95"
+rust-version = "1.100"
 
 [workspace.dependencies]
 aide = "0.14.0"
+anyhow = "1.0.104"
+apalis = "1.5.0"
+apalis-redis = "1.5.0"
+askama = "0.16.1"
 async-trait = "0.1.83"
+axum = "0.8.3"
+bon = "3.10.1"
+bytes = "1.11.0"
+chrono = "0.4.42"
+clap = "4.6.7"
+csv = "1.4.0"
+futures = "0.3.31"
+jiff = "0.2.37"
+language-tags = "0.3.2"
 lettre = "0.11.16"
 minijinja = "2.10.2"
-serde = "1.0.218"
-serde_json = "1.0.139"
+reqwest = "0.12.15"
+rig-agent = "0.47.2"
+rig-bedrock = "0.47.2"
+rig-core = "0.47.2"
+serde = "1.0.230"
+serde_json = "1.0.151"
 sqlx = "0.8.3"
-tokio = "1.43.0"
-uuid = "1.14.0"
+tokio = "1.55.0"
+tower-http = "0.6.2"
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+url = "2.5.9"
+uuid = "1.26.1"
 
 [workspace.lints.clippy]
 allow_attributes_without_reason = "deny"

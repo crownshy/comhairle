@@ -58,6 +58,20 @@ ui-lint:
 
 lint: api-lint ui-lint
 
+api-audit:
+    @echo -e "\n==== Auditing Rust dependencies ====\n"
+    cargo audit
+
+api-client-audit:
+    @echo -e "\n==== Auditing api-client dependencies ====\n"
+    pnpm -C ui/packages/api-client audit
+
+comhairle-audit:
+    @echo -e "\n==== Auditing comhairle UI dependencies ====\n"
+    pnpm -C ui/packages/comhairle audit
+
+audit: api-audit api-client-audit comhairle-audit
+
 # Create admin user (requires API running)
 seed:
     ./scripts/seed-minimal.sh

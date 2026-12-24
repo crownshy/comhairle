@@ -80,7 +80,7 @@ async fn upload(
         | MediaContentType::Wav => "audio",
     };
 
-    let storage_key = format!("{}/{}", prefix, &filename);
+    let storage_key = format!("{}/{}", prefix, filename);
     let presigned_url = bulk_storage_service
         .get_write_file_url(&storage_key, Some(file_metadata))
         .await?;

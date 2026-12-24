@@ -135,7 +135,7 @@ pub enum ComhairleError {
     IoError(#[from] std::io::Error),
 
     #[error("CSS inliner error: {0}")]
-    CssInlinerError(#[from] css_inline::error::InlineError),
+    CssInlinerError(#[from] css_inline::InlineError),
 
     #[error("Guest code {0} already taken")]
     DuplicateGuestCode(String),

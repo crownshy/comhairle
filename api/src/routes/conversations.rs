@@ -2475,7 +2475,7 @@ mod tests {
             .expect_get_write_file_url()
             .once()
             .returning(move |_, _| {
-                Box::pin(async move { Ok(format!("https://storage.com/{}", &filename)) })
+                Box::pin(async move { Ok(format!("https://storage.com/{}", filename)) })
             });
 
         let state = test_state()

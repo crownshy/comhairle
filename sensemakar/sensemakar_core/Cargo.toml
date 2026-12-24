@@ -5,22 +5,22 @@ edition = "2024"
 
 
 [dependencies]
-anyhow = "1.0.104"
-askama = "0.16.1"
-bon = "3.10.1"
-clap = "4.6.7"
-csv = "1.4.0"
-jiff = { version = "0.2.37", features = ["serde"] }
-language-tags = { version = "0.3.2", features = ["serde"] }
-rig-core = { version = "0.44.0", features = ["reqwest"] }
-rig-agent = "0.44.0"
-rig-bedrock = "0.44.0"
+askama = { workspace = true }
+bon = { workspace = true }
+jiff = { workspace = true, features = ["serde"] }
+language-tags = { workspace = true, features = ["serde"] }
+rig-core = { workspace = true, features = ["reqwest"] }
+rig-agent = { workspace = true }
+rig-bedrock = { workspace = true }
 schemars = { version = "1.2.2", features = ["jiff02"] }
-serde = { version = "1.0.229", features = ["serde_derive"] }
-serde_json = "1.0.151"
+serde = { workspace = true, features = ["serde_derive"] }
+serde_json = { workspace = true }
 thiserror = "2.0.20"
-tokio = { version = "1.53.1", features = ["full"] }
-tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
-uuid = { version = "1.26.1", features = ["serde", "v4"] }
-sensemakar_types={path="../sensemakar_types"}
+tokio = { workspace = true, features = ["full"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+uuid = { workspace = true, features = ["serde", "v4"] }
+sensemakar_types = { path = "../sensemakar_types" }
+
+[lints]
+workspace = true

@@ -1,4 +1,4 @@
-use std::{ops::Deref, sync::Arc};
+use std::{ops::Deref, sync::Arc, time::Duration};
 
 use apalis::prelude::*;
 use apalis_redis::RedisStorage;
@@ -15,6 +15,9 @@ use sensemakar_jobs::{
     ThinkingSpaceNextQuestionJob, ThinkingSpaceSummaryJob, WikiPollSummaryJob, redis_conn,
 };
 use sensemakar_types::{WikiPollReportResult, thinking_space::FollowUpQuestion};
+
+/// How often an idle worker checks Redis for new jobs. Pushes don't wake idle workers.
+const QUEUE_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
 async fn handle_thinking_space_next_question_generator(
     job: ThinkingSpaceNextQuestionJob,
@@ -69,7 +72,7 @@ async fn handle_wiki_poll_summary_generator(
 }
 
 #[tokio::main]
-async fn main() {
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let conn = redis_conn().await;
     let ts_next_q_storage: RedisStorage<ThinkingSpaceNextQuestionJob> =
         RedisStorage::new(conn.clone());
@@ -78,30 +81,44 @@ async fn main() {
         RedisStorage::new(conn.clone());
 
     let model = Arc::new(Ollama::new().completion("qwen3-long").erase());
-
-    let ts_next_q_worker = WorkerBuilder::new("thinking_space_next_question_generator")
-        .concurrency(4)
-        .data(model.clone())
-        .backend(ts_next_q_storage)
-        .build_fn(handle_thinking_space_next_question_generator);
-
-    let ts_summary_worker = WorkerBuilder::new("thinking_space_summary_generator")
-        .concurrency(4)
-        .data(model.clone())
-        .backend(ts_summary_storage)
-        .build_fn(handle_thinking_space_summary_generator);
-
-    let wiki_poll_summary_worker = WorkerBuilder::new("wiki_poll_summary_generator")
-        .concurrency(4)
-        .data(model)
-        .backend(wiki_poll_summary_storage)
-        .build_fn(handle_wiki_poll_summary_generator);
+    let (ts_next_q_model, ts_summary_model, wiki_poll_summary_model) =
+        (model.clone(), model.clone(), model);
 
     Monitor::new()
-        .register(ts_next_q_worker)
-        .register(ts_summary_worker)
-        .register(wiki_poll_summary_worker)
+        .register(move |_| {
+            WorkerBuilder::new("thinking_space_next_question_generator")
+                .backend(
+                    ts_next_q_storage
+                        .clone()
+                        .poll_with_interval(QUEUE_POLL_INTERVAL),
+                )
+                .concurrency(4)
+                .data(ts_next_q_model.clone())
+                .build(handle_thinking_space_next_question_generator)
+        })
+        .register(move |_| {
+            WorkerBuilder::new("thinking_space_summary_generator")
+                .backend(
+                    ts_summary_storage
+                        .clone()
+                        .poll_with_interval(QUEUE_POLL_INTERVAL),
+                )
+                .concurrency(4)
+                .data(ts_summary_model.clone())
+                .build(handle_thinking_space_summary_generator)
+        })
+        .register(move |_| {
+            WorkerBuilder::new("wiki_poll_summary_generator")
+                .backend(
+                    wiki_poll_summary_storage
+                        .clone()
+                        .poll_with_interval(QUEUE_POLL_INTERVAL),
+                )
+                .concurrency(4)
+                .data(wiki_poll_summary_model.clone())
+                .build(handle_wiki_poll_summary_generator)
+        })
         .run()
-        .await
-        .unwrap();
+        .await?;
+    Ok(())
 }

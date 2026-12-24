@@ -81,7 +81,7 @@ pub struct UploadReport {
 pub async fn transcribe_recording(
     req: TranscribeRecording,
     state: Data<Arc<ComhairleState>>,
-) -> Result<GoTo<GenerateReport>> {
+) -> Result<GenerateReport> {
     let recording_id = req.recording_id;
     let db = state.db.clone();
     let outcome = transcribe_recording_inner(req, state).await;
@@ -97,7 +97,7 @@ pub async fn transcribe_recording(
 async fn transcribe_recording_inner(
     req: TranscribeRecording,
     state: Data<Arc<ComhairleState>>,
-) -> Result<GoTo<GenerateReport>> {
+) -> Result<GenerateReport> {
     let transcription_service = state
         .required_transcription_service()
         .map_err(|_| WorkerServiceError::NoTranscriptionServiceConfigured)
@@ -183,19 +183,19 @@ async fn transcribe_recording_inner(
         }
     }
 
-    Ok::<_, _>(GoTo::Next(GenerateReport {
+    Ok(GenerateReport {
         transcription_key,
         event_id: req.event_id,
         conversation_id: req.conversation_id,
         recording_id: req.recording_id,
         job_id: req.job_id,
-    }))
+    })
 }
 
 pub async fn generate_sensemaking_report(
     req: GenerateReport,
     state: Data<Arc<ComhairleState>>,
-) -> Result<GoTo<&'static str>> {
+) -> Result<()> {
     let recording_id = req.recording_id;
     let db = state.db.clone();
     let outcome = generate_sensemaking_report_inner(req, state).await;
@@ -213,7 +213,7 @@ pub async fn generate_sensemaking_report(
 
 /// Standalone entry point for regenerating a report from an already-existing
 /// transcript, skipping transcription entirely. Runs the same core as the
-/// stepped pipeline's report stage, just outside a `GoTo` chain.
+/// stepped pipeline's report stage, just outside the workflow.
 pub async fn regenerate_report(
     req: GenerateReport,
     state: Data<Arc<ComhairleState>>,
@@ -227,7 +227,7 @@ pub async fn regenerate_report(
         AudioRecordingStatus::CategorizationFailed
     };
     let _ = audio_recording::update_status(&db, &recording_id, status).await;
-    outcome.map(|_| ())
+    outcome
 }
 
 fn new_english_statement(
@@ -249,7 +249,7 @@ fn new_english_statement(
 async fn generate_sensemaking_report_inner(
     req: GenerateReport,
     state: Data<Arc<ComhairleState>>,
-) -> Result<GoTo<&'static str>> {
+) -> Result<()> {
     let model_cfg = state
         .config
         .sensemaker_model
@@ -429,9 +429,7 @@ async fn generate_sensemaking_report_inner(
     .await
     .map_err(|e| WorkerServiceError::DbError(e.to_string()))?;
 
-    Ok::<_, _>(GoTo::Done(
-        "Transcription sensemaking pipeline completed successfully",
-    ))
+    Ok(())
 }
 
 #[cfg(test)]
@@ -520,7 +518,7 @@ mod tests {
             job_id: Uuid::new_v4(),
         };
 
-        let _result = generate_sensemaking_report(request, state).await?;
+        generate_sensemaking_report(request, state).await?;
 
         Ok(())
     }
