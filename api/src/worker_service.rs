@@ -17,15 +17,17 @@ use std::time::Duration;
 
 use apalis::layers::tracing::TraceLayer;
 use apalis::prelude::*;
-use apalis_cron::{CronStream, Schedule};
+use apalis_core::backend::BackendConfig;
+use apalis_cron::{CronScheduler, Tick};
 use apalis_redis::{ConnectionManager, RedisStorage};
+use apalis_workflow::{SteppedFlow, WorkflowSink};
 use async_trait::async_trait;
+use chrono_tz::Tz;
+use cron::Schedule;
 use error::{Result as WorkerResult, WorkerServiceError};
 #[cfg(test)]
 use mockall::{automock, predicate::*};
 use sensemakar_jobs::WikiPollSummaryJob;
-use serde::Serialize;
-use serde::de::DeserializeOwned;
 use sqlx::PgPool;
 use tokio::sync::Mutex;
 use tokio::time::timeout;
@@ -38,8 +40,8 @@ use crate::config::WorkerConfig;
 use crate::error::ComhairleError;
 use crate::models::job;
 use crate::worker_service::conversation_schedule::{
-    CloseConversationJob, ConversationScheduleRequest, LaunchConversationJob, close_conversation,
-    launch_conversation, retrieve_and_enqueue_scheduled_conversations,
+    CloseConversationJob, LaunchConversationJob, close_conversation, launch_conversation,
+    retrieve_and_enqueue_scheduled_conversations,
 };
 use crate::worker_service::process_conversation_analysis::{
     AnalyzeConversation, analyze_conversation,
@@ -54,17 +56,17 @@ use crate::worker_service::process_video_call_transcriptions::{
 };
 use crate::worker_service::process_wiki_poll_summary::wiki_poll_summary_handler;
 use crate::worker_service::scheduled_emails::{
-    ScheduledEmailsRequest, SendScheduledEmailJob, retrieve_and_enqueue_scheduled_emails,
-    send_scheduled_email,
+    SendScheduledEmailJob, retrieve_and_enqueue_scheduled_emails, send_scheduled_email,
 };
 use crate::worker_service::wiki_poll_moderation_notify::{
-    SendWikiPollModerationNotifyJob, WikiPollModerationNotifyRequest,
-    retrieve_and_enqueue_wiki_poll_moderation_notify_jobs, send_wiki_poll_moderation_notify_emails,
+    SendWikiPollModerationNotifyJob, retrieve_and_enqueue_wiki_poll_moderation_notify_jobs,
+    send_wiki_poll_moderation_notify_emails,
 };
 
-/// How often job queues move due scheduled jobs into the active queue. The
-/// apalis default is 30 seconds, which can run jobs up 30 seconds late.
-const SCHEDULED_JOB_POLL_INTERVAL: Duration = Duration::from_secs(5);
+/// How often an idle worker checks its Redis queue for new and due scheduled jobs.
+/// Pushes don't wake idle workers, so without this they only check on their 30 second
+/// heartbeat.
+const QUEUE_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
 #[async_trait]
 #[cfg_attr(test, automock)]
@@ -116,7 +118,7 @@ pub trait WorkerService: Send + Sync {
 #[derive(Clone, Debug)]
 pub struct ComhairleWorkerService {
     pub process_documents: Arc<Mutex<RedisStorage<DocumentJob>>>,
-    pub process_transcriptions: Arc<Mutex<RedisStorage<StepRequest<Vec<u8>>>>>,
+    pub process_transcriptions: Arc<Mutex<RedisStorage<TranscribeRecording>>>,
     pub send_scheduled_email: Arc<Mutex<RedisStorage<SendScheduledEmailJob>>>,
     pub wiki_poll_summary: Arc<Mutex<RedisStorage<WikiPollSummaryJob>>>,
     pub theme_extraction: Arc<Mutex<RedisStorage<ThemeExtractionJob>>>,
@@ -142,7 +144,7 @@ impl WorkerService for ComhairleWorkerService {
     #[instrument(err(Debug), skip(self))]
     async fn push_transcription_job(&self, job: TranscribeRecording) -> Result<(), ComhairleError> {
         let mut lock = self.process_transcriptions.lock().await;
-        lock.start_stepped(job)
+        lock.push_start(job)
             .await
             .map_err(|_| ComhairleError::BackgroundJobFailedToQueue)?;
 
@@ -231,7 +233,7 @@ impl WorkerService for ComhairleWorkerService {
         on: i64,
     ) -> Result<(), ComhairleError> {
         let mut lock = self.launch_conversation.lock().await;
-        lock.schedule(job, on)
+        lock.push_task(scheduled_task(job, on))
             .await
             .map_err(|_| ComhairleError::BackgroundJobFailedToQueue)?;
 
@@ -245,7 +247,7 @@ impl WorkerService for ComhairleWorkerService {
         on: i64,
     ) -> Result<(), ComhairleError> {
         let mut lock = self.close_conversation.lock().await;
-        lock.schedule(job, on)
+        lock.push_task(scheduled_task(job, on))
             .await
             .map_err(|_| ComhairleError::BackgroundJobFailedToQueue)?;
 
@@ -253,18 +255,25 @@ impl WorkerService for ComhairleWorkerService {
     }
 }
 
+/// Runs `job` at the unix timestamp `on`, or straight away if `on` is in the past.
+fn scheduled_task<T>(job: T, on: i64) -> Task<T> {
+    TaskBuilder::new(job)
+        .run_at_timestamp(u64::try_from(on).unwrap_or_default())
+        .build()
+}
+
 pub struct WorkerStorage {
     pub documents: RedisStorage<DocumentJob>,
-    pub transcriptions: RedisStorage<StepRequest<Vec<u8>>>,
-    pub scheduled_emails: RedisStorage<ScheduledEmailsRequest>,
+    pub transcriptions: RedisStorage<TranscribeRecording>,
+    pub scheduled_emails: RedisStorage<Tick<Tz>>,
     pub send_scheduled_email: RedisStorage<SendScheduledEmailJob>,
     pub wiki_poll_summary: RedisStorage<WikiPollSummaryJob>,
     pub theme_extraction: RedisStorage<ThemeExtractionJob>,
     pub analyze_conversation: RedisStorage<AnalyzeConversation>,
     pub regenerate_report: RedisStorage<GenerateReport>,
-    pub wiki_poll_moderation_notify: RedisStorage<WikiPollModerationNotifyRequest>,
+    pub wiki_poll_moderation_notify: RedisStorage<Tick<Tz>>,
     pub send_wiki_poll_moderation_notify: RedisStorage<SendWikiPollModerationNotifyJob>,
-    pub conversation_schedule: RedisStorage<ConversationScheduleRequest>,
+    pub conversation_schedule: RedisStorage<Tick<Tz>>,
     pub launch_conversation: RedisStorage<LaunchConversationJob>,
     pub close_conversation: RedisStorage<CloseConversationJob>,
 }
@@ -306,16 +315,8 @@ pub async fn init_worker_service(
             "send_wiki_poll_moderation_notify",
         ),
         conversation_schedule: namespaced_storage(&redis_connection, "conversation_schedule"),
-        launch_conversation: RedisStorage::new_with_config(
-            redis_connection.clone(),
-            namespaced_config("launch_conversation")
-                .set_enqueue_scheduled(SCHEDULED_JOB_POLL_INTERVAL),
-        ),
-        close_conversation: RedisStorage::new_with_config(
-            redis_connection.clone(),
-            namespaced_config("close_conversation")
-                .set_enqueue_scheduled(SCHEDULED_JOB_POLL_INTERVAL),
-        ),
+        launch_conversation: namespaced_storage(&redis_connection, "launch_conversation"),
+        close_conversation: namespaced_storage(&redis_connection, "close_conversation"),
     };
 
     let worker_service = Arc::new(ComhairleWorkerService {
@@ -336,21 +337,11 @@ pub async fn init_worker_service(
     Ok((worker_service, storage))
 }
 
-/// The default apalis Redis config, namespaced as `worker_service_{name}`.
-///
-/// The namespace is the queue's Redis key prefix.
-fn namespaced_config(name: &str) -> apalis_redis::Config {
-    apalis_redis::Config::default().set_namespace(&format!("worker_service_{name}"))
-}
-
-/// A Redis storage for job type `T` with the default config from [`namespaced_config`].
-/// For a queue that needs other settings, pass a modified [`namespaced_config`] to
-/// [`RedisStorage::new_with_config`] instead.
-fn namespaced_storage<T: Serialize + DeserializeOwned>(
-    conn: &ConnectionManager,
-    name: &str,
-) -> RedisStorage<T> {
-    RedisStorage::new_with_config(conn.clone(), namespaced_config(name))
+/// A Redis storage for job type `T` using the default apalis config, on the queue
+/// `worker_service_{name}`. The queue name is the Redis key prefix.
+fn namespaced_storage<T>(conn: &ConnectionManager, name: &str) -> RedisStorage<T> {
+    RedisStorage::new(conn.clone())
+        .with_config(apalis_redis::Config::default().queue(format!("worker_service_{name}")))
 }
 
 /// Builds a worker for each job queue and returns a future that runs them all, to be awaited
@@ -366,104 +357,151 @@ pub fn init_monitor(
 ) -> Option<impl Future<Output = std::io::Result<()>>> {
     let storage = storage?;
 
-    let transcription_worker_steps = StepBuilder::new()
-        .step_fn(transcribe_recording)
-        .step_fn(generate_sensemaking_report);
-
-    let scheduled_emails_backend = CronStream::new(cron_schedule("0 */5 * * * *"))
-        .pipe_to_storage(storage.scheduled_emails.clone());
-
-    let wp_mod_notify_backend =
-        CronStream::new_with_timezone(cron_schedule("0 0 12 * * *"), chrono_tz::Europe::London)
-            .pipe_to_storage(storage.wiki_poll_moderation_notify.clone());
-
-    let conversation_schedule_backend = CronStream::new(cron_schedule("0 */5 * * * *"))
-        .pipe_to_storage(storage.conversation_schedule.clone());
-
     let monitor = Monitor::new()
-        .register(
-            base_worker("process_document_worker", state)
-                .backend(storage.documents.clone())
-                .build_fn(process_document_handler),
-        )
-        .register(
-            base_worker("process_transcriptions_worker", state)
-                .backend(storage.transcriptions.clone())
-                .build_stepped(transcription_worker_steps),
-        )
-        .register(
-            base_worker("scheduled_emails_worker", state)
-                .backend(scheduled_emails_backend)
-                .build_fn(retrieve_and_enqueue_scheduled_emails),
-        )
-        .register(
-            base_worker("send_scheduled_email_worker", state)
-                .backend(storage.send_scheduled_email.clone())
-                .build_fn(send_scheduled_email),
-        )
-        .register(
-            base_worker("wiki_poll_summary_worker", state)
-                .backend(storage.wiki_poll_summary.clone())
-                .build_fn(wiki_poll_summary_handler),
-        )
-        .register(
-            base_worker("theme_extraction_worker", state)
-                .backend(storage.theme_extraction.clone())
-                .build_fn(theme_extraction_handler),
-        )
-        .register(
-            base_worker("analyze_conversation_worker", state)
-                .backend(storage.analyze_conversation.clone())
-                .build_fn(analyze_conversation),
-        )
-        .register(
-            base_worker("regenerate_report_worker", state)
-                .backend(storage.regenerate_report.clone())
-                .build_fn(regenerate_report),
-        )
-        .register(
-            base_worker("wiki_poll_moderation_notify_worker", state)
-                .backend(wp_mod_notify_backend)
-                .build_fn(retrieve_and_enqueue_wiki_poll_moderation_notify_jobs),
-        )
-        .register(
-            base_worker("send_wiki_poll_moderation_notify_worker", state)
-                .backend(storage.send_wiki_poll_moderation_notify.clone())
-                .build_fn(send_wiki_poll_moderation_notify_emails),
-        )
-        .register(
-            base_worker("conversation_schedule_worker", state)
-                .backend(conversation_schedule_backend)
-                .build_fn(retrieve_and_enqueue_scheduled_conversations),
-        )
-        .register(
-            base_worker("launch_conversation_worker", state)
-                .concurrency(1)
-                .backend(storage.launch_conversation.clone())
-                .build_fn(launch_conversation),
-        )
-        .register(
-            base_worker("close_conversation_worker", state)
-                .concurrency(1)
-                .backend(storage.close_conversation.clone())
-                .build_fn(close_conversation),
-        );
+        .register(worker(
+            "process_document_worker",
+            state,
+            queued(&storage.documents),
+            |w| w.build(process_document_handler),
+        ))
+        .register(worker(
+            "process_transcriptions_worker",
+            state,
+            queued(&storage.transcriptions),
+            |w| {
+                w.build(
+                    SteppedFlow::new("process_transcriptions")
+                        .and_then(transcribe_recording)
+                        .and_then(generate_sensemaking_report),
+                )
+            },
+        ))
+        .register(worker(
+            "scheduled_emails_worker",
+            state,
+            cron_ticks(&storage.scheduled_emails, "0 */5 * * * *", chrono_tz::UTC),
+            |w| w.build(retrieve_and_enqueue_scheduled_emails),
+        ))
+        .register(worker(
+            "send_scheduled_email_worker",
+            state,
+            queued(&storage.send_scheduled_email),
+            |w| w.build(send_scheduled_email),
+        ))
+        .register(worker(
+            "wiki_poll_summary_worker",
+            state,
+            queued(&storage.wiki_poll_summary),
+            |w| w.build(wiki_poll_summary_handler),
+        ))
+        .register(worker(
+            "theme_extraction_worker",
+            state,
+            queued(&storage.theme_extraction),
+            |w| w.build(theme_extraction_handler),
+        ))
+        .register(worker(
+            "analyze_conversation_worker",
+            state,
+            queued(&storage.analyze_conversation),
+            |w| w.build(analyze_conversation),
+        ))
+        .register(worker(
+            "regenerate_report_worker",
+            state,
+            queued(&storage.regenerate_report),
+            |w| w.build(regenerate_report),
+        ))
+        .register(worker(
+            "wiki_poll_moderation_notify_worker",
+            state,
+            cron_ticks(
+                &storage.wiki_poll_moderation_notify,
+                "0 0 12 * * *",
+                chrono_tz::Europe::London,
+            ),
+            |w| w.build(retrieve_and_enqueue_wiki_poll_moderation_notify_jobs),
+        ))
+        .register(worker(
+            "send_wiki_poll_moderation_notify_worker",
+            state,
+            queued(&storage.send_wiki_poll_moderation_notify),
+            |w| w.build(send_wiki_poll_moderation_notify_emails),
+        ))
+        .register(worker(
+            "conversation_schedule_worker",
+            state,
+            cron_ticks(
+                &storage.conversation_schedule,
+                "0 */5 * * * *",
+                chrono_tz::UTC,
+            ),
+            |w| w.build(retrieve_and_enqueue_scheduled_conversations),
+        ))
+        .register(worker(
+            "launch_conversation_worker",
+            state,
+            queued(&storage.launch_conversation),
+            |w| w.concurrency(1).build(launch_conversation),
+        ))
+        .register(worker(
+            "close_conversation_worker",
+            state,
+            queued(&storage.close_conversation),
+            |w| w.concurrency(1).build(close_conversation),
+        ));
 
-    Some(monitor.run())
+    Some(async { monitor.run().await.map_err(std::io::Error::other) })
 }
 
-/// The middleware every worker shares: app state, unit data and tracing.
-type BaseWorkerLayers =
-    Stack<TraceLayer, Stack<Data<()>, Stack<Data<Arc<ComhairleState>>, Identity>>>;
+/// The middleware every worker shares: app state and tracing.
+type BaseWorkerLayers = Stack<TraceLayer, Stack<Data<Arc<ComhairleState>>, Identity>>;
 
-fn base_worker<Service>(
-    name: &str,
+/// A factory the [`Monitor`] calls to (re)start the worker `name`. `backend` makes a fresh
+/// job source for each start and `build` attaches the job handler.
+fn worker<B, W>(
+    name: &'static str,
     state: &Arc<ComhairleState>,
-) -> WorkerBuilder<(), (), (), BaseWorkerLayers, Service> {
-    WorkerBuilder::new(name)
-        .data(state.clone())
-        .data(())
-        .enable_tracing()
+    backend: impl Fn() -> B + Send + Sync + 'static,
+    build: impl Fn(WorkerBuilder<B::Args, B, BaseWorkerLayers>) -> W + Send + Sync + 'static,
+) -> impl Fn(usize) -> W + Send + Sync + 'static
+where
+    B: Backend + BackendConfig,
+{
+    let state = state.clone();
+    move |_restarts| {
+        build(
+            WorkerBuilder::new(name)
+                .backend(backend())
+                .data(state.clone())
+                .enable_tracing(),
+        )
+    }
+}
+
+/// A job source for jobs pushed to `storage`, checked every [`QUEUE_POLL_INTERVAL`].
+fn queued<T: Send + Sync + 'static>(
+    storage: &RedisStorage<T>,
+) -> impl Fn() -> PollWith<RedisStorage<T>, IntervalStrategy> + Send + Sync + 'static {
+    let storage = storage.clone();
+    move || storage.clone().poll_with_interval(QUEUE_POLL_INTERVAL)
+}
+
+/// A job source that queues a [`Tick`] in `storage` on each `schedule` tick in `timezone`,
+/// then runs the queued ticks.
+fn cron_ticks(
+    storage: &RedisStorage<Tick<Tz>>,
+    schedule: &str,
+    timezone: Tz,
+) -> impl Fn() -> Pipe<RedisStorage<Tick<Tz>>, CronScheduler<Schedule, Tz>> + Send + Sync + 'static
+{
+    let storage = storage.clone();
+    let schedule = cron_schedule(schedule);
+    move || {
+        CronScheduler::new(schedule.clone())
+            .with_timezone(timezone)
+            .pipe_to(storage.clone())
+    }
 }
 
 #[allow(

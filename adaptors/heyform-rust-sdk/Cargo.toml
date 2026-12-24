@@ -14,7 +14,6 @@ workspace = true
 
 [dependencies]
 chrono = { workspace = true }
-graphql_client = { version = "0.14", features = ["reqwest"] }
 nanoid = "0.4"
 reqwest = { workspace = true, features = ["json", "cookies"] }
 schemars = { version = "0.8.10", features = ["uuid1", "chrono"] }

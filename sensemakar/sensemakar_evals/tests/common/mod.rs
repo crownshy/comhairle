@@ -45,6 +45,7 @@ pub fn judge() -> LlmAsJudge {
 
 /// Records the verdict to disk (for the `report` subcommand to pick up
 /// later) and asserts it cleared the score floor.
+#[expect(clippy::expect_used, reason = "a failed write should fail the eval test")]
 pub fn record_and_assert(task: &str, task_description: &str, case_id: &str, verdict: &JudgeVerdict) {
     let result = report::record_verdict(
         &report::default_results_dir(),

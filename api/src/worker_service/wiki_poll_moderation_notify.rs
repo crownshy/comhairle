@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
 use apalis::prelude::*;
+use apalis_cron::Tick;
+use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use tracing::{info, instrument, warn};
@@ -20,12 +22,9 @@ use crate::tools::ToolConfig;
 use crate::tools::polis::PolisToolConfig;
 use crate::wiki_poll_service::ModerationStatus;
 
-#[derive(Serialize, Deserialize, Debug, Default)]
-pub struct WikiPollModerationNotifyRequest;
-
 #[instrument(err(Debug), skip_all)]
 pub async fn retrieve_and_enqueue_wiki_poll_moderation_notify_jobs(
-    _req: WikiPollModerationNotifyRequest,
+    _tick: Tick<Tz>,
     state: Data<Arc<ComhairleState>>,
 ) -> Result<()> {
     info!("Checking for live wiki poll conversations");

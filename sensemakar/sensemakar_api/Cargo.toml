@@ -21,3 +21,6 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 sensemakar = { path = "../sensemakar_core" }
 sensemakar_types = { path = "../sensemakar_types" }
+
+[lints]
+workspace = true

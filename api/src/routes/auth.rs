@@ -927,10 +927,7 @@ impl FromRequestParts<Arc<ComhairleState>> for OptionalUser {
             return Ok(OptionalUser(Some(user)));
         }
 
-        let jar = parts
-            .extract::<CookieJar>()
-            .await
-            .map_err(|e| ComhairleError::AuthJWTError(e.to_string()))?;
+        let Ok(jar) = parts.extract::<CookieJar>().await;
 
         if let Some(token_cookie) = jar.get(AUTH_KEY) {
             let token_str = token_cookie.value();

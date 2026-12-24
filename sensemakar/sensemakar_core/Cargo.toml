@@ -5,11 +5,8 @@ edition = "2024"
 
 
 [dependencies]
-anyhow = { workspace = true }
 askama = { workspace = true }
 bon = { workspace = true }
-clap = { workspace = true }
-csv = { workspace = true }
 jiff = { workspace = true, features = ["serde"] }
 language-tags = { workspace = true, features = ["serde"] }
 rig-core = { workspace = true, features = ["reqwest"] }
@@ -23,4 +20,7 @@ tokio = { workspace = true, features = ["full"] }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 uuid = { workspace = true, features = ["serde", "v4"] }
-sensemakar_types={path="../sensemakar_types"}
+sensemakar_types = { path = "../sensemakar_types" }
+
+[lints]
+workspace = true

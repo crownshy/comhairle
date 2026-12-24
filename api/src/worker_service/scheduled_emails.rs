@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
 use apalis::prelude::*;
+use apalis_cron::Tick;
+use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use tracing::info;
 use uuid::Uuid;
@@ -59,11 +61,8 @@ pub async fn send_scheduled_email(
     Ok(())
 }
 
-#[derive(Serialize, Deserialize, Debug, Default)]
-pub struct ScheduledEmailsRequest;
-
 pub async fn retrieve_and_enqueue_scheduled_emails(
-    _req: ScheduledEmailsRequest,
+    _tick: Tick<Tz>,
     state: Data<Arc<ComhairleState>>,
 ) -> Result<()> {
     info!("Checking for upcoming scheduled_emails");

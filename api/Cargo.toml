@@ -76,7 +76,6 @@ hyper = { version = "1.0.0", features = ["full"] }
 hyper-util = { version = "0.1.1", features = ["client-legacy"] }
 
 jsonwebtoken = "^9.3.1"
-openidconnect = "^4.0.0"
 chrono = { workspace = true, features = ["serde"] }
 jiff = { workspace = true, features = ["serde"] }
 time = "0.3"
@@ -92,14 +91,16 @@ tower = { version = "0.5.2", features = ["util"] }
 serde_json = { workspace = true }
 http-body-util = "0.1.2"
 headers = "0.4.0"
-tower-cookies = "0.11.0"
 partially = { version = "0.2.1", features = ["derive"] }
 slugify = "0.1.0"
 clap = { workspace = true, features = ["derive"] }
 futures = { workspace = true }
 apalis = { workspace = true, features = ["limit"] }
 apalis-redis = { workspace = true }
-apalis-cron = "0.7.4"
+apalis-core = "1.5.0"
+apalis-cron = "1.5.0"
+apalis-workflow = "1.5.0"
+cron = "0.17.0"
 strum = "0.28"
 strum_macros = "0.28"
 
@@ -123,19 +124,14 @@ axum-extra = { version = "0.10.1", features = ["cookie", "typed-header"] }
 aws-sdk-s3 = "1.82.0"
 aws-config = "1.6.1"
 reqwest = { workspace = true, features = ["cookies", "json", "gzip"] }
-axum-proxy = { version = "0.4.1", features = ["http2", "https", "axum"] }
 regex = "1.11.1"
-fancy-regex = "0.14.0"
 lettre = { workspace = true }
 zxcvbn = "3.1.0"
 minijinja = { workspace = true }
-fluent-bundle = "0.15.3"
-fluent = "0.16.1"
 unic-langid = "0.9.6"
 minijinja-embed = "2.10.2"
 mockall = "0.13.1"
 bon = { workspace = true }
-tokio-tungstenite = "0.27.0"
 futures-util = "0.3.31"
 dashmap = "6.1.0"
 moka = { version = "0.12", features = ["future"] }
@@ -175,7 +171,6 @@ sha2 = "0.11.0"
 hex = "0.4.3"
 base64 = "0.22.1"
 hmac = "0.13.0"
-serial_test = "4.0.1"
 axum-prometheus = "0.10.1"
 url = { workspace = true }
 

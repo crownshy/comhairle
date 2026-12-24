@@ -32,6 +32,10 @@ pub struct WikiPollSummaryJob {
     pub poll_data: WikiPollData,
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "the workers binary can't run without Redis, so failing at startup is intended"
+)]
 pub async fn redis_conn() -> apalis_redis::ConnectionManager {
     let url = std::env::var("SENSEMAKAR_REDIS_URL").expect("REDIS_URL not set");
     apalis_redis::connect(url)

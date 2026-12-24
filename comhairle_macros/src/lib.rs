@@ -4,15 +4,14 @@
 )]
 mod translation_helpers;
 
+use proc_macro::TokenStream;
+use quote::{format_ident, quote};
+use syn::{Data, DeriveInput, Fields, parse_macro_input};
 use translation_helpers::{
     derive_translatable_enum_struct, derive_translatable_json_struct,
     is_optional_text_content_id_type, is_text_content_id_type, passthrough_serde_attrs,
     snake_case_to_pascal,
 };
-
-use proc_macro::TokenStream;
-use quote::{format_ident, quote};
-use syn::{Data, DeriveInput, Fields, parse_macro_input};
 
 /// Macro used to allow an enum to be
 /// saved as jsonb in the database

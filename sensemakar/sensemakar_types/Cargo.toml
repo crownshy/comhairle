@@ -11,3 +11,6 @@ schemars = { version = "1.2.2", features = ["jiff02"] }
 thiserror = "2.0.20"
 language-tags = { workspace = true, features = ["serde"] }
 jiff = { workspace = true, features = ["serde"] }
+
+[lints]
+workspace = true

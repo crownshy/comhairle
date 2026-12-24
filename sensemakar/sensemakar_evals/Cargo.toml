@@ -23,3 +23,6 @@ thiserror = "2.0.20"
 tokio = { workspace = true, features = ["full"] }
 sensemakar = { path = "../sensemakar_core" }
 sensemakar_types = { path = "../sensemakar_types" }
+
+[lints]
+workspace = true

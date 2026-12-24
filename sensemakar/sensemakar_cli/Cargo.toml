@@ -25,3 +25,6 @@ sensemakar_types = { path = "../sensemakar_types" }
 
 [dev-dependencies]
 tempfile = "3.14.0"
+
+[lints]
+workspace = true

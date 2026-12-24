@@ -10,13 +10,13 @@ members = [
 resolver = "2"
 
 [workspace.package]
-rust-version = "1.95"
+rust-version = "1.100"
 
 [workspace.dependencies]
 aide = "0.14.0"
 anyhow = "1.0.104"
-apalis = "0.7.4"
-apalis-redis = "0.7.4"
+apalis = "1.5.0"
+apalis-redis = "1.5.0"
 askama = "0.16.1"
 async-trait = "0.1.83"
 axum = "0.8.3"
