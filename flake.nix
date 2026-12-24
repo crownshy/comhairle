@@ -42,6 +42,7 @@
             # ---- Rust toolchain ----
             rustToolchain
             sqlx-cli
+            cargo-audit
             cargo-watch
             cargo-nextest
             bacon
@@ -70,12 +71,12 @@
             nodejs_22
             pnpm
             corepack
-          ] ++ lib.optionals stdenv.isDarwin [
+          ] ++ lib.optionals stdenv.hostPlatform.isDarwin [
             # macOS-specific: frameworks the aws-* and openssl crates can need
             darwin.apple_sdk.frameworks.Security
             darwin.apple_sdk.frameworks.SystemConfiguration
             darwin.apple_sdk.frameworks.CoreFoundation
-          ] ++ lib.optionals stdenv.isLinux [
+          ] ++ lib.optionals stdenv.hostPlatform.isLinux [
             # Linux-only: minikube/kubectl for local k8s work
             minikube
             kubectl
