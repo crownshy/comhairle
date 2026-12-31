@@ -3,7 +3,6 @@ import type {
 	DemographicFormDto,
 	QuestionDraftInput,
 	QuestionDto,
-	QuestionType,
 	QuestionVersionDto,
 	DemographicTag
 } from '@crownshy/api-client/api';
@@ -14,37 +13,11 @@ import {
 	type SavedForm,
 	type SavedQuestion,
 	type DemographicForm,
-	type DemographicQuestion,
-	type QuestionKind
+	type DemographicQuestion
 } from './demographicModel';
 import type { Tag } from './types';
 
 export type ApiClient = ReturnType<typeof createApiClient>;
-
-type ApiShape = { question_type: QuestionType };
-
-const API_SHAPE: Record<QuestionKind, ApiShape> = {
-	single_choice: { question_type: 'single_select' },
-	multiple_choice: { question_type: 'multi_select' },
-	number: { question_type: 'number' },
-	date: { question_type: 'date' },
-	open_text: { question_type: 'text' }
-};
-
-function kindFromVersion(version: QuestionVersionDto): QuestionKind {
-	switch (version.question_type) {
-		case 'single_select':
-			return 'single_choice';
-		case 'multi_select':
-			return 'multiple_choice';
-		case 'number':
-			return 'number';
-		case 'date':
-			return 'date';
-		case 'text':
-			return 'open_text';
-	}
-}
 
 function sortedLabels(options: QuestionVersionDto['options']): string[] {
 	return [...options].sort((a, b) => a.position - b.position).map((option) => option.label);
@@ -52,8 +25,8 @@ function sortedLabels(options: QuestionVersionDto['options']): string[] {
 
 export function questionFromDto(dto: QuestionDto): SavedQuestion {
 	const content = dto.draft ?? dto.latest_published ?? null;
-	const kind = content ? kindFromVersion(content) : 'single_choice';
-	const choice = isChoiceKind(kind);
+	const kind = content ? content.question_type : 'single_select';
+	const isChoice = isChoiceKind(kind);
 	return {
 		id: dto.id,
 		isDefault: dto.organization_id == null,
@@ -61,9 +34,9 @@ export function questionFromDto(dto: QuestionDto): SavedQuestion {
 		kind,
 		datePrecision: content?.date_precision ?? 'day',
 		tags: dto.tags.map(({ id, name }) => ({ id, name })),
-		options: content && choice ? sortedLabels(content.options) : [],
-		allowOther: choice && (content?.allow_other ?? false),
-		preferNotToSay: choice && (content?.prefer_not_to_say ?? false),
+		options: content && isChoice ? sortedLabels(content.options) : [],
+		allowOther: isChoice && (content?.allow_other ?? false),
+		preferNotToSay: isChoice && (content?.prefer_not_to_say ?? false),
 		maxSelections: content?.max_selections ?? null,
 		specialCategory: content?.special_category ?? false,
 		consentText: content?.consent_text ?? '',
@@ -91,16 +64,15 @@ export function formFromDto(dto: DemographicFormDto): SavedForm {
 }
 
 export function questionDraftInput(question: DemographicQuestion): QuestionDraftInput {
-	const shape = API_SHAPE[question.kind];
 	const choice = isChoiceKind(question.kind);
 	return {
 		text: question.text.trim(),
-		question_type: shape.question_type,
+		question_type: question.kind,
 		date_precision: question.kind === 'date' ? question.datePrecision : null,
 		options: choice ? question.options.map((o) => o.trim()).filter((o) => o !== '') : [],
 		allow_other: choice && question.allowOther,
 		prefer_not_to_say: choice && question.preferNotToSay,
-		max_selections: question.kind === 'multiple_choice' ? question.maxSelections : null,
+		max_selections: question.kind === 'multi_select' ? question.maxSelections : null,
 		special_category: question.specialCategory,
 		consent_text: question.specialCategory ? question.consentText.trim() : null,
 		tag_ids: question.tags.map((tag) => tag.id)

@@ -50,7 +50,7 @@
 </script>
 
 {#if isChoiceKind(question.kind)}
-	{#if question.kind === 'multiple_choice'}
+	{#if question.kind === 'multi_select'}
 		<p class="text-muted-foreground text-sm">
 			{selectionHint(question.kind, question.maxSelections)}
 		</p>
@@ -93,7 +93,7 @@
 	</ul>
 {:else}
 	<div class="flex flex-col gap-3">
-		{#if question.kind === 'open_text'}
+		{#if question.kind === 'text'}
 			<Textarea
 				class="min-h-32 px-4 py-3 text-base"
 				{placeholder}

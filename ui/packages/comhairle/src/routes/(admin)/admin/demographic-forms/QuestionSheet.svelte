@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import type { DatePrecision } from '@crownshy/api-client/api';
+	import type { DatePrecision, QuestionType } from '@crownshy/api-client/api';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -26,8 +26,7 @@
 		nextVersionNumber,
 		QUESTION_KIND_LABELS,
 		selectionHint,
-		type DemographicQuestion,
-		type QuestionKind
+		type DemographicQuestion
 	} from './demographicModel';
 	import type { Tag } from './types';
 
@@ -81,16 +80,8 @@
 		return () => clearTimeout(timer);
 	});
 
-	const KIND_OPTIONS: QuestionKind[] = [
-		'single_choice',
-		'multiple_choice',
-		'number',
-		'date',
-		'open_text'
-	];
 	const DATE_PRECISIONS = Object.keys(DATE_PRECISION_LABELS) as DatePrecision[];
 
-	const kinds: QuestionKind[] = $derived(KIND_OPTIONS);
 	const unusedTags = $derived(tags.filter((tag) => !draft.tags.some((t) => t.id === tag.id)));
 	const title = $derived(isNew ? 'Create a new question' : 'Edit question');
 	const publishLabel = $derived(
@@ -119,7 +110,7 @@
 		draft.maxSelections = Number.isNaN(value) ? null : Math.max(1, value);
 	}
 
-	function setKind(kind: QuestionKind) {
+	function setKind(kind: QuestionType) {
 		draft.kind = kind;
 		previewAnswer = emptyAnswer();
 		if (isChoiceKind(kind) && draft.options.length === 0) draft.options = ['', '', ''];
@@ -171,13 +162,13 @@
 					<Select.Root
 						type="single"
 						value={draft.kind}
-						onValueChange={(value) => setKind(value as QuestionKind)}
+						onValueChange={(value) => setKind(value as QuestionType)}
 					>
 						<Select.Trigger id="question-kind" class="w-full">
 							{QUESTION_KIND_LABELS[draft.kind]}
 						</Select.Trigger>
 						<Select.Content>
-							{#each kinds as kind (kind)}
+							{#each ['multi_select', 'single_select', 'number', 'date', 'text'] as QuestionType[] as kind (kind)}
 								<Select.Item value={kind} label={QUESTION_KIND_LABELS[kind]}>
 									{QUESTION_KIND_LABELS[kind]}
 								</Select.Item>
@@ -267,7 +258,7 @@
 					</div>
 				</div>
 
-				{#if draft.kind === 'multiple_choice'}
+				{#if draft.kind === 'multi_select'}
 					<div class="flex flex-col gap-2">
 						<Label for="max-selections" class="text-base"
 							>Choices people can select</Label
@@ -377,7 +368,7 @@
 				</p>
 
 				{#if isChoice}
-					{#if draft.kind === 'multiple_choice'}
+					{#if draft.kind === 'multi_select'}
 						<p class="text-muted-foreground text-sm">
 							{selectionHint(draft.kind, draft.maxSelections)}
 						</p>

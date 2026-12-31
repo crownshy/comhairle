@@ -1,14 +1,12 @@
-import type { DatePrecision } from '@crownshy/api-client/api';
+import type { DatePrecision, QuestionType } from '@crownshy/api-client/api';
 import type { Tag } from './types';
 
-export type QuestionKind = 'single_choice' | 'multiple_choice' | 'number' | 'date' | 'open_text';
-
-export const QUESTION_KIND_LABELS: Record<QuestionKind, string> = {
-	single_choice: 'Single choice',
-	multiple_choice: 'Multiple choice',
+export const QUESTION_KIND_LABELS: Record<QuestionType, string> = {
+	single_select: 'Single choice',
+	multi_select: 'Multiple choice',
 	number: 'Number',
 	date: 'Date',
-	open_text: 'Open text'
+	text: 'Open text'
 };
 
 export const DATE_PRECISION_LABELS: Record<DatePrecision, string> = {
@@ -23,30 +21,30 @@ const DATE_PLACEHOLDERS: Record<DatePrecision, string> = {
 	year: 'YYYY'
 };
 
-const DEFAULT_PLACEHOLDERS: Record<Exclude<QuestionKind, 'date'>, string> = {
-	single_choice: '',
-	multiple_choice: '',
+const DEFAULT_PLACEHOLDERS: Record<Exclude<QuestionType, 'date'>, string> = {
+	single_select: '',
+	multi_select: '',
 	number: 'Enter a number',
-	open_text: 'Type your answer'
+	text: 'Type your answer'
 };
 
-export const isChoiceKind = (kind: QuestionKind) =>
-	kind === 'single_choice' || kind === 'multiple_choice';
+export const isChoiceKind = (kind: QuestionType) =>
+	kind === 'single_select' || kind === 'multi_select';
 
-export const selectionHint = (kind: QuestionKind, maxSelections: number | null) => {
-	if (kind !== 'multiple_choice') return '';
+export const selectionHint = (kind: QuestionType, maxSelections: number | null) => {
+	if (kind !== 'multi_select') return '';
 	if (maxSelections === null) return 'Select all that apply';
 	return maxSelections === 1 ? 'Select one' : `Select up to ${maxSelections}`;
 };
 
-export const defaultPlaceholder = (kind: QuestionKind, datePrecision: DatePrecision) =>
+export const defaultPlaceholder = (kind: QuestionType, datePrecision: DatePrecision) =>
 	kind === 'date' ? DATE_PLACEHOLDERS[datePrecision] : DEFAULT_PLACEHOLDERS[kind];
 
 export type DemographicQuestion = {
 	id: string | null;
 	isDefault: boolean;
 	text: string;
-	kind: QuestionKind;
+	kind: QuestionType;
 	datePrecision: DatePrecision;
 	tags: Tag[];
 	options: string[];
@@ -87,7 +85,7 @@ export const blankQuestion = (): DemographicQuestion => ({
 	id: null,
 	isDefault: false,
 	text: '',
-	kind: 'single_choice',
+	kind: 'single_select',
 	datePrecision: 'day',
 	tags: [],
 	options: ['', '', ''],

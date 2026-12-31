@@ -11,21 +11,21 @@ import {
 
 describe('toggleChoice', () => {
 	it('keeps one selection for single choice', () => {
-		const first = toggleChoice(emptyAnswer(), 'A', 'single_choice', null);
-		expect(toggleChoice(first, 'B', 'single_choice', null).selected).toEqual(['B']);
+		const first = toggleChoice(emptyAnswer(), 'A', 'single_select', null);
+		expect(toggleChoice(first, 'B', 'single_select', null).selected).toEqual(['B']);
 	});
 
 	it('stops at the maximum for multiple choice', () => {
-		let answer = toggleChoice(emptyAnswer(), 'A', 'multiple_choice', 2);
-		answer = toggleChoice(answer, 'B', 'multiple_choice', 2);
-		expect(isChoiceDisabled(answer, 'C', 'multiple_choice', 2)).toBe(true);
-		expect(toggleChoice(answer, 'C', 'multiple_choice', 2).selected).toEqual(['A', 'B']);
+		let answer = toggleChoice(emptyAnswer(), 'A', 'multi_select', 2);
+		answer = toggleChoice(answer, 'B', 'multi_select', 2);
+		expect(isChoiceDisabled(answer, 'C', 'multi_select', 2)).toBe(true);
+		expect(toggleChoice(answer, 'C', 'multi_select', 2).selected).toEqual(['A', 'B']);
 	});
 
 	it('makes prefer not to say exclusive and exempt from the maximum', () => {
-		let answer = toggleChoice(emptyAnswer(), 'A', 'multiple_choice', 1);
-		expect(isChoiceDisabled(answer, PREFER_NOT_TO_SAY, 'multiple_choice', 1)).toBe(false);
-		answer = toggleChoice(answer, PREFER_NOT_TO_SAY, 'multiple_choice', 1);
+		let answer = toggleChoice(emptyAnswer(), 'A', 'multi_select', 1);
+		expect(isChoiceDisabled(answer, PREFER_NOT_TO_SAY, 'multi_select', 1)).toBe(false);
+		answer = toggleChoice(answer, PREFER_NOT_TO_SAY, 'multi_select', 1);
 		expect(answer.selected).toEqual([PREFER_NOT_TO_SAY]);
 	});
 });

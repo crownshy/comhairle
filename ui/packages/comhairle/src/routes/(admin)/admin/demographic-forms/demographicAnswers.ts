@@ -1,4 +1,4 @@
-import type { QuestionKind } from './demographicModel';
+import type { QuestionType } from '@crownshy/api-client/api';
 
 export const PREFER_NOT_TO_SAY = 'Prefer not to say';
 export const OTHER_CHOICE = 'Other (please specify)';
@@ -13,10 +13,10 @@ const countableSelections = (answer: Answer) =>
 export function isChoiceDisabled(
 	answer: Answer,
 	choice: string,
-	kind: QuestionKind,
+	kind: QuestionType,
 	maxSelections: number | null
 ) {
-	if (kind !== 'multiple_choice' || maxSelections === null) return false;
+	if (kind !== 'multi_select' || maxSelections === null) return false;
 	if (choice === PREFER_NOT_TO_SAY || answer.selected.includes(choice)) return false;
 	return countableSelections(answer) >= maxSelections;
 }
@@ -24,13 +24,13 @@ export function isChoiceDisabled(
 export function toggleChoice(
 	answer: Answer,
 	choice: string,
-	kind: QuestionKind,
+	kind: QuestionType,
 	maxSelections: number | null
 ): Answer {
 	let selected: string[];
 	if (answer.selected.includes(choice)) {
 		selected = answer.selected.filter((value) => value !== choice);
-	} else if (kind === 'single_choice' || choice === PREFER_NOT_TO_SAY) {
+	} else if (kind === 'single_select' || choice === PREFER_NOT_TO_SAY) {
 		selected = [choice];
 	} else if (isChoiceDisabled(answer, choice, kind, maxSelections)) {
 		return answer;
