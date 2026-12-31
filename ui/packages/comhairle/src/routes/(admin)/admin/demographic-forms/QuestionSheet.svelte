@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import type { DatePrecision, QuestionType } from '@crownshy/api-client/api';
+	import { DatePrecision, type QuestionType } from '@crownshy/api-client/api';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -21,10 +21,9 @@
 	import PhonePreview from './PhonePreview.svelte';
 	import QuestionAnswers from './QuestionAnswers.svelte';
 	import {
-		DATE_PRECISION_LABELS,
-		isChoiceKind,
+		getQuestionLabel,
+		isSelectType,
 		nextVersionNumber,
-		QUESTION_KIND_LABELS,
 		selectionHint,
 		type DemographicQuestion
 	} from './demographicModel';
@@ -80,7 +79,16 @@
 		return () => clearTimeout(timer);
 	});
 
-	const DATE_PRECISIONS = Object.keys(DATE_PRECISION_LABELS) as DatePrecision[];
+	function getDatePrecisionLabel(precision: DatePrecision): string {
+		switch (precision) {
+			case 'day':
+				return 'Day (YYYY/MM/DD)';
+			case 'month':
+				return 'Month (YYYY/MM)';
+			case 'year':
+				return 'Year (YYYY)';
+		}
+	}
 
 	const unusedTags = $derived(tags.filter((tag) => !draft.tags.some((t) => t.id === tag.id)));
 	const title = $derived(isNew ? 'Create a new question' : 'Edit question');
@@ -88,9 +96,9 @@
 		addsToForm ? 'Publish and add to form' : `Publish v${nextVersionNumber(draft)}`
 	);
 
-	const isChoice = $derived(isChoiceKind(draft.kind));
+	const isSelect = $derived(isSelectType(draft.kind));
 	const hasText = $derived(draft.text.trim() !== '');
-	const hasChoices = $derived(!isChoice || draft.options.some((o) => o.trim() !== ''));
+	const hasChoices = $derived(!isSelect || draft.options.some((o) => o.trim() !== ''));
 	const hasConsent = $derived(!draft.specialCategory || draft.consentText.trim() !== '');
 	const isValid = $derived(hasText && hasChoices && hasConsent);
 	const canPublish = $derived(isValid && draft.tags.length > 0);
@@ -113,7 +121,7 @@
 	function setKind(kind: QuestionType) {
 		draft.kind = kind;
 		previewAnswer = emptyAnswer();
-		if (isChoiceKind(kind) && draft.options.length === 0) draft.options = ['', '', ''];
+		if (isSelectType(kind) && draft.options.length === 0) draft.options = ['', '', ''];
 	}
 
 	async function addNewTag() {
@@ -165,12 +173,12 @@
 						onValueChange={(value) => setKind(value as QuestionType)}
 					>
 						<Select.Trigger id="question-kind" class="w-full">
-							{QUESTION_KIND_LABELS[draft.kind]}
+							{getQuestionLabel(draft.kind)}
 						</Select.Trigger>
 						<Select.Content>
 							{#each ['multi_select', 'single_select', 'number', 'date', 'text'] as QuestionType[] as kind (kind)}
-								<Select.Item value={kind} label={QUESTION_KIND_LABELS[kind]}>
-									{QUESTION_KIND_LABELS[kind]}
+								<Select.Item value={kind} label={getQuestionLabel(kind)}>
+									{getQuestionLabel(kind)}
 								</Select.Item>
 							{/each}
 						</Select.Content>
@@ -187,15 +195,15 @@
 								(draft.datePrecision = value as DatePrecision)}
 						>
 							<Select.Trigger id="date-precision" class="w-full">
-								{DATE_PRECISION_LABELS[draft.datePrecision]}
+								{getDatePrecisionLabel(draft.datePrecision)}
 							</Select.Trigger>
 							<Select.Content>
-								{#each DATE_PRECISIONS as precision (precision)}
+								{#each DatePrecision.options as precision (precision)}
 									<Select.Item
 										value={precision}
-										label={DATE_PRECISION_LABELS[precision]}
+										label={getDatePrecisionLabel(precision)}
 									>
-										{DATE_PRECISION_LABELS[precision]}
+										{getDatePrecisionLabel(precision)}
 									</Select.Item>
 								{/each}
 							</Select.Content>
@@ -280,7 +288,7 @@
 
 				<div class="border-border mt-auto flex flex-col gap-4 border-t pt-4">
 					<h3 class="text-base font-semibold">Settings</h3>
-					{#if isChoice}
+					{#if isSelect}
 						<div class="flex items-center justify-between gap-4">
 							<Label for="allow-other" class="text-base">Add "Other" option</Label>
 							<Switch id="allow-other" bind:checked={draft.allowOther} />
@@ -367,7 +375,7 @@
 					{draft.text.trim() === '' ? 'Type a question' : draft.text}
 				</p>
 
-				{#if isChoice}
+				{#if isSelect}
 					{#if draft.kind === 'multi_select'}
 						<p class="text-muted-foreground text-sm">
 							{selectionHint(draft.kind, draft.maxSelections)}

@@ -9,7 +9,7 @@ import type {
 import type { createApiClient } from '@crownshy/api-client/client';
 import { tryCatchAsync, type ErrorType } from '$lib/utils/errorHandling';
 import {
-	isChoiceKind,
+	isSelectType,
 	type SavedForm,
 	type SavedQuestion,
 	type DemographicForm,
@@ -25,18 +25,18 @@ function sortedLabels(options: QuestionVersionDto['options']): string[] {
 
 export function questionFromDto(dto: QuestionDto): SavedQuestion {
 	const content = dto.draft ?? dto.latest_published ?? null;
-	const kind = content ? content.question_type : 'single_select';
-	const isChoice = isChoiceKind(kind);
+	const type = content ? content.question_type : 'single_select';
+	const isSelect = isSelectType(type);
 	return {
 		id: dto.id,
 		isDefault: dto.organization_id == null,
 		text: content?.text ?? '',
-		kind,
+		kind: type,
 		datePrecision: content?.date_precision ?? 'day',
 		tags: dto.tags.map(({ id, name }) => ({ id, name })),
-		options: content && isChoice ? sortedLabels(content.options) : [],
-		allowOther: isChoice && (content?.allow_other ?? false),
-		preferNotToSay: isChoice && (content?.prefer_not_to_say ?? false),
+		options: content && isSelect ? sortedLabels(content.options) : [],
+		allowOther: isSelect && (content?.allow_other ?? false),
+		preferNotToSay: isSelect && (content?.prefer_not_to_say ?? false),
 		maxSelections: content?.max_selections ?? null,
 		specialCategory: content?.special_category ?? false,
 		consentText: content?.consent_text ?? '',
@@ -64,7 +64,7 @@ export function formFromDto(dto: DemographicFormDto): SavedForm {
 }
 
 export function questionDraftInput(question: DemographicQuestion): QuestionDraftInput {
-	const choice = isChoiceKind(question.kind);
+	const choice = isSelectType(question.kind);
 	return {
 		text: question.text.trim(),
 		question_type: question.kind,

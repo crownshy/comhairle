@@ -12,7 +12,7 @@
 	} from './demographicAnswers';
 	import {
 		defaultPlaceholder,
-		isChoiceKind,
+		isSelectType,
 		selectionHint,
 		type DemographicQuestion
 	} from './demographicModel';
@@ -49,7 +49,7 @@
 	}
 </script>
 
-{#if isChoiceKind(question.kind)}
+{#if isSelectType(question.kind)}
 	{#if question.kind === 'multi_select'}
 		<p class="text-muted-foreground text-sm">
 			{selectionHint(question.kind, question.maxSelections)}

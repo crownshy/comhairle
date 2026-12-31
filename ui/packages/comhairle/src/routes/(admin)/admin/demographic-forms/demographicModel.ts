@@ -1,35 +1,11 @@
 import type { DatePrecision, QuestionType } from '@crownshy/api-client/api';
 import type { Tag } from './types';
+import { kebabToSentenceCase } from '$lib/utils/casingUtils';
 
-export const QUESTION_KIND_LABELS: Record<QuestionType, string> = {
-	single_select: 'Single choice',
-	multi_select: 'Multiple choice',
-	number: 'Number',
-	date: 'Date',
-	text: 'Open text'
-};
+export const getQuestionLabel = (type: QuestionType): string => kebabToSentenceCase(type);
 
-export const DATE_PRECISION_LABELS: Record<DatePrecision, string> = {
-	day: 'Day (YYYY/MM/DD)',
-	month: 'Month (YYYY/MM)',
-	year: 'Year (YYYY)'
-};
-
-const DATE_PLACEHOLDERS: Record<DatePrecision, string> = {
-	day: 'YYYY/MM/DD',
-	month: 'YYYY/MM',
-	year: 'YYYY'
-};
-
-const DEFAULT_PLACEHOLDERS: Record<Exclude<QuestionType, 'date'>, string> = {
-	single_select: '',
-	multi_select: '',
-	number: 'Enter a number',
-	text: 'Type your answer'
-};
-
-export const isChoiceKind = (kind: QuestionType) =>
-	kind === 'single_select' || kind === 'multi_select';
+export const isSelectType = (type: QuestionType) =>
+	type === 'single_select' || type === 'multi_select';
 
 export const selectionHint = (kind: QuestionType, maxSelections: number | null) => {
 	if (kind !== 'multi_select') return '';
@@ -37,8 +13,27 @@ export const selectionHint = (kind: QuestionType, maxSelections: number | null) 
 	return maxSelections === 1 ? 'Select one' : `Select up to ${maxSelections}`;
 };
 
-export const defaultPlaceholder = (kind: QuestionType, datePrecision: DatePrecision) =>
-	kind === 'date' ? DATE_PLACEHOLDERS[datePrecision] : DEFAULT_PLACEHOLDERS[kind];
+export function defaultPlaceholder(type: QuestionType, datePrecision: DatePrecision): string {
+	switch (type) {
+		case 'single_select':
+		case 'multi_select':
+			return '';
+		case 'number':
+			return 'Enter a number';
+		case 'text':
+			return 'Type your answer';
+		case 'date': {
+			switch (datePrecision) {
+				case 'day':
+					return 'YYYY/MM/DD';
+				case 'month':
+					return 'YYYY/MM';
+				case 'year':
+					return 'YYYY';
+			}
+		}
+	}
+}
 
 export type DemographicQuestion = {
 	id: string | null;

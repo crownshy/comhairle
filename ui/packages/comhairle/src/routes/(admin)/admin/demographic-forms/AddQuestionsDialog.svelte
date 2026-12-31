@@ -2,7 +2,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import TagBadge, { SPECIAL_CATEGORY_NAME } from './TagBadge.svelte';
 	import { Button } from '$lib/components/ui/button';
-	import { QUESTION_KIND_LABELS, type SavedQuestion } from './demographicModel';
+	import { getQuestionLabel, type SavedQuestion } from './demographicModel';
 	import Dialog from '$lib/components/Dialog.svelte';
 	import SearchBar from '$lib/components/SearchBar.svelte';
 	import * as Table from '$lib/components/ui/table';
@@ -118,7 +118,7 @@
 								</label>
 							</Table.Cell>
 							<Table.Cell class="text-muted-foreground text-sm">
-								{QUESTION_KIND_LABELS[question.kind]}
+								{getQuestionLabel(question.kind)}
 							</Table.Cell>
 							<Table.Cell>
 								<span class="flex items-center gap-x-1">

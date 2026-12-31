@@ -21,7 +21,7 @@
 		blankQuestion,
 		duplicateQuestionDraft,
 		formsUsingQuestion,
-		QUESTION_KIND_LABELS,
+		getQuestionLabel,
 		type DemographicQuestion
 	} from '../../demographicModel';
 	import type { PageProps } from './$types';
@@ -291,7 +291,7 @@
 							</div>
 						</Table.Cell>
 						<Table.Cell class="text-muted-foreground text-sm">
-							{QUESTION_KIND_LABELS[question.kind]}
+							{getQuestionLabel(question.kind)}
 						</Table.Cell>
 						<Table.Cell>
 							<Badge

@@ -13,7 +13,7 @@ export function snakeToStartCase(str: string) {
 }
 
 export const kebabToSentenceCase = (str: string): string => {
-	const sentence = str.replaceAll('-', ' ');
+	const sentence = str.replaceAll(/[-_]/g, ' ');
 	return sentence[0].toLocaleUpperCase() + sentence.slice(1).toLocaleLowerCase();
 };
 
