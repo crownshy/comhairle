@@ -74,13 +74,13 @@
 					class="border-border mb-5 flex flex-col-reverse items-center justify-between gap-x-5 border-b-2 pt-4 pb-3 md:flex-row"
 				>
 					<div
-						class="flex shrink-0 grow flex-col gap-y-1 text-xl font-semibold text-pretty wrap-anywhere sm:text-2xl"
+						class="flex max-w-full shrink-0 grow flex-col gap-y-1 text-xl font-semibold text-pretty wrap-anywhere sm:text-2xl"
 					>
 						{title}
 						{#if description}
-							<span class="text-muted-foreground text-base font-medium">
+							<div class="text-muted-foreground text-base font-medium text-pretty">
 								{description}
-							</span>
+							</div>
 						{/if}
 					</div>
 					<span class="flex shrink grow-0 flex-row items-center gap-x-2 lg:mr-4">

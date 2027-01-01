@@ -246,9 +246,9 @@
 													: 'Set to required'}
 											</DropdownMenu.Item>
 											{#if row.question.isDefault}
-												<DropdownMenu.Label
-													>Default question</DropdownMenu.Label
-												>
+												<DropdownMenu.Label>
+													Default question
+												</DropdownMenu.Label>
 											{:else}
 												<DropdownMenu.Item
 													onSelect={() => onEditQuestion(row.id)}

@@ -48,7 +48,7 @@ export function questionFromDto(dto: QuestionDto): SavedQuestion {
 
 export function formFromDto(dto: DemographicFormDto): SavedForm {
 	const content = dto.draft ?? dto.latest_published ?? null;
-	const entries = content ? [...content.entries].sort((a, b) => a.position - b.position) : [];
+	const entries = content?.entries.toSorted((a, b) => a.position - b.position) ?? [];
 	return {
 		id: dto.id,
 		name: content?.name ?? '',
