@@ -3,7 +3,6 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import TagBadge, { SPECIAL_CATEGORY_NAME } from './TagBadge.svelte';
-	import ConsentCheck from './ConsentCheck.svelte';
 	import { emptyAnswer } from './demographicAnswers';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
@@ -21,6 +20,7 @@
 		type SavedQuestion
 	} from './demographicModel';
 	import Dialog from '$lib/components/Dialog.svelte';
+	import { Checkbox } from '$lib/components/ui/checkbox';
 
 	type Props = {
 		form: DemographicForm;
@@ -310,12 +310,12 @@
 			<div class="flex h-full min-h-0 flex-col gap-3">
 				{#snippet consentFooter()}
 					{#if preview}
-						<ConsentCheck
-							id={`consent-${preview.id}`}
-							text={preview.consentText}
-							checked={consents[preview.id] ?? false}
-							onChange={(checked) => (consents[preview.id] = checked)}
-						/>
+						<div class="flex items-start gap-3">
+							<Checkbox id="preview-consent-{preview.id}" class="mt-1" />
+							<label for="preview-consent-{preview.id}" class="text-base">
+								{preview.consentText}
+							</label>
+						</div>
 					{/if}
 				{/snippet}
 				<PhonePreview

@@ -4,8 +4,6 @@
 	import { GripVertical, Plus, Trash2, X } from '@lucide/svelte';
 	import Dialog from '$lib/components/Dialog.svelte';
 	import TagBadge, { SPECIAL_CATEGORY_NAME } from './TagBadge.svelte';
-	import ConsentCheck from './ConsentCheck.svelte';
-	import { emptyAnswer } from './demographicAnswers';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Input } from '$lib/components/ui/input';
@@ -25,6 +23,7 @@
 	} from './demographicModel';
 	import type { Tag } from './types';
 	import IDialog from '$lib/interfaces/Dialog.svelte';
+	import { Checkbox } from '$lib/components/ui/checkbox';
 
 	type SaveOptions = { publish: boolean; asNew: boolean };
 
@@ -58,8 +57,6 @@
 	}: Props = $props();
 
 	let draft = $state(untrack(() => $state.snapshot(question)));
-	let previewAnswer = $state(emptyAnswer());
-	let previewConsent = $state(false);
 	let newTagName = $state('');
 	let creatingTag = $state(false);
 
@@ -104,7 +101,6 @@
 
 	function setKind(kind: QuestionType) {
 		draft.kind = kind;
-		previewAnswer = emptyAnswer();
 		if (isSelectType(kind) && draft.options.length === 0) draft.options = ['', '', ''];
 	}
 
@@ -335,17 +331,14 @@
 			</div>
 
 			{#snippet consentFooter()}
-				<ConsentCheck
-					id="preview-consent"
-					text={draft.consentText}
-					checked={previewConsent}
-					onChange={(checked) => (previewConsent = checked)}
-				/>
+				<div class="flex items-start gap-3">
+					<Checkbox id="preview-consent" class="mt-1" />
+					<label for="preview-consent" class="text-base">{draft.consentText}</label>
+				</div>
 			{/snippet}
 
 			<PhonePreview
 				showNext={draft.specialCategory}
-				nextDisabled={!previewConsent}
 				footer={draft.specialCategory ? consentFooter : undefined}
 				step={1}
 				steps={2}
