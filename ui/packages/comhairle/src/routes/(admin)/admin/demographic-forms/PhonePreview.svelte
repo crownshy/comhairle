@@ -105,16 +105,16 @@
 					<div class="border-border mt-6 flex flex-col gap-4 border-t pt-4">
 						{@render footer?.()}
 						{#if showNext}
-							<Button class="w-full" disabled={nextDisabled} onclick={onNext}
-								>{nextLabel}</Button
-							>
+							<Button class="w-full" disabled={nextDisabled} onclick={onNext}>
+								{nextLabel}
+							</Button>
 						{/if}
 					</div>
 				{/if}
 			</div>
 			{#if device === 'phone'}
 				<span
-					class="bg-foreground/25 mx-auto mt-4 h-1 w-28 shrink-0 rounded-full"
+					class="bg-foreground/25 absolute bottom-4 left-1/2 h-1 w-28 -translate-x-1/2 rounded-full"
 					aria-hidden="true"
 				></span>
 			{/if}
