@@ -1,15 +1,9 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import type { DatePrecision } from '@crownshy/api-client/api';
-	import GripVertical from '@lucide/svelte/icons/grip-vertical';
-	import Plus from '@lucide/svelte/icons/plus';
-	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-	import X from '@lucide/svelte/icons/x';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
+	import { DatePrecision, type QuestionType } from '@crownshy/api-client/api';
+	import { GripVertical, Plus, Trash2, X } from '@lucide/svelte';
+	import Dialog from '$lib/components/Dialog.svelte';
 	import TagBadge, { SPECIAL_CATEGORY_NAME } from './TagBadge.svelte';
-	import ConsentCheck from './ConsentCheck.svelte';
-	import { emptyAnswer } from './demographicAnswers';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Input } from '$lib/components/ui/input';
@@ -21,15 +15,15 @@
 	import PhonePreview from './PhonePreview.svelte';
 	import QuestionAnswers from './QuestionAnswers.svelte';
 	import {
-		DATE_PRECISION_LABELS,
-		isChoiceKind,
+		getQuestionLabel,
+		isSelectType,
 		nextVersionNumber,
-		QUESTION_KIND_LABELS,
 		selectionHint,
-		type DemographicQuestion,
-		type QuestionKind
+		type DemographicQuestion
 	} from './demographicModel';
 	import type { Tag } from './types';
+	import IDialog from '$lib/interfaces/Dialog.svelte';
+	import { Checkbox } from '$lib/components/ui/checkbox';
 
 	type SaveOptions = { publish: boolean; asNew: boolean };
 
@@ -53,7 +47,6 @@
 		question,
 		isNew,
 		addsToForm,
-		focusConsent = false,
 		tags,
 		usedInFormList,
 		onCreateTag,
@@ -64,42 +57,29 @@
 	}: Props = $props();
 
 	let draft = $state(untrack(() => $state.snapshot(question)));
-	let previewAnswer = $state(emptyAnswer());
-	let previewConsent = $state(false);
 	let newTagName = $state('');
 	let creatingTag = $state(false);
-	let confirmOpen = $state(false);
-	let highlightConsent = $state(untrack(() => focusConsent));
 
-	$effect(() => {
-		if (!focusConsent) return;
-		const timer = setTimeout(() => {
-			const field = document.getElementById('consent-text');
-			field?.scrollIntoView({ block: 'center' });
-			field?.focus();
-		}, 150);
-		return () => clearTimeout(timer);
-	});
+	function getDatePrecisionLabel(precision: DatePrecision): string {
+		switch (precision) {
+			case 'day':
+				return 'Day (YYYY/MM/DD)';
+			case 'month':
+				return 'Month (YYYY/MM)';
+			case 'year':
+				return 'Year (YYYY)';
+		}
+	}
 
-	const KIND_OPTIONS: QuestionKind[] = [
-		'single_choice',
-		'multiple_choice',
-		'number',
-		'date',
-		'open_text'
-	];
-	const DATE_PRECISIONS = Object.keys(DATE_PRECISION_LABELS) as DatePrecision[];
-
-	const kinds: QuestionKind[] = $derived(KIND_OPTIONS);
 	const unusedTags = $derived(tags.filter((tag) => !draft.tags.some((t) => t.id === tag.id)));
 	const title = $derived(isNew ? 'Create a new question' : 'Edit question');
 	const publishLabel = $derived(
 		addsToForm ? 'Publish and add to form' : `Publish v${nextVersionNumber(draft)}`
 	);
 
-	const isChoice = $derived(isChoiceKind(draft.kind));
+	const isSelect = $derived(isSelectType(draft.kind));
 	const hasText = $derived(draft.text.trim() !== '');
-	const hasChoices = $derived(!isChoice || draft.options.some((o) => o.trim() !== ''));
+	const hasChoices = $derived(!isSelect || draft.options.some((o) => o.trim() !== ''));
 	const hasConsent = $derived(!draft.specialCategory || draft.consentText.trim() !== '');
 	const isValid = $derived(hasText && hasChoices && hasConsent);
 	const canPublish = $derived(isValid && draft.tags.length > 0);
@@ -108,7 +88,7 @@
 	// Publishing a question that forms already use changes those forms, so confirm first.
 	function handlePublish() {
 		if (!isNew && usedInForms > 0) {
-			confirmOpen = true;
+			IDialog.open('confirm-publish');
 			return;
 		}
 		onSave($state.snapshot(draft), { publish: true, asNew: false });
@@ -119,10 +99,9 @@
 		draft.maxSelections = Number.isNaN(value) ? null : Math.max(1, value);
 	}
 
-	function setKind(kind: QuestionKind) {
+	function setKind(kind: QuestionType) {
 		draft.kind = kind;
-		previewAnswer = emptyAnswer();
-		if (isChoiceKind(kind) && draft.options.length === 0) draft.options = ['', '', ''];
+		if (isSelectType(kind) && draft.options.length === 0) draft.options = ['', '', ''];
 	}
 
 	async function addNewTag() {
@@ -171,15 +150,15 @@
 					<Select.Root
 						type="single"
 						value={draft.kind}
-						onValueChange={(value) => setKind(value as QuestionKind)}
+						onValueChange={(value) => setKind(value as QuestionType)}
 					>
 						<Select.Trigger id="question-kind" class="w-full">
-							{QUESTION_KIND_LABELS[draft.kind]}
+							{getQuestionLabel(draft.kind)}
 						</Select.Trigger>
 						<Select.Content>
-							{#each kinds as kind (kind)}
-								<Select.Item value={kind} label={QUESTION_KIND_LABELS[kind]}>
-									{QUESTION_KIND_LABELS[kind]}
+							{#each ['multi_select', 'single_select', 'number', 'date', 'text'] as QuestionType[] as kind (kind)}
+								<Select.Item value={kind} label={getQuestionLabel(kind)}>
+									{getQuestionLabel(kind)}
 								</Select.Item>
 							{/each}
 						</Select.Content>
@@ -196,15 +175,15 @@
 								(draft.datePrecision = value as DatePrecision)}
 						>
 							<Select.Trigger id="date-precision" class="w-full">
-								{DATE_PRECISION_LABELS[draft.datePrecision]}
+								{getDatePrecisionLabel(draft.datePrecision)}
 							</Select.Trigger>
 							<Select.Content>
-								{#each DATE_PRECISIONS as precision (precision)}
+								{#each DatePrecision.options as precision (precision)}
 									<Select.Item
 										value={precision}
-										label={DATE_PRECISION_LABELS[precision]}
+										label={getDatePrecisionLabel(precision)}
 									>
-										{DATE_PRECISION_LABELS[precision]}
+										{getDatePrecisionLabel(precision)}
 									</Select.Item>
 								{/each}
 							</Select.Content>
@@ -267,11 +246,11 @@
 					</div>
 				</div>
 
-				{#if draft.kind === 'multiple_choice'}
+				{#if draft.kind === 'multi_select'}
 					<div class="flex flex-col gap-2">
-						<Label for="max-selections" class="text-base"
-							>Choices people can select</Label
-						>
+						<Label for="max-selections" class="text-base">
+							Choices people can select
+						</Label>
 						<Input
 							id="max-selections"
 							type="number"
@@ -289,15 +268,15 @@
 
 				<div class="border-border mt-auto flex flex-col gap-4 border-t pt-4">
 					<h3 class="text-base font-semibold">Settings</h3>
-					{#if isChoice}
+					{#if isSelect}
 						<div class="flex items-center justify-between gap-4">
 							<Label for="allow-other" class="text-base">Add "Other" option</Label>
 							<Switch id="allow-other" bind:checked={draft.allowOther} />
 						</div>
 						<div class="flex items-center justify-between gap-4">
-							<Label for="prefer-not-to-say" class="text-base"
-								>Add "Prefer not to say"</Label
-							>
+							<Label for="prefer-not-to-say" class="text-base">
+								Add "Prefer not to say"
+							</Label>
 							<Switch id="prefer-not-to-say" bind:checked={draft.preferNotToSay} />
 						</div>
 					{/if}
@@ -320,8 +299,6 @@
 								rows={3}
 								bind:value={draft.consentText}
 								placeholder="Explain why this data is collected and how it will be used"
-								class={highlightConsent ? 'ring-primary ring-2' : ''}
-								onblur={() => (highlightConsent = false)}
 							/>
 							<span class="text-muted-foreground text-sm">
 								Shown as a checkbox at the bottom of this question. Participants
@@ -331,43 +308,37 @@
 					{/if}
 				</div>
 				{#if !isNew && canDelete}
-					<AlertDialog.Root>
-						<AlertDialog.Trigger
-							class={buttonVariants({ variant: 'destructiveOutline' })}
-						>
-							<Trash2 class="size-4" />Delete this question
-						</AlertDialog.Trigger>
-						<AlertDialog.Content>
-							<AlertDialog.Header>
-								<AlertDialog.Title>Delete this question?</AlertDialog.Title>
-								<AlertDialog.Description>
-									{usedInForms > 0
-										? `This question is used in ${usedInForms} ${usedInForms === 1 ? 'form' : 'forms'}. It will be removed from ${usedInForms === 1 ? 'it' : 'them'}, and that counts as unpublished changes. Answers already collected are kept.`
-										: 'This question will be removed from your question bank. This cannot be undone.'}
-								</AlertDialog.Description>
-							</AlertDialog.Header>
-							<AlertDialog.Footer>
-								<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-								<AlertDialog.Action onclick={onDelete}
-									>Delete question</AlertDialog.Action
-								>
-							</AlertDialog.Footer>
-						</AlertDialog.Content>
-					</AlertDialog.Root>
+					<Button
+						variant="destructiveOutline"
+						icon={Trash2}
+						command="open-dialog:delete-question"
+					>
+						Delete this question
+					</Button>
+					<Dialog
+						id="delete-question"
+						--max-width="40vw"
+						title="Delete this question?"
+						description={usedInForms > 0
+							? `This question is used in ${usedInForms} ${usedInForms === 1 ? 'form' : 'forms'}. It will be removed from ${usedInForms === 1 ? 'it' : 'them'}, and that counts as unpublished changes. Answers already collected are kept.`
+							: 'This question will be removed from your question bank. This cannot be undone.'}
+						actions={{
+							primary: { label: 'Delete', onclick: onDelete },
+							secondary: { label: 'Cancel' }
+						}}
+					/>
 				{/if}
 			</div>
 
 			{#snippet consentFooter()}
-				<ConsentCheck
-					id="preview-consent"
-					text={draft.consentText}
-					checked={previewConsent}
-					onChange={(checked) => (previewConsent = checked)}
-				/>
+				<div class="flex items-start gap-3">
+					<Checkbox id="preview-consent" class="mt-1" />
+					<label for="preview-consent" class="text-base">{draft.consentText}</label>
+				</div>
 			{/snippet}
+
 			<PhonePreview
 				showNext={draft.specialCategory}
-				nextDisabled={!previewConsent}
 				footer={draft.specialCategory ? consentFooter : undefined}
 				step={1}
 				steps={2}
@@ -376,8 +347,8 @@
 					{draft.text.trim() === '' ? 'Type a question' : draft.text}
 				</p>
 
-				{#if isChoice}
-					{#if draft.kind === 'multiple_choice'}
+				{#if isSelect}
+					{#if draft.kind === 'multi_select'}
 						<p class="text-muted-foreground text-sm">
 							{selectionHint(draft.kind, draft.maxSelections)}
 						</p>
@@ -427,11 +398,7 @@
 						Add choice
 					</Button>
 				{:else}
-					<QuestionAnswers
-						question={draft}
-						answer={previewAnswer}
-						onAnswer={(next) => (previewAnswer = next)}
-					/>
+					<QuestionAnswers question={draft} />
 				{/if}
 			</PhonePreview>
 		</div>
@@ -467,26 +434,18 @@
 				{publishLabel}
 			</Button>
 		</Sheet.Footer>
-	</Sheet.Content>
-</Sheet.Root>
-
-<AlertDialog.Root bind:open={confirmOpen}>
-	<AlertDialog.Content class="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-		<AlertDialog.Header>
-			<div class="flex flex-col items-center gap-3 text-center">
-				<span
-					class="bg-destructive/10 text-destructive flex size-11 shrink-0 items-center justify-center rounded-full"
-					aria-hidden="true"
-				>
-					<TriangleAlert class="size-6" />
-				</span>
-				<AlertDialog.Title>
-					This change affects {usedInForms}
-					{usedInForms === 1 ? 'form' : 'forms'}
-				</AlertDialog.Title>
-			</div>
-		</AlertDialog.Header>
-		<AlertDialog.Description class="bg-muted px-4 py-4">
+		<Dialog
+			id="confirm-publish"
+			--max-width="40vw"
+			title="This change affects {usedInForms} {usedInForms === 1 ? 'form' : 'forms'}"
+			actions={{
+				primary: {
+					label: 'Confirm, publish this question',
+					onclick: () => onSave($state.snapshot(draft), { publish: true, asNew: true })
+				},
+				secondary: { label: 'Cancel' }
+			}}
+		>
 			<ul class="mb-4 flex flex-wrap gap-2">
 				{#each usedInFormList as usedForm (usedForm.id)}
 					<li
@@ -498,25 +457,6 @@
 			</ul>
 			Published forms will show unpublished changes until republished. To change it for one form
 			only, save it as a new question.
-		</AlertDialog.Description>
-		<AlertDialog.Footer class="sm:flex-wrap sm:items-start">
-			<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-			<Button
-				variant="outline"
-				onclick={() => onSave($state.snapshot(draft), { publish: true, asNew: true })}
-			>
-				Save as new question
-			</Button>
-			<div class="flex flex-col items-end gap-1">
-				<AlertDialog.Action
-					onclick={() => onSave($state.snapshot(draft), { publish: true, asNew: false })}
-				>
-					Confirm, publish this question.
-				</AlertDialog.Action>
-				<span class="text-destructive text-sm">
-					This will update {usedInForms === 1 ? 'the form' : 'all forms'}.
-				</span>
-			</div>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+		</Dialog>
+	</Sheet.Content>
+</Sheet.Root>

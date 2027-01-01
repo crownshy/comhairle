@@ -1,52 +1,45 @@
-import type { DatePrecision } from '@crownshy/api-client/api';
+import type { DatePrecision, QuestionType } from '@crownshy/api-client/api';
 import type { Tag } from './types';
+import { kebabToSentenceCase } from '$lib/utils/casingUtils';
 
-export type QuestionKind = 'single_choice' | 'multiple_choice' | 'number' | 'date' | 'open_text';
+export const getQuestionLabel = (type: QuestionType): string => kebabToSentenceCase(type);
 
-export const QUESTION_KIND_LABELS: Record<QuestionKind, string> = {
-	single_choice: 'Single choice',
-	multiple_choice: 'Multiple choice',
-	number: 'Number',
-	date: 'Date',
-	open_text: 'Open text'
-};
+export const isSelectType = (type: QuestionType) =>
+	type === 'single_select' || type === 'multi_select';
 
-export const DATE_PRECISION_LABELS: Record<DatePrecision, string> = {
-	day: 'Day (YYYY/MM/DD)',
-	month: 'Month (YYYY/MM)',
-	year: 'Year (YYYY)'
-};
-
-const DATE_PLACEHOLDERS: Record<DatePrecision, string> = {
-	day: 'YYYY/MM/DD',
-	month: 'YYYY/MM',
-	year: 'YYYY'
-};
-
-const DEFAULT_PLACEHOLDERS: Record<Exclude<QuestionKind, 'date'>, string> = {
-	single_choice: '',
-	multiple_choice: '',
-	number: 'Enter a number',
-	open_text: 'Type your answer'
-};
-
-export const isChoiceKind = (kind: QuestionKind) =>
-	kind === 'single_choice' || kind === 'multiple_choice';
-
-export const selectionHint = (kind: QuestionKind, maxSelections: number | null) => {
-	if (kind !== 'multiple_choice') return '';
+export const selectionHint = (kind: QuestionType, maxSelections: number | null) => {
+	if (kind !== 'multi_select') return '';
 	if (maxSelections === null) return 'Select all that apply';
 	return maxSelections === 1 ? 'Select one' : `Select up to ${maxSelections}`;
 };
 
-export const defaultPlaceholder = (kind: QuestionKind, datePrecision: DatePrecision) =>
-	kind === 'date' ? DATE_PLACEHOLDERS[datePrecision] : DEFAULT_PLACEHOLDERS[kind];
+export function defaultPlaceholder(type: QuestionType, datePrecision: DatePrecision): string {
+	switch (type) {
+		case 'single_select':
+		case 'multi_select':
+			return '';
+		case 'number':
+			return 'Enter a number';
+		case 'text':
+			return 'Type your answer';
+		case 'date': {
+			switch (datePrecision) {
+				case 'day':
+					return 'YYYY/MM/DD';
+				case 'month':
+					return 'YYYY/MM';
+				case 'year':
+					return 'YYYY';
+			}
+		}
+	}
+}
 
 export type DemographicQuestion = {
 	id: string | null;
 	isDefault: boolean;
 	text: string;
-	kind: QuestionKind;
+	kind: QuestionType;
 	datePrecision: DatePrecision;
 	tags: Tag[];
 	options: string[];
@@ -87,7 +80,7 @@ export const blankQuestion = (): DemographicQuestion => ({
 	id: null,
 	isDefault: false,
 	text: '',
-	kind: 'single_choice',
+	kind: 'single_select',
 	datePrecision: 'day',
 	tags: [],
 	options: ['', '', ''],

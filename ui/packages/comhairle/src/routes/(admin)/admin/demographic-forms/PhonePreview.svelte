@@ -14,8 +14,6 @@
 		nextLabel?: string;
 		/** Shown at the bottom, above Next (for example a consent checkbox) */
 		footer?: Snippet;
-		/** Short caption shown under the device toggle */
-		note?: string;
 	};
 
 	let {
@@ -26,8 +24,7 @@
 		onNext,
 		nextDisabled = false,
 		nextLabel = 'Next',
-		footer,
-		note
+		footer
 	}: Props = $props();
 
 	let device = $state<'phone' | 'desktop'>('phone');
@@ -56,15 +53,12 @@
 			<AppWindow class="size-4" />
 		</Button>
 	</div>
-	{#if note}
-		<p class="text-background/70 -mt-3 text-center text-sm">{note}</p>
-	{/if}
 
 	<!-- Device frame: a phone bezel with a camera island, or a browser window. -->
 	<div
 		class="relative flex min-h-0 flex-1 flex-col border border-white/20 bg-neutral-950 shadow-lg {device ===
 		'phone'
-			? 'aspect-[9/19.5] max-w-full rounded-[2.75rem] p-2.5'
+			? 'aspect-9/19.5 max-w-full rounded-[2.75rem] p-2.5'
 			: 'w-full max-w-2xl overflow-hidden rounded-xl'}"
 	>
 		{#if device === 'phone'}
@@ -99,7 +93,7 @@
 					{#each Array(steps) as _, index (index)}
 						<span
 							class="h-1.5 rounded-full {index + 1 === step
-								? 'bg-primary flex-[6]'
+								? 'bg-primary flex-6'
 								: 'bg-primary/15 flex-1'}"
 						></span>
 					{/each}
@@ -111,16 +105,16 @@
 					<div class="border-border mt-6 flex flex-col gap-4 border-t pt-4">
 						{@render footer?.()}
 						{#if showNext}
-							<Button class="w-full" disabled={nextDisabled} onclick={onNext}
-								>{nextLabel}</Button
-							>
+							<Button class="w-full" disabled={nextDisabled} onclick={onNext}>
+								{nextLabel}
+							</Button>
 						{/if}
 					</div>
 				{/if}
 			</div>
 			{#if device === 'phone'}
 				<span
-					class="bg-foreground/25 mx-auto mt-4 h-1 w-28 shrink-0 rounded-full"
+					class="bg-foreground/25 absolute bottom-4 left-1/2 h-1 w-28 -translate-x-1/2 rounded-full"
 					aria-hidden="true"
 				></span>
 			{/if}

@@ -1,18 +1,9 @@
 <script lang="ts">
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import Plus from '@lucide/svelte/icons/plus';
-	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
 	import TagBadge, { SPECIAL_CATEGORY_NAME } from './TagBadge.svelte';
-	import ConsentCheck from './ConsentCheck.svelte';
-	import {
-		emptyAnswer,
-		isAnswered,
-		PREFER_NOT_TO_SAY,
-		summariseAnswer,
-		type Answer
-	} from './demographicAnswers';
+	import { emptyAnswer } from './demographicAnswers';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -21,7 +12,6 @@
 	import * as Sheet from '$lib/components/ui/sheet';
 	import DraggableList from '$lib/components/DraggableList.svelte';
 	import AddQuestionsDialog from './AddQuestionsDialog.svelte';
-	import PublishDialog from './PublishDialog.svelte';
 	import PhonePreview from './PhonePreview.svelte';
 	import QuestionAnswers from './QuestionAnswers.svelte';
 	import {
@@ -29,6 +19,8 @@
 		type DemographicForm,
 		type SavedQuestion
 	} from './demographicModel';
+	import Dialog from '$lib/components/Dialog.svelte';
+	import { Checkbox } from '$lib/components/ui/checkbox';
 
 	type Props = {
 		form: DemographicForm;
@@ -58,10 +50,7 @@
 		onClose
 	}: Props = $props();
 
-	let addOpen = $state(false);
-	let publishOpen = $state(false);
 	let consents = $state<Record<string, boolean>>({});
-	let answers = $state<Record<string, Answer>>({});
 	let previewId = $state<string | null>(null);
 	let finished = $state(false);
 	let dragRows = $state<Row[] | null>(null);
@@ -83,23 +72,15 @@
 	const preview = $derived(rows[previewIndex]?.question);
 	const versionLabel = $derived(`v${nextVersionNumber(form)}`);
 
-	const consentMissing = $derived(
-		!!preview?.specialCategory &&
-			!consents[preview.id] &&
-			!answers[preview.id]?.selected.includes(PREFER_NOT_TO_SAY)
-	);
+	const consentMissing = $derived(!!preview?.specialCategory && !consents[preview.id]);
 	const isLast = $derived(previewIndex >= rows.length - 1);
-	const requiredMissing = $derived(
-		!!preview &&
-			(rows[previewIndex]?.required ?? false) &&
-			!isAnswered(answers[preview.id] ?? emptyAnswer())
-	);
+	const requiredMissing = $derived(!!preview && (rows[previewIndex]?.required ?? false));
 	const results = $derived(
 		rows.map((row) => ({
 			id: row.id,
 			text: row.question.text,
 			required: row.required,
-			summary: summariseAnswer(answers[row.id] ?? emptyAnswer())
+			summary: emptyAnswer()
 		}))
 	);
 
@@ -137,13 +118,6 @@
 		else showNextQuestion();
 	}
 
-	function resetTest() {
-		answers = {};
-		consents = {};
-		finished = false;
-		previewId = rows[0]?.id ?? null;
-	}
-
 	function selectQuestion(id: string) {
 		finished = false;
 		previewId = id;
@@ -164,17 +138,15 @@
 			return question ? [{ questionId, required: false, text: question.text }] : [];
 		});
 		form.questions.push(...added);
-		addOpen = false;
-	}
-
-	function createFromDialog() {
-		addOpen = false;
-		onCreateQuestion();
 	}
 </script>
 
 <Sheet.Root open onOpenChange={(open) => !open && onClose()}>
-	<Sheet.Content side="right" class="flex w-full flex-col gap-0 p-0 sm:max-w-none lg:w-[64rem]">
+	<Sheet.Content
+		side="right"
+		class="flex w-full flex-col gap-0 p-0 sm:max-w-none lg:w-5xl"
+		interactOutsideBehavior="ignore"
+	>
 		<div class="grid min-h-0 flex-1 gap-6 p-6 lg:grid-cols-[20rem_1fr]">
 			<div class="-mx-2 flex min-h-0 flex-col gap-5 overflow-y-auto px-2">
 				<Sheet.Header class="border-border border-b p-0 pb-4">
@@ -251,9 +223,9 @@
 													: 'Set to required'}
 											</DropdownMenu.Item>
 											{#if row.question.isDefault}
-												<DropdownMenu.Label
-													>Default question</DropdownMenu.Label
-												>
+												<DropdownMenu.Label>
+													Default question
+												</DropdownMenu.Label>
 											{:else}
 												<DropdownMenu.Item
 													onSelect={() => onEditQuestion(row.id)}
@@ -310,52 +282,43 @@
 							</div>
 						{/snippet}
 					</DraggableList>
-					<Button onclick={() => (addOpen = true)} icon={Plus}>Add question</Button>
+					<Button command="open-dialog:add-questions" icon={Plus}>Add question</Button>
 				</div>
 
 				{#if !isNew}
-					<AlertDialog.Root>
-						<AlertDialog.Trigger
-							class="{buttonVariants({ variant: 'destructiveOutline' })} mt-auto"
-						>
-							<Trash2 class="size-4" />Delete this form
-						</AlertDialog.Trigger>
-						<AlertDialog.Content>
-							<AlertDialog.Header>
-								<AlertDialog.Title>Delete this form?</AlertDialog.Title>
-								<AlertDialog.Description>
-									{form.name} will be archived and hidden from your forms.
-								</AlertDialog.Description>
-							</AlertDialog.Header>
-							<AlertDialog.Footer>
-								<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-								<AlertDialog.Action onclick={onDelete}>
-									Delete form
-								</AlertDialog.Action>
-							</AlertDialog.Footer>
-						</AlertDialog.Content>
-					</AlertDialog.Root>
+					<Button
+						command="open-dialog:delete-form"
+						variant="destructiveOutline"
+						class="mt-auto"
+						icon={Trash2}
+					>
+						Delete this form
+					</Button>
+
+					<Dialog
+						id="delete-form"
+						title="Delete this form?"
+						description="{form.name} will be archived and hidden from your forms."
+						actions={{
+							primary: { label: 'Delete form', onclick: onDelete },
+							secondary: { label: 'Cancel' }
+						}}
+					/>
 				{/if}
 			</div>
 
 			<div class="flex h-full min-h-0 flex-col gap-3">
 				{#snippet consentFooter()}
 					{#if preview}
-						<ConsentCheck
-							id={`consent-${preview.id}`}
-							text={preview.consentText}
-							checked={consents[preview.id] ?? false}
-							onChange={(checked) => (consents[preview.id] = checked)}
-						/>
+						<div class="flex items-start gap-3">
+							<Checkbox id="preview-consent-{preview.id}" class="mt-1" />
+							<label for="preview-consent-{preview.id}" class="text-base">
+								{preview.consentText}
+							</label>
+						</div>
 					{/if}
 				{/snippet}
-				<div class="flex items-center justify-end">
-					<Button variant="outline" size="sm" onclick={resetTest}>
-						<RotateCcw class="size-4" />Reset answers
-					</Button>
-				</div>
 				<PhonePreview
-					note="Try it as a participant. Nothing is saved."
 					step={finished ? Math.max(rows.length, 1) : previewIndex + 1}
 					steps={Math.max(rows.length, 1)}
 					showNext={!finished}
@@ -378,15 +341,10 @@
 								</li>
 							{/each}
 						</ul>
-						<Button variant="outline" onclick={resetTest}>Start again</Button>
 					{:else if preview}
 						{@const current = preview}
 						<h2 class="text-2xl font-semibold">{preview.text}</h2>
-						<QuestionAnswers
-							question={current}
-							answer={answers[current.id] ?? emptyAnswer()}
-							onAnswer={(next) => (answers[current.id] = next)}
-						/>
+						<QuestionAnswers question={current} />
 					{:else}
 						<p class="text-muted-foreground text-base">
 							Add a question to see how participants will see it.
@@ -414,30 +372,25 @@
 			<Button variant="outline" disabled={!hasName || !hasChanges} onclick={onSaveDraft}>
 				Save draft
 			</Button>
-			<Button disabled={!canPublish} onclick={() => (publishOpen = true)}>Publish</Button>
+			<Button disabled={!canPublish} command="open-dialog:publish-form">Publish</Button>
 		</Sheet.Footer>
 	</Sheet.Content>
 </Sheet.Root>
 
-{#if publishOpen}
-	<PublishDialog
-		title="Publish {form.name} as {versionLabel}?"
-		description="Publishing creates a new version. Earlier published versions are kept."
-		actionLabel="Publish {versionLabel}"
-		onConfirm={() => {
-			publishOpen = false;
-			onPublish();
-		}}
-		onClose={() => (publishOpen = false)}
-	/>
-{/if}
+<Dialog
+	id="publish-form"
+	title="Publis {form.name} as {versionLabel}?"
+	actions={{
+		primary: { label: `Publish ${versionLabel}`, onclick: onPublish },
+		secondary: { label: 'Cancel' }
+	}}
+>
+	Publishing creates a new version. Earlier published versions are kept.
+</Dialog>
 
-{#if addOpen}
-	<AddQuestionsDialog
-		{questions}
-		inFormIds={form.questions.map((q) => q.questionId)}
-		onAdd={addQuestions}
-		onCreateQuestion={createFromDialog}
-		onClose={() => (addOpen = false)}
-	/>
-{/if}
+<AddQuestionsDialog
+	{questions}
+	inFormIds={form.questions.map((q) => q.questionId)}
+	onAdd={addQuestions}
+	{onCreateQuestion}
+/>

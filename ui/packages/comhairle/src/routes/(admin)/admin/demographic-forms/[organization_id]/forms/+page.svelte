@@ -4,18 +4,12 @@
 	import { Button } from '$lib/components/ui/button';
 	import { key } from '$lib/utils/invalidationKey';
 	import FormSheet from '../../FormSheet.svelte';
-	import FormsTab from '../../FormsTab.svelte';
-	import {
-		archiveForm,
-		archiveQuestion,
-		createDemographicTag,
-		persistForm,
-		persistQuestion
-	} from '../../demographicApi';
+	import { createDemographicTag, persistForm, persistQuestion } from '../../demographicApi';
 	import {
 		blankForm,
 		blankQuestion,
 		formsUsingQuestion,
+		specialCategoryCount,
 		type DemographicForm,
 		type DemographicQuestion
 	} from '../../demographicModel';
@@ -27,6 +21,12 @@
 	import TabContent from '$lib/components/TabContent.svelte';
 	import Tabs from '../Tabs.svelte';
 	import type { Tag } from '../../types';
+	import { Badge } from '$lib/components/ui/badge';
+	import TagBadge, { SPECIAL_CATEGORY_NAME } from '../../TagBadge.svelte';
+	import * as Table from '$lib/components/ui/table';
+	import Callout from '$lib/components/Callout.svelte';
+	import { Copy, Plus } from '@lucide/svelte';
+	import { tryCatchAsync } from '$lib/utils/errorHandling';
 
 	let { data, params }: PageProps = $props();
 
@@ -102,7 +102,14 @@
 	async function deleteForm() {
 		const id = formEdit?.form.id;
 		if (!id || params.organization_id === null) return;
-		const result = await archiveForm(apiClient, params.organization_id, id);
+
+		const result = await tryCatchAsync(() =>
+			apiClient.ArchiveDemographicForm(undefined, {
+				params: { form_id: id },
+				queries: { organization_id: params.organization_id }
+			})
+		);
+
 		if (result.err !== null) {
 			notifications.addFlash({
 				message: 'Could not delete the form, please try again',
@@ -177,7 +184,14 @@
 	async function deleteQuestion() {
 		const id = questionEdit?.question.id;
 		if (!id || params.organization_id === null) return;
-		const result = await archiveQuestion(apiClient, params.organization_id, id);
+
+		const result = await tryCatchAsync(() =>
+			apiClient.ArchiveDemographicQuestion(undefined, {
+				params: { question_id: id },
+				queries: { organization_id: params.organization_id }
+			})
+		);
+
 		if (result.err !== null) {
 			notifications.addFlash({
 				message: 'Could not delete the question, please try again',
@@ -225,14 +239,93 @@
 <Tabs organizationId={params.organization_id} />
 
 <TabContent>
-	<FormsTab
-		forms={data.forms}
-		questions={data.questions}
-		canEdit={data.canEdit}
-		onNew={newForm}
-		onEdit={editForm}
-		onCopy={copyForm}
-	/>
+	{#if data.forms.length === 0}
+		{#if data.canEdit}
+			<Callout
+				variant="muted"
+				class="mx-auto flex flex-col items-center gap-y-3 border-dashed p-8"
+			>
+				No forms exist for this organisation yet
+				<Button icon={Plus} onclick={newForm}>Add a new form</Button>
+			</Callout>
+		{/if}
+	{:else}
+		<Table.Root>
+			<Table.Header>
+				<Table.Row>
+					<Table.Head>Form</Table.Head>
+					<Table.Head>Questions</Table.Head>
+					<Table.Head>Status</Table.Head>
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
+				{#each data.forms as form (form.id)}
+					{@const specialCount = specialCategoryCount(form, data.questions)}
+					<Table.Row
+						{...data.canEdit
+							? {
+									as: 'button',
+									'aria-label': `Edit ${form.name}`,
+									onclick: () => editForm(form.id)
+								}
+							: { as: undefined }}
+					>
+						<Table.Cell class="text-base font-semibold">
+							<div class="flex w-34 items-center gap-x-2">
+								<div class="truncate" title={form.name}>
+									{form.name}
+								</div>
+								{#if data.canEdit}
+									<div class="flex items-center justify-end gap-2">
+										<Button
+											variant="ghost"
+											size="icon"
+											class="text-foreground/80 size-8"
+											title="Duplicate form"
+											aria-label={`Duplicate ${form.name}`}
+											onclick={(e) => {
+												e.stopPropagation();
+												copyForm(form.id);
+											}}
+											icon={Copy}
+										/>
+									</div>
+								{/if}
+							</div>
+						</Table.Cell>
+						<Table.Cell>
+							<div class="flex flex-col items-start gap-1">
+								<span class="text-muted-foreground text-sm font-medium">
+									{form.questions.length} questions
+								</span>
+								{#if specialCount > 0}
+									<TagBadge tag={SPECIAL_CATEGORY_NAME}>
+										{#snippet children(tag)}
+											{specialCount} {tag.toLowerCase()}
+										{/snippet}
+									</TagBadge>
+								{/if}
+							</div>
+						</Table.Cell>
+						<Table.Cell>
+							<div class="flex flex-col items-start gap-1">
+								<Badge
+									variant={form.publishedVersion === null ? 'draft' : 'primary'}
+								>
+									{form.publishedVersion === null
+										? 'Draft'
+										: `Published v${form.publishedVersion}`}
+								</Badge>
+								{#if form.draftVersion !== null && form.publishedVersion !== null}
+									<Badge variant="draft">Draft v{form.draftVersion}</Badge>
+								{/if}
+							</div>
+						</Table.Cell>
+					</Table.Row>
+				{/each}
+			</Table.Body>
+		</Table.Root>
+	{/if}
 </TabContent>
 
 {#if formEdit}
