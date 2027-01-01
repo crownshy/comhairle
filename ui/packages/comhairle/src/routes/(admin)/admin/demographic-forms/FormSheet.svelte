@@ -1,7 +1,6 @@
 <script lang="ts">
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import Plus from '@lucide/svelte/icons/plus';
-	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import TagBadge, { SPECIAL_CATEGORY_NAME } from './TagBadge.svelte';
 	import ConsentCheck from './ConsentCheck.svelte';
@@ -132,13 +131,6 @@
 	function advance() {
 		if (isLast) finished = true;
 		else showNextQuestion();
-	}
-
-	function resetTest() {
-		answers = {};
-		consents = {};
-		finished = false;
-		previewId = rows[0]?.id ?? null;
 	}
 
 	function selectQuestion(id: string) {
@@ -341,11 +333,6 @@
 						/>
 					{/if}
 				{/snippet}
-				<div class="flex items-center justify-end">
-					<Button variant="outline" size="sm" onclick={resetTest}>
-						<RotateCcw class="size-4" />Reset answers
-					</Button>
-				</div>
 				<PhonePreview
 					step={finished ? Math.max(rows.length, 1) : previewIndex + 1}
 					steps={Math.max(rows.length, 1)}
@@ -369,7 +356,6 @@
 								</li>
 							{/each}
 						</ul>
-						<Button variant="outline" onclick={resetTest}>Start again</Button>
 					{:else if preview}
 						{@const current = preview}
 						<h2 class="text-2xl font-semibold">{preview.text}</h2>
