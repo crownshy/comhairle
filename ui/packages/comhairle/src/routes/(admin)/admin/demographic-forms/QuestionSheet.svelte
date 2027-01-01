@@ -252,9 +252,9 @@
 
 				{#if draft.kind === 'multi_select'}
 					<div class="flex flex-col gap-2">
-						<Label for="max-selections" class="text-base"
-							>Choices people can select</Label
-						>
+						<Label for="max-selections" class="text-base">
+							Choices people can select
+						</Label>
 						<Input
 							id="max-selections"
 							type="number"
@@ -278,9 +278,9 @@
 							<Switch id="allow-other" bind:checked={draft.allowOther} />
 						</div>
 						<div class="flex items-center justify-between gap-4">
-							<Label for="prefer-not-to-say" class="text-base"
-								>Add "Prefer not to say"</Label
-							>
+							<Label for="prefer-not-to-say" class="text-base">
+								Add "Prefer not to say"
+							</Label>
 							<Switch id="prefer-not-to-say" bind:checked={draft.preferNotToSay} />
 						</div>
 					{/if}
@@ -342,6 +342,7 @@
 					onChange={(checked) => (previewConsent = checked)}
 				/>
 			{/snippet}
+
 			<PhonePreview
 				showNext={draft.specialCategory}
 				nextDisabled={!previewConsent}
@@ -404,11 +405,7 @@
 						Add choice
 					</Button>
 				{:else}
-					<QuestionAnswers
-						question={draft}
-						answer={previewAnswer}
-						onAnswer={(next) => (previewAnswer = next)}
-					/>
+					<QuestionAnswers question={draft} />
 				{/if}
 			</PhonePreview>
 		</div>

@@ -4,13 +4,7 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import TagBadge, { SPECIAL_CATEGORY_NAME } from './TagBadge.svelte';
 	import ConsentCheck from './ConsentCheck.svelte';
-	import {
-		emptyAnswer,
-		isAnswered,
-		PREFER_NOT_TO_SAY,
-		summariseAnswer,
-		type Answer
-	} from './demographicAnswers';
+	import { emptyAnswer } from './demographicAnswers';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -57,7 +51,6 @@
 	}: Props = $props();
 
 	let consents = $state<Record<string, boolean>>({});
-	let answers = $state<Record<string, Answer>>({});
 	let previewId = $state<string | null>(null);
 	let finished = $state(false);
 	let dragRows = $state<Row[] | null>(null);
@@ -79,23 +72,15 @@
 	const preview = $derived(rows[previewIndex]?.question);
 	const versionLabel = $derived(`v${nextVersionNumber(form)}`);
 
-	const consentMissing = $derived(
-		!!preview?.specialCategory &&
-			!consents[preview.id] &&
-			!answers[preview.id]?.selected.includes(PREFER_NOT_TO_SAY)
-	);
+	const consentMissing = $derived(!!preview?.specialCategory && !consents[preview.id]);
 	const isLast = $derived(previewIndex >= rows.length - 1);
-	const requiredMissing = $derived(
-		!!preview &&
-			(rows[previewIndex]?.required ?? false) &&
-			!isAnswered(answers[preview.id] ?? emptyAnswer())
-	);
+	const requiredMissing = $derived(!!preview && (rows[previewIndex]?.required ?? false));
 	const results = $derived(
 		rows.map((row) => ({
 			id: row.id,
 			text: row.question.text,
 			required: row.required,
-			summary: summariseAnswer(answers[row.id] ?? emptyAnswer())
+			summary: emptyAnswer()
 		}))
 	);
 
@@ -359,11 +344,7 @@
 					{:else if preview}
 						{@const current = preview}
 						<h2 class="text-2xl font-semibold">{preview.text}</h2>
-						<QuestionAnswers
-							question={current}
-							answer={answers[current.id] ?? emptyAnswer()}
-							onAnswer={(next) => (answers[current.id] = next)}
-						/>
+						<QuestionAnswers question={current} />
 					{:else}
 						<p class="text-muted-foreground text-base">
 							Add a question to see how participants will see it.

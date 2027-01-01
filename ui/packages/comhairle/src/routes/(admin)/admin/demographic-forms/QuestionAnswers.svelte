@@ -1,52 +1,40 @@
 <script lang="ts">
-	import Check from '@lucide/svelte/icons/check';
 	import { Input } from '$lib/components/ui/input';
 	import { Textarea } from '$lib/components/ui/textarea';
-	import {
-		emptyAnswer,
-		isChoiceDisabled,
-		OTHER_CHOICE,
-		PREFER_NOT_TO_SAY,
-		toggleChoice,
-		type Answer
-	} from './demographicAnswers';
+	import { OTHER_CHOICE, PREFER_NOT_TO_SAY } from './demographicAnswers';
 	import {
 		defaultPlaceholder,
 		isSelectType,
 		selectionHint,
 		type DemographicQuestion
 	} from './demographicModel';
+	import { SelectList, type Option } from '$lib/components/EasyForm';
+	import SelectItem from '$lib/components/EasyForm/Select/SelectItem.svelte';
 
 	type Props = {
 		question: Pick<
 			DemographicQuestion,
 			'kind' | 'options' | 'allowOther' | 'preferNotToSay' | 'maxSelections' | 'datePrecision'
 		>;
-		answer: Answer;
-		onAnswer: (next: Answer) => void;
 	};
 
-	let { question, answer, onAnswer }: Props = $props();
+	let { question }: Props = $props();
 
-	const choices = $derived([
-		...question.options.filter((option) => option.trim() !== ''),
-		...(question.allowOther ? [OTHER_CHOICE] : []),
-		...(question.preferNotToSay ? [PREFER_NOT_TO_SAY] : [])
-	]);
-	const declined = $derived(answer.selected.includes(PREFER_NOT_TO_SAY));
+	const options = $derived.by(() => {
+		const options: Option[] = [];
+		for (let i = 0; i < question.options.length; i++) {
+			options.push([i.toString(), question.options[i]]);
+		}
+		if (question.allowOther) {
+			options.push(['A', OTHER_CHOICE]);
+		}
+		if (question.preferNotToSay) {
+			options.push(['B', PREFER_NOT_TO_SAY]);
+		}
+		return options;
+	});
+
 	const placeholder = $derived(defaultPlaceholder(question.kind, question.datePrecision));
-
-	function pick(choice: string) {
-		onAnswer(toggleChoice(answer, choice, question.kind, question.maxSelections));
-	}
-
-	function toggleDeclined() {
-		onAnswer(declined ? emptyAnswer() : { ...emptyAnswer(), selected: [PREFER_NOT_TO_SAY] });
-	}
-
-	function setText(event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
-		onAnswer({ ...answer, text: event.currentTarget.value });
-	}
 </script>
 
 {#if isSelectType(question.kind)}
@@ -55,78 +43,27 @@
 			{selectionHint(question.kind, question.maxSelections)}
 		</p>
 	{/if}
-	<ul class="flex flex-col gap-2">
-		{#each choices as choice (choice)}
-			{@const selected = answer.selected.includes(choice)}
-			<li>
-				<button
-					type="button"
-					aria-pressed={selected}
-					disabled={isChoiceDisabled(
-						answer,
-						choice,
-						question.kind,
-						question.maxSelections
-					)}
-					onclick={() => pick(choice)}
-					class="flex h-12.5 w-full items-center justify-between rounded-lg border px-4 text-left text-base transition-colors disabled:cursor-not-allowed disabled:opacity-50 {selected
-						? 'border-primary bg-primary/10'
-						: 'border-border bg-card hover:bg-muted'}"
-				>
-					<span>{choice}</span>
-					{#if selected}
-						<Check class="text-primary size-4" aria-hidden="true" />
-					{/if}
-				</button>
-				{#if choice === OTHER_CHOICE && selected}
-					<Input
-						class="mt-2 h-12.5 px-4 text-base"
-						placeholder="Please specify"
-						aria-label="Other, please specify"
-						value={answer.otherText}
-						oninput={(event) =>
-							onAnswer({ ...answer, otherText: event.currentTarget.value })}
-					/>
-				{/if}
-			</li>
-		{/each}
-	</ul>
+	<SelectList title="" name="test" {options} />
 {:else}
 	<div class="flex flex-col gap-3">
 		{#if question.kind === 'text'}
-			<Textarea
-				class="min-h-32 px-4 py-3 text-base"
-				{placeholder}
-				aria-label="Your answer"
-				disabled={declined}
-				value={answer.text}
-				oninput={setText}
-			/>
+			<Textarea class="min-h-32 px-4 py-3 text-base" {placeholder} aria-label="Your answer" />
 		{:else}
 			<Input
 				class="h-12.5 px-4 text-base"
 				type={question.kind === 'number' ? 'number' : 'text'}
 				{placeholder}
 				aria-label="Your answer"
-				disabled={declined}
-				value={answer.text}
-				oninput={setText}
 			/>
 		{/if}
 		{#if question.preferNotToSay}
-			<button
-				type="button"
-				aria-pressed={declined}
-				onclick={toggleDeclined}
-				class="flex h-12.5 w-full items-center justify-between rounded-lg border px-4 text-left text-sm transition-colors {declined
-					? 'border-primary bg-primary/10'
-					: 'border-border bg-card hover:bg-muted'}"
-			>
-				<span>{PREFER_NOT_TO_SAY}</span>
-				{#if declined}
-					<Check class="text-primary size-4" aria-hidden="true" />
-				{/if}
-			</button>
+			<SelectItem
+				multi
+				value={PREFER_NOT_TO_SAY}
+				label={PREFER_NOT_TO_SAY}
+				name="C"
+				onselect={() => {}}
+			/>
 		{/if}
 	</div>
 {/if}
