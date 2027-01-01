@@ -347,7 +347,6 @@
 					</Button>
 				</div>
 				<PhonePreview
-					note="Try it as a participant. Nothing is saved."
 					step={finished ? Math.max(rows.length, 1) : previewIndex + 1}
 					steps={Math.max(rows.length, 1)}
 					showNext={!finished}
